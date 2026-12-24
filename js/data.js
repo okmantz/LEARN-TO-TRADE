@@ -15,13 +15,16 @@ function dstRange(y) {
   }
   return dst[y];
 }
+let span = [0, 0, 0, 0]; // year start, year end, DST start, DST end of the last year looked up
 export function etOffset(t) {
-  const [a, b] = dstRange(new Date(t * 1000).getUTCFullYear());
-  return t >= a && t < b ? -14400 : -18000;
+  if (t < span[0] || t >= span[1]) { const y = new Date(t * 1000).getUTCFullYear(); span = [Date.UTC(y, 0, 1) / 1000, Date.UTC(y + 1, 0, 1) / 1000, ...dstRange(y)]; }
+  return t >= span[2] && t < span[3] ? -14400 : -18000;
 }
 export const wall = t => t + etOffset(t);                       // ET wall-clock seconds
 export const etMin = t => Math.floor((((wall(t) % 86400) + 86400) % 86400) / 60); // minute of ET day
-export const tradingDay = t => new Date((wall(t) + 6 * 3600) * 1000).toISOString().slice(0, 10);
+export const dayNum = t => Math.floor((wall(t) + 6 * 3600) / 86400); // the futures day rolls at 18:00 ET
+const dayNames = new Map();
+export const tradingDay = t => { const n = dayNum(t); let s = dayNames.get(n); if (!s) dayNames.set(n, s = new Date(n * 864e5).toISOString().slice(0, 10)); return s; };
 
 export function bucketKey(t, tf) {
   if (tf >= 1440) return Math.floor((wall(t) + 6 * 3600) / 86400);

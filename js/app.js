@@ -1,26 +1,50 @@
-import { h, $, icon, state } from './ui.js';
+import { h, $, icon, state, avatar } from './ui.js';
 import * as V from './views.js';
+import { learnView } from './learn.js';
+import { journalView } from './journal.js';
+import { profileView, applyTheme } from './profile.js';
 import { drillsView } from './drills.js';
 import { replayView } from './replay.js';
+import { tradeHub, tradeRun } from './tradedrill.js';
+import { download } from './offline.js';
 
-const ROUTES = { '': V.home, learn: V.learn, drill: drillsView, replay: replayView, library: V.library, journal: V.journal, settings: V.settings, more: V.more };
-const TABS = [['', 'Home', 'home'], ['learn', 'Learn', 'learn'], ['drill', 'Drills', 'drill'], ['replay', 'Replay', 'replay'], ['more', 'More', 'more']];
-document.documentElement.dataset.theme = state.settings.theme;
+function parse() {
+  const [, name = '', a, b, c] = location.hash.split('/');
+  if (name === 'learn') return { view: learnView, tab: 'learn', params: { kind: a, id: b, sub: c } };
+  if (name === 'practice') {
+    if (a === 'trade') return b ? { view: (m) => tradeRun(m, b), tab: 'practice', full: true, params: {} } : { view: tradeHub, tab: 'practice', params: {} };
+    if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
+    return { view: V.practice, tab: 'practice', params: {} };
+  }
+  if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a } };
+  if (name === 'replay') return { view: replayView, tab: 'practice', full: a === 'run', params: a === 'level' ? { level: b } : a === 'strategy' ? { strategy: b } : { id: a } };
+  if (name === 'library') return { view: V.library, tab: 'learn', params: { id: a } };
+  if (name === 'journal') return { view: journalView, tab: 'journal', params: { id: a } };
+  if (name === 'you' || name === 'settings' || name === 'more') return { view: profileView, tab: 'you', params: {} };
+  return { view: V.home, tab: '', params: {} };
+}
+const TABS = [['', 'Home', 'home'], ['learn', 'Learn', 'learn'], ['practice', 'Practice', 'practice'], ['journal', 'Journal', 'journal'], ['you', 'You', 'user']];
 let cleanup = null;
 function render() {
-  const [, name = '', a, b] = location.hash.split('/');
+  const r = parse();
   cleanup?.(); cleanup = null;
   document.querySelectorAll('.sheet-wrap').forEach(e => e.remove());
-  const params = a === 'level' ? { level: b } : a === 'strategy' ? { strategy: b } : { id: a };
   const main = $('#view'); main.replaceChildren();
-  const full = (name === 'replay' && a === 'run') || (name === 'drill' && a);
-  document.body.classList.toggle('full', !!full);
-  cleanup = (ROUTES[name] || V.home)(main, params) || null;
-  const tab = ['library', 'journal', 'settings'].includes(name) ? 'more' : name;
-  document.querySelectorAll('#nav a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
+  document.body.classList.toggle('full', !!r.full);
+  cleanup = r.view(main, r.params) || null;
+  document.querySelectorAll('#nav a').forEach(x => { const on = x.dataset.tab === r.tab; x.classList.toggle('on', on); on ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }
-$('#nav').replaceChildren(h('div', { class: 'brand' }, 'Learn to Trade'), ...TABS.map(([p, label, ic]) => h('a', { href: `#/${p}`, 'data-tab': p }, icon(ic, 22), h('span', {}, label))));
+function nav() {
+  $('#nav').replaceChildren(h('a', { class: 'brand', href: '#/' }, 'Learn to Trade'), ...TABS.map(([p, label, ic]) => h('a', { href: `#/${p}`, 'data-tab': p }, p === 'you' && state.profile.avatar ? avatar(22) : icon(ic, 22), h('span', {}, label))));
+}
+applyTheme(); nav();
 addEventListener('hashchange', render);
+addEventListener('profile', () => { nav(); document.querySelector('#nav a[data-tab=you]')?.classList.add('on'); });
 render();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.ready.then(() => download());
+  addEventListener('online', () => download());
+}

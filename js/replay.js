@@ -197,7 +197,7 @@ function runSession(root, s) {
         p && p.qty > 1 ? h('button', { class: 'btn small', onclick: () => { s.sim.close(Math.floor(p.qty / 2), s.sim.marketPrice(s.m1[s.cur], p.side), s.m1[s.cur].t, 'partial'); paint(); } }, 'Close half') : '',
         h('button', { class: 'btn small', onclick: () => { s.sim.flatten(s.m1[s.cur]); paint(); } }, p ? 'Flatten' : 'Cancel orders')) : '',
       h('button', { class: 'btn sell', onclick: () => enter('short') }, 'Sell'),
-      h('button', { class: 'ticket', onclick: ticketSheet }, h('strong', {}, `${t.qty} ${sp.code}`), h('span', { class: risk > maxRisk() ? 'down' : '' }, `Risk ${money(risk)} · 1:${t.rr}${t.type === 'market' ? '' : ' · ' + t.type}`)),
+      h('button', { class: 'ticket', onclick: ticketSheet }, h('strong', {}, `${t.qty} ${sp.code}`), h('span', { class: risk > maxRisk() ? 'down' : '' }, `Risk ${money(risk)} · 1:${t.rr}${t.type === 'market' ? '' : ', ' + t.type}`)),
       h('button', { class: 'btn buy', onclick: () => enter('long') }, 'Buy'));
   }
   function ticketSheet() {

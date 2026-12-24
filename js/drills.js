@@ -1,5 +1,6 @@
 // Rote drills. Every question is generated from real candles and graded by the rule engine.
-import { h, icon, state, logRep, mastery, seg } from './ui.js';
+import { h, icon, state, logRep, mastery, seg, head, toast } from './ui.js';
+import { toolbar } from './tools.js';
 import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
@@ -59,19 +60,19 @@ export const DRILLS = [
   { id: 'bos', group: 'Structure', name: 'BOS, CHoCH or sweep', level: 'Intermediate', make: () => {
     const want = pick(['BOS', 'CHoCH', 'sweep']);
     return search([5, 15, 60], 70, bars => {
-      const sw = E.swings(bars.slice(0, 58), 2), t = E.trendFrom(sw); if (t === 'range') return null;
-      const H = sw.filter(s => s.type === 'H').pop(), L = sw.filter(s => s.type === 'L').pop();
-      for (let k = Math.max(H.i, L.i) + 3; k < bars.length; k++) {
-        const b = bars[k], up = b.h > H.price, dn = b.l < L.price; if (!up && !dn) continue;
-        if ((up && dn) || k < 35) return null;
-        const s = up ? H : L, closed = up ? b.c > s.price : b.c < s.price;
+      for (let k = 35; k < bars.length; k++) {
+        const sw = E.swings(bars.slice(0, k), 2), t = E.trendFrom(sw); if (t === 'range') continue;
+        const H = sw.filter(s => s.type === 'H').pop(), L = sw.filter(s => s.type === 'L').pop();
+        const b = bars[k], up = b.h > H.price, dn = b.l < L.price; if (up === dn) continue;
+        const s = up ? H : L;
+        if (bars.slice(s.i + 1, k).some(x => up ? x.h > s.price : x.l < s.price)) continue; // only the first trade through counts
+        const closed = up ? b.c > s.price : b.c < s.price;
         const kind = !closed ? 'sweep' : (up === (t === 'up') ? 'BOS' : 'CHoCH');
-        if (kind !== want) return null;
-        const cut = bars.slice(0, k + 1);
-        return { bars: cut, kind: 'choice', prompt: `The structure was ${t === 'up' ? 'up' : 'down'}trending. What did the last candle do at the marked swing ${up ? 'high' : 'low'}?`,
+        if (kind !== want) continue;
+        return { bars: bars.slice(0, k + 1), kind: 'choice', prompt: `Structure was in ${t === 'up' ? 'an uptrend' : 'a downtrend'}. What did the last candle do at the marked swing ${up ? 'high' : 'low'}?`,
           overlays: [seg_(s.i, undefined, s.price, 'ink', `Swing ${up ? 'high' : 'low'}`), { kind: 'focus', i: k }],
           options: [['BOS', 'Break of structure'], ['CHoCH', 'Change of character'], ['sweep', 'Liquidity sweep']], answer: kind,
-          explain: kind === 'sweep' ? 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' : kind === 'BOS' ? 'It closed beyond the swing in the direction of the existing trend: continuation.' : 'It closed beyond the swing against the existing trend: first sign of a change in control.' };
+          explain: kind === 'sweep' ? 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' : kind === 'BOS' ? 'It closed beyond the swing in the direction of the existing trend: continuation.' : 'It closed beyond the swing against the existing trend: the first sign of a change in control.' };
       }
       return null;
     });
@@ -165,6 +166,47 @@ export const DRILLS = [
     }
     throw new Error('Could not build a question, try again');
   } },
+  { id: 'tap-sweep', group: 'Liquidity', name: 'Spot the sweep', level: 'Intermediate', make: () => search([5, 15], 44, bars => {
+    const ev = E.structure(bars, 2).filter(e => e.type === 'sweep' && e.k > 15); if (ev.length !== 1) return null;
+    return { bars, kind: 'tapOne', targets: [ev[0].k], prompt: 'Tap the candle that swept a swing point: traded through it and closed back.', reveal: [seg_(ev[0].from, ev[0].k, ev[0].price, 'accent', 'Swept'), { kind: 'focus', i: ev[0].k }], explain: 'A sweep trades beyond the level and closes back on the original side. Find the level first, then the wick.' };
+  }) },
+  { id: 'tap-choch', group: 'Structure', name: 'Spot the change of character', level: 'Intermediate', make: () => search([5, 15, 60], 50, bars => {
+    const ev = E.structure(bars, 2).filter(e => e.k > 20), ch = ev.filter(e => e.type === 'CHoCH'); if (ch.length !== 1) return null;
+    const e = ch[0]; if (E.trendFrom(E.swings(bars.slice(0, e.k), 2)) !== (e.dir === 'up' ? 'down' : 'up')) return null;
+    return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the swing that was protecting the trend.' };
+  }) },
+  { id: 'tap-displacement', group: 'Zones', name: 'Spot displacement', level: 'Beginner', make: () => search([3, 5, 15], 40, bars => {
+    const a = E.atr(bars), score = bars.map((b, i) => [i > 14 ? Math.abs(b.c - b.o) / a[i - 1] : 0, i]).sort((x, y) => y[0] - x[0]);
+    if (score[0][0] < 2.2 || score[0][0] < score[1][0] * 1.4) return null;
+    return { bars, kind: 'tapOne', targets: [score[0][1]], prompt: 'Tap the strongest displacement candle.', reveal: [{ kind: 'focus', i: score[0][1] }], explain: `Its body is ${score[0][0].toFixed(1)} times the average range of the candles before it, far larger than any other on the chart.` };
+  }) },
+  { id: 'draw-fvg', group: 'Mark up', name: 'Draw the fair value gap', level: 'Beginner', make: () => search([3, 5, 15], 36, bars => {
+    const g = E.fvgs(bars).sort((x, y) => y.size - x.size); if (!g.length || g[0].size < .7 || (g[1] && g[0].size < g[1].size * 1.5)) return null;
+    const z = g[0];
+    return { bars, kind: 'draw', tool: 'rect', zone: { bot: z.bot, top: z.top, from: z.i - 1, to: z.i + 1 }, prompt: 'Draw a box over the largest fair value gap: tap one corner, then the opposite corner.', reveal: [box(z.i - 1, z.i + 6, z.bot, z.top, z.dir, 'FVG')], explain: 'The box runs from the wick of candle 1 to the wick of candle 3, not over the whole middle candle.' };
+  }) },
+  { id: 'draw-ob', group: 'Mark up', name: 'Draw the order block', level: 'Intermediate', make: () => search([5, 15, 60], 50, bars => {
+    const z = E.orderBlocks(bars).find(z => z.d > 25 && z.d < 44); if (!z) return null;
+    return { bars, kind: 'draw', tool: 'rect', zone: { bot: z.bot, top: z.top, from: z.s, to: z.e }, prompt: `A ${z.dir === 'up' ? 'bullish' : 'bearish'} displacement broke the marked swing. Draw the order block wick to wick.`, overlays: [seg_(z.levelFrom, z.d, z.level, 'ink', 'Broken swing')], reveal: [box(z.s, undefined, z.bot, z.top, z.dir, 'Order block')], explain: 'Box the compression cluster just before the displacement, from its highest wick to its lowest wick.' };
+  }) },
+  { id: 'draw-liq', group: 'Mark up', name: 'Draw the liquidity line', level: 'Beginner', make: () => search([5, 15], 48, bars => {
+    const lv = E.equalLevels(bars); if (lv.length !== 1) return null;
+    const g = lv[0], a = E.atr(bars);
+    return { bars, kind: 'draw', tool: 'hline', line: g.price, tol: a[a.length - 1] * .2, prompt: 'Draw a horizontal line at the equal highs or equal lows.', reveal: [seg_(g.idx[0], undefined, g.price, 'accent', g.type === 'H' ? 'Equal highs' : 'Equal lows')], explain: 'Two or more turns at almost the same price. Stops are likely resting just beyond.' };
+  }) },
+  { id: 'draw-half', group: 'Mark up', name: 'Draw the 50% line', level: 'Beginner', make: () => search([15, 60], 48, bars => {
+    const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h)), mid = (hi + lo) / 2;
+    return { bars, kind: 'draw', tool: 'hline', line: mid, tol: (hi - lo) * .04, prompt: 'Draw the equilibrium: the 50% level between the marked high and low.', overlays: [seg_(0, undefined, hi, 'ink', 'High'), seg_(0, undefined, lo, 'ink', 'Low')], reveal: [seg_(0, undefined, mid, 'accent', '50%')], explain: '(high + low) / 2. Above it is premium, below it discount.' };
+  }) },
+  { id: 'draw-or', group: 'Mark up', name: 'Draw the opening range', level: 'Beginner', make: async () => {
+    for (let t = 0; t < 40; t++) {
+      const s = await sample([5], 0, ['NQ', 'ES']), day = s.bars.filter(b => D.tradingDay(b.t) === s.day.d);
+      const i0 = day.findIndex(b => D.etMin(b.t) === 570); if (i0 < 20 || day.length < i0 + 20) continue;
+      const bars = day.slice(i0 - 18, i0 + 18), or = bars.slice(18, 21), hi = Math.max(...or.map(b => b.h)), lo = Math.min(...or.map(b => b.l));
+      return { tf: 5, label: s.label, bars, kind: 'draw', tool: 'rect', zone: { bot: lo, top: hi, from: 18, to: 20 }, prompt: 'The focused candle opened at 09:30 ET. Draw the 15 minute opening range.', overlays: [{ kind: 'focus', i: 18 }], reveal: [box(18, 20, lo, hi, 'accent', 'Opening range')], explain: 'Three 5 minute candles, from the highest high to the lowest low.' };
+    }
+    throw new Error('Could not build a question, try again');
+  } },
   { id: 'size', group: 'Risk', name: 'Position sizing', level: 'Beginner', make: async () => {
     const spec = pick([D.SYMBOLS.NQ.micro, D.SYMBOLS.ES.micro, D.SYMBOLS.GC.micro, D.SYMBOLS.NQ.mini, D.SYMBOLS.ES.mini]);
     const risk = pick([250, 500, 750, 1000]), stop = spec.code.includes('GC') ? pick([3, 4, 5, 8]) : spec.code.includes('NQ') ? pick([15, 20, 25, 40, 60]) : pick([4, 6, 8, 10, 12]);
@@ -194,21 +236,20 @@ function nextCard(k, n) { if (!decks[k]?.length) decks[k] = shuffle([...Array(n)
 export const dailyPlan = () => [...DRILLS].map(d => [mastery(d.id), Math.random(), d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 4).map(x => x[2]);
 
 export function drillsView(root, params) {
-  if (params.id === 'daily') return runner(root, dailyPlan(), 20, 'Daily reps');
+  if (params.id === 'daily') return runner(root, dailyPlan(), Math.max(4, state.profile.goal || 20), 'Daily reps');
   if (params.id) { const d = DRILLS.find(d => d.id === params.id); if (d) return runner(root, [d], 10, d.name); }
   let level = 'All';
   const list = h('div');
   const render = () => {
     list.replaceChildren();
-    for (const g of [...new Set(DRILLS.map(d => d.group))]) {
+    for (const g of ['Mark up', 'Structure', 'Liquidity', 'Zones', 'DTR', 'ORB', 'Risk', 'Rules']) {
       const items = DRILLS.filter(d => d.group === g && (level === 'All' || d.level === level)); if (!items.length) continue;
-      list.append(h('h2', { class: 'section' }, g), h('div', { class: 'list' }, items.map(d => h('a', { class: 'row', href: `#/drill/${d.id}` },
-        h('div', { class: 'grow' }, h('div', { class: 'title' }, d.name), h('div', { class: 'sub' }, `${d.level}${state.skills[d.id] ? ` · ${state.skills[d.id].n} reps` : ''}`), h('div', { class: 'bar' }, h('i', { style: `width:${mastery(d.id)}%` }))),
+      list.append(h('h2', { class: 'section' }, g === 'Mark up' ? 'Draw it yourself' : g), h('div', { class: 'list' }, items.map(d => h('a', { class: 'row', href: `#/drill/${d.id}` },
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, d.name), h('div', { class: 'sub' }, `${d.level}${state.skills[d.id] ? `, ${state.skills[d.id].n} reps` : ''}`), h('div', { class: 'bar' }, h('i', { style: `width:${mastery(d.id)}%` }))),
         h('span', { class: 'pct' }, `${mastery(d.id)}%`)))));
     }
   };
-  root.append(h('header', { class: 'page-head' }, h('h1', {}, 'Drills'), h('p', {}, 'Short, graded reps on real candles.')),
-    h('a', { class: 'card cta', href: '#/drill/daily' }, h('div', {}, h('div', { class: 'title' }, 'Daily reps'), h('div', { class: 'sub' }, '20 questions aimed at your weakest skills')), icon('play')),
+  root.append(head('Skill drills', 'Find it, tap it, draw it. Every answer is checked against the rules.', '#/practice'),
     seg([['All', 'All'], ['Beginner', 'Beginner'], ['Intermediate', 'Intermediate']], level, v => { level = v; render(); }), list);
   render();
 }
@@ -217,7 +258,7 @@ function runner(root, pool, total, title) {
   let n = 0, correct = 0, chart = null, dead = false, run = 0;
   const bar = h('div', { class: 'bar' }, h('i')), count = h('span', { class: 'sub' });
   const stage = h('div', { class: 'drill-stage' });
-  root.append(h('div', { class: 'drill' }, h('header', { class: 'subhead' }, h('a', { class: 'iconbtn', href: '#/drill', 'aria-label': 'Back' }, icon('back')), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), bar), count), stage));
+  root.append(h('div', { class: 'drill' }, h('header', { class: 'subhead' }, h('a', { class: 'iconbtn', href: '#/practice/skills', 'aria-label': 'Back' }, icon('back')), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), bar), count), stage));
   async function next() {
     chart?.destroy(); chart = null;
     if (n >= total) return done();
@@ -275,6 +316,23 @@ function runner(root, pool, total, title) {
         const ok = q.targets.includes(i);
         finish(ok, [mark(i, 'below', ok ? 'up' : 'down', 'you')]);
       };
+    } else if (q.kind === 'draw') {
+      chart.magnet = true; chart.drawings.length = 0; chart.setTool(q.tool);
+      const check = h('button', { class: 'btn primary grow', onclick: () => {
+        const d = chart.drawings[chart.drawings.length - 1]; if (!d) return toast('Draw on the chart first');
+        let ok, note;
+        if (q.tool === 'hline') { const err = Math.abs(d.pts[0].p - q.line); ok = err <= q.tol; note = `Your line was ${fx(err)} points from the level.`; }
+        else {
+          const top = Math.max(d.pts[0].p, d.pts[1].p), bot = Math.min(d.pts[0].p, d.pts[1].p), z = q.zone;
+          const overlap = Math.max(0, Math.min(top, z.top) - Math.max(bot, z.bot)) / (Math.max(top, z.top) - Math.min(bot, z.bot));
+          const i = d.pts.map(p => chart.tToIdx(p.t)), left = Math.min(...i), right = Math.max(...i);
+          const near = left <= z.to + 3 && right >= z.from - 1;
+          ok = overlap >= .6 && near;
+          note = !near ? 'Your box is over a different part of the chart.' : `Your box matches ${Math.round(overlap * 100)}% of the price range. 60% passes.`;
+        }
+        finish(ok, [], note);
+      } }, 'Check');
+      actions.append(h('button', { class: 'btn', onclick: () => { chart.clearDrawings(); chart.setTool(q.tool); } }, 'Redraw'), check);
     } else if (q.kind === 'tapPrice') {
       const check = h('button', { class: 'btn primary wide', disabled: true, onclick: () => {
         const err = Math.abs(price - q.target), ok = err <= q.tol;
@@ -291,7 +349,7 @@ function runner(root, pool, total, title) {
     const pct = Math.round(correct / total * 100);
     stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${pct}%`), h('p', {}, `${correct} of ${total} correct`),
       h('p', { class: 'sub' }, pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
-      h('button', { class: 'btn primary wide', onclick: () => { n = 0; correct = 0; next(); } }, 'Another set'), h('a', { class: 'btn wide', href: '#/drill' }, 'All drills')));
+      h('button', { class: 'btn primary wide', onclick: () => { n = 0; correct = 0; next(); } }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
   }
   next();
   return () => { dead = true; chart?.destroy(); };

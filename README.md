@@ -1,6 +1,6 @@
 # Learn to Trade (T58)
 
-Static web app: lessons, graded drills and futures market replay. No build step, no server, no accounts.
+Static web app: strategy and concept lessons, chart trade drills, skill drills, market replay and a journal. No build step, no server, no accounts.
 
 ## Publish on GitHub Pages
 1. Put the contents of this folder in the root of the repository (keep the folder structure and `.nojekyll`).
@@ -10,14 +10,19 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 
 ## Layout
 - `js/engine.js` rule definitions (swings, BOS/CHoCH/sweep, FVG, order blocks, patterns)
-- `js/strategies.js` DTR, M15 Pro Trend, ORB and MS-LSD checklists
-- `js/sim.js` order fills and prop evaluation
-- `js/drills.js`, `js/replay.js`, `js/views.js`, `js/content.js`
-- `data/` 1-minute NQ, ES, GC packed by month (Aug 2019 to 13 Nov 2026, unadjusted)
+- `js/setups.js` the rules trade drills are graded on, `js/outcome.js` how a drill trade is filled
+- `js/tradedrill.js` trade drills, `js/drills.js` skill drills, `js/replay.js` market replay
+- `js/concepts.js`, `js/guides.js`, `js/scenes.js` lessons, strategy guides and animations
+- `js/journal.js`, `js/profile.js`, `js/offline.js`
+- `data/` 1-minute NQ, ES, GC packed by month (Aug 2019 to 13 Nov 2026, unadjusted), `data/scenarios.json` drill moments
 - `docs/` course material
+
+## After changing files
+- Run `node tools/build.mjs offline` so phones download the changed files. Without Node, the app still updates when online.
+- After changing data or drill rules, run `node tools/build.mjs` (rebuilds the drill moments, takes a while) and `node tools/test.mjs`.
 
 ## Notes
 - A public repository publishes `data/` and `docs/` to anyone. Check that you have the right to share both.
-- Progress lives in the browser. Use Settings, Download backup.
-- Offline use covers screens, documents and market months you have already opened. Bump `V` in `sw.js` after changing files.
+- Progress and journal live in the browser. Use You, Download backup.
+- The app downloads itself (about 55 MB) on first visit and then works offline. YouTube and Google Drive links need a connection.
 - Education only, not financial advice.

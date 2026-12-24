@@ -1,0 +1,87 @@
+// Checks the rules behind the app: node tools/test.mjs
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.fetch = async u => {
+  const p = path.join(root, String(u));
+  if (!fs.existsSync(p)) return new Response(null, { status: 404 });
+  return new Response(fs.readFileSync(p));
+};
+const imp = n => import(path.join(root, 'js', n));
+const E = await imp('engine.js'), D = await imp('data.js');
+const { SCENES } = await imp('scenes.js'), { CONCEPTS, GROUPS } = await imp('concepts.js'), { GUIDES } = await imp('guides.js');
+const { SETUPS, market, analyze } = await imp('setups.js'), { simulate } = await imp('outcome.js'), { DRILLS } = await imp('drills.js'), { CARDS, VIDEOS } = await imp('content.js');
+let fails = 0, checks = 0;
+const ok = (c, m) => { checks++; if (!c) { fails++; console.log('FAIL', m); } };
+const bars = id => SCENES[id].candles.map(([o, h, l, c], i) => ({ t: i * 300, o, h, l, c, v: 1 }));
+
+// animated scenes must show what they say they show
+for (const [id, s] of Object.entries(SCENES)) {
+  s.candles.forEach(([o, h, l, c], i) => ok(h >= Math.max(o, c) && l <= Math.min(o, c), `${id} candle ${i} is impossible`));
+  for (const st of s.steps) ok(st.n >= 1 && st.n <= s.candles.length && st.say, `${id} step`);
+}
+const has = (id, fn, what) => ok(fn(bars(id)), `${id}: engine does not find ${what}`);
+const focus = id => SCENES[id].steps.flatMap(s => s.ov).filter(o => o.kind === 'focus').map(o => o.i);
+const boxes = id => SCENES[id].steps.flatMap(s => s.ov).filter(o => o.kind === 'box');
+has('fvg', b => E.fvgs(b).some(g => boxes('fvg').some(x => Math.abs(x.bot - g.bot) < .01 && Math.abs(x.top - g.top) < .01)), 'the drawn gap');
+has('ob', b => E.orderBlocks(b).some(z => boxes('ob').some(x => Math.abs(x.bot - z.bot) < .01 && Math.abs(x.top - z.top) < .01)), 'the drawn order block');
+has('sd', b => E.sdPatterns(b).some(p => p.code === 'DBR' && boxes('sd').some(x => Math.abs(x.bot - p.bot) < .01 && Math.abs(x.top - p.top) < .01)), 'the drawn zone');
+has('bos', b => E.structure(b, 1).some(e => e.type === 'BOS'), 'a BOS');
+has('choch', b => E.structure(b, 1).some(e => e.type === 'CHoCH'), 'a CHoCH');
+has('sweep', b => E.structure(b, 1).some(e => e.type === 'sweep'), 'a sweep');
+has('liquidity', b => E.equalLevels(b).length > 0, 'equal levels');
+has('trend', b => E.trendFrom(E.swings(b, 2)) !== 'range' || E.trendFrom(E.swings(b, 1)) !== 'range', 'a trend');
+
+// content links
+const ids = new Set(CONCEPTS.map(c => c.id)), drills = new Set(DRILLS.map(d => d.id));
+ok(ids.size === CONCEPTS.length, 'duplicate concept id');
+for (const c of CONCEPTS) {
+  ok(GROUPS.includes(c.group), `${c.id} group`);
+  for (const d of c.drills || []) ok(drills.has(d), `${c.id} -> missing drill ${d}`);
+  if (c.scene) ok(SCENES[c.scene], `${c.id} -> missing scene`);
+  if (c.setup) ok(SETUPS[c.setup], `${c.id} -> missing setup`);
+  if (c.strategy) ok(GUIDES[c.strategy], `${c.id} -> missing guide`);
+  if (c.example) ok(['swings', 'trend', 'structure', 'liquidity', 'fvg', 'ob', 'sd'].includes(c.example.kind), `${c.id} -> unhandled example ${c.example.kind}`);
+}
+for (const [k, g] of Object.entries(GUIDES)) {
+  ok(SCENES[g.scene] && SETUPS[g.setup] && CARDS[k], `${k} guide links`);
+  for (const s of g.steps) ok(ids.has(s.c), `${k} step -> missing concept ${s.c}`);
+  const docs = JSON.parse(fs.readFileSync(path.join(root, 'docs/manifest.json')));
+  for (const d of g.docs) ok(docs.some(x => x.id === d), `${k} -> missing doc ${d}`);
+}
+for (const [, , c] of VIDEOS) ok(c === null || ids.has(c), `video -> ${c}`);
+
+// order fills
+const m = (o, h, l, c, i) => ({ t: 1.7e9 + i * 60, o, h, l, c });
+const series = [m(100, 100, 100, 100, 0), m(100, 101, 99.5, 101, 1), m(101, 106, 100.5, 105, 2), m(105, 105, 90, 92, 3)];
+let r = simulate(series, 0, { side: 'long', entry: 100, sl: 98, tp: 105 }, { tick: .25, minute: () => 600 });
+ok(r.result === 'target' && r.r > 2 && r.r < 2.5, `long target ${JSON.stringify(r)}`);
+r = simulate(series, 0, { side: 'short', entry: 100, sl: 103, tp: 95 }, { tick: .25, minute: () => 600 });
+ok(r.result === 'stop' && r.r <= -1, 'short stop');
+r = simulate([series[0], m(100, 110, 90, 100, 1), m(100, 110, 90, 100, 2)], 0, { side: 'long', entry: 100, sl: 95, tp: 105 }, { tick: .25, minute: () => 600 });
+ok(r.result === 'stop', 'stop wins when both are inside one candle');
+r = simulate(series, 0, { side: 'long', entry: 80, sl: 75, tp: 95 }, { tick: .25, minute: () => 600 });
+ok(r.result === 'unfilled', 'far limit is not filled');
+
+// drill bank: every sampled answer must be reproduced by the rules
+const bank = JSON.parse(fs.readFileSync(path.join(root, 'data/scenarios.json')));
+const n = +(process.argv[2] || 12);
+for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait']) {
+  const list = bank[key][cls];
+  ok(list.length >= 20, `${key} ${cls} has only ${list.length}`);
+  for (let i = 0; i < n; i++) {
+    const [sym, day, t, macro] = list[Math.floor(i * list.length / n)];
+    const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
+    const a = analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), macro || null);
+    ok(a.answer === cls, `${key} ${cls} ${sym} ${day}: rules now say ${a.answer}`);
+    if (cls !== 'wait' && a.best.plan) {
+      const p = a.best.plan, long = cls === 'long';
+      ok(long ? p.sl < p.entry && p.tp > p.entry : p.sl > p.entry && p.tp < p.entry, `${key} ${cls} ${day} plan is on the wrong side`);
+    }
+  }
+}
+console.log(`${checks - fails} of ${checks} checks passed`);
+process.exit(fails ? 1 : 0);

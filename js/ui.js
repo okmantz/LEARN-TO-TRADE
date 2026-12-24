@@ -21,15 +21,18 @@ const P = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12l5 5 9-11', x: 'M6 6l12 12M18 6L6 18',
   book: 'M6 3h12v18l-6-4-6 4z', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-7', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', end: 'M5 5l9 7-9 7zM18 5v14', link: 'M14 4h6v6M20 4l-9 9M19 14v6H4V5h6', fire: 'M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 2-5 1-9z', expand: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  next: 'M9 5l7 7-7 7', sound: 'M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11', user: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  journal: 'M5 4h13v16H5zM9 4v16M12 8h3M12 12h3', practice: 'M5 4v16M3 8h4v7H3zM13 3v13M11 6h4v7h-4zM20 8v12M18 11h4v6h-4z', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', download: 'M12 4v11M7 10l5 5 5-5M5 20h14', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
 };
 export const icon = (n, s = 20) => h('span', { class: 'ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>` });
 
 const KEY = 'ltt.v1';
-const DEF = { settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null };
+const DEF = { settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null };
 export let state = structuredClone(DEF);
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings } }; } catch { /* storage unavailable */ }
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota or private mode */ } }
-export function replaceState(s) { state = { ...structuredClone(DEF), ...s, settings: { ...DEF.settings, ...s.settings } }; save(); }
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; } catch { /* storage unavailable */ }
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; /* quota or private mode */ } }
+export function replaceState(s) { state = { ...structuredClone(DEF), ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; return save(); }
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function logRep(skill, ok, kind = 'drill') {
   if (skill) { const s = state.skills[skill] || (state.skills[skill] = { n: 0, ok: 0, last: [] }); s.n++; if (ok) s.ok++; s.last = [...s.last, ok ? 1 : 0].slice(-20); s.at = Date.now(); }
@@ -57,3 +60,11 @@ export function sheet(title, body) {
 }
 export const toast = msg => { $$('.toast').forEach(e => e.remove()); const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 2600); };
 export const seg = (opts, val, onChange) => { const el = h('div', { class: 'seg' }); for (const [v, label] of opts) el.append(h('button', { class: v === val ? 'on' : '', onclick: e => { $$('button', el).forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); onChange(v); } }, label)); return el; };
+export function avatar(size = 40) {
+  const p = state.profile, el = h('span', { class: 'avatar', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .4)}px` });
+  if (/^data:image\//.test(p.avatar)) el.append(h('img', { src: p.avatar, alt: '' }));
+  else el.textContent = (p.name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'T').toUpperCase();
+  return el;
+}
+export const head = (title, sub, back) => h('header', { class: 'page-head' }, back ? h('a', { class: 'back', href: back }, icon('back', 16), 'Back') : '', h('h1', {}, title), sub ? h('p', {}, sub) : '');
+export const row = (href, title, sub, right, ext) => h('a', { class: 'row', href, ...(ext ? { target: '_blank', rel: 'noopener' } : {}) }, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), sub ? h('div', { class: 'sub' }, sub) : ''), right || h('span', { class: 'chev' }, icon('next', 16)));
