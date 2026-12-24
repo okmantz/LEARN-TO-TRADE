@@ -1,0 +1,267 @@
+<h1><strong>T58 MS-LSD Trading Framework</strong></h1>
+<h2><strong>Part 2: Liquidity — Full Rule Set for Indicator Build (Sessions, PDH/PDL, PWH/PWL, Equal H/L, Draw on Liquidity)</strong></h2>
+<h2><strong>1. Purpose &amp; Scope</strong></h2>
+<p>This document defines every rule needed to code the Liquidity engine of the MS-LSD indicator. It assumes the Market Structure definitions from Part 1 (swing points, internal/external structure, BOS, CHoCH, sweep rules) are already available as inputs — liquidity levels here are scored partly against that structure. This part covers: session definitions and time windows (Asia/London/New York), Session High/Low, Previous Day High/Low, Previous Week High/Low, Equal High/Low pools, the state machine that governs when a level is untapped/approaching/swept/broken, and the scoring model used to determine the "biggest Draw on Liquidity" (DOL) at any given time.</p>
+<h2><strong>2. Timezone Handling (must be resolved before any session logic runs)</strong></h2>
+<p>All session windows are defined in a single reference timezone, not the exchange's raw UTC offset, because New York shifts between EST/EDT. <strong>Rule:</strong> use a fixed timezone string (e.g. "America/New_York") for all session-window comparisons rather than a static UTC offset, so Daylight Saving transitions are handled automatically. Provide a user input (<em>Session Timezone</em>) defaulting to "America/New_York"; every time window below is expressed in that timezone's local clock.</p>
+<h2><strong>3. Session Definitions</strong></h2>
+<p>Three sessions are tracked, each defined purely as a time-of-day window (not tied to calendar weekday, since a session can span midnight):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Session</td>
+<td style="text-align: center;">Window (reference timezone)</td>
+<td style="text-align: center;">Notes</td>
+</tr>
+<tr>
+<td style="text-align: center;">Asia</td>
+<td style="text-align: center;">20:00 – 00:00</td>
+<td style="text-align: center;">Spans midnight; treated as belonging to the trading day on which it OPENS (20:00), so a Monday 20:00–00:00 window is "Monday's Asia session" even though it closes on Tuesday's calendar date.</td>
+</tr>
+<tr>
+<td style="text-align: center;">London</td>
+<td style="text-align: center;">02:00 – 05:00</td>
+<td style="text-align: center;">This is the London "killzone" (early London activity window), not the full London cash-session hours — matches the indicator's default input.</td>
+</tr>
+<tr>
+<td style="text-align: center;">New York</td>
+<td style="text-align: center;">07:00 – 10:00</td>
+<td style="text-align: center;">This is the New York "killzone" around the NY open, not the full NY cash-session hours.</td>
+</tr>
+</tbody>
+</table>
+<p>All three windows are user-editable time inputs (session.time or two hour/minute inputs per side), so the hard-coded defaults above must never be hard-baked into logic — the engine reads whatever the user sets in <em>Asia/London/New York Time Window</em>.</p>
+<h2><strong>4. Session High/Low Calculation</strong></h2>
+<p><strong>Live tracking rule:</strong> While the current bar's timestamp falls inside an enabled session's window, the engine continuously updates a running Session High (max of all highs seen since the window opened) and Session Low (min of all lows seen since the window opened).</p>
+<p><strong>Finalization rule:</strong> The moment the first bar closes AFTER the session's window end time, the running Session High/Low for that session-instance is "finalized" — it stops updating and becomes a fixed historical level. The finalized level is what gets drawn forward (as a horizontal ray/box edge) until it is swept or broken.</p>
+<p><strong>Box rendering:</strong> Each session instance also draws a shaded box from window-open to window-close spanning Session High to Session Low, colored per that session's configured color (Asia/London/New York Color inputs), independent of whether the H/L lines themselves are toggled on.</p>
+<p><strong>Current Week Only:</strong> When enabled, only session boxes/levels from the current calendar week are rendered; all older session instances are hidden (but their data may still be kept internally for the DOL scoring model in Section 7 unless explicitly excluded).</p>
+<p><strong>Multiple concurrent instances:</strong> Each session repeats daily; every day produces a new, independent Session High/Low instance per enabled session. Older instances are not overwritten — they persist as historical liquidity levels subject to the <em>Max Objects (History Depth)</em> cap defined in Section 9.</p>
+<h2><strong>5. Previous Day High/Low (PDH/PDL)</strong></h2>
+<p><strong>Source of truth:</strong> PDH/PDL must be pulled from the prior COMPLETED daily bar's high/low on the daily timeframe (a security/request call to the "1D" resolution), never reconstructed by scanning intrabar candles on the current chart timeframe. This guarantees the level never repaints and matches what every retail platform means by "previous day high/low."</p>
+<p><strong>Day boundary:</strong> The daily bar boundary follows the chart's/instrument's native session definition (e.g., futures 17:00–17:00 ET, or standard midnight-to-midnight for spot/equities) — do not override the instrument's exchange session; use the daily resolution's own bar close.</p>
+<p><strong>Update timing:</strong> PDH/PDL updates once per day, at the daily bar's close/rollover — not intrabar.</p>
+<h2><strong>6. Previous Week High/Low (PWH/PWL)</strong></h2>
+<p>Identical logic to Section 5, but sourced from the prior COMPLETED weekly bar (resolution "1W") high/low. Updates once per week at weekly bar close/rollover. Weekly boundary follows the instrument's native weekly session (typically Sunday open to Friday close for FX/futures).</p>
+<h2><strong>7. Equal High/Low (EQH/EQL) — Precise Definition</strong></h2>
+<p>Equal highs/lows represent a resting-liquidity pool: multiple swing highs (or lows) sitting at approximately the same price, which the market is statistically drawn to run before reversing.</p>
+<ol>
+<li><strong>Candidate pool:</strong> Take the set of all confirmed swing highs (from Part 1, Section 2) that are still "unbroken" (no candle has closed above them yet).</li>
+<li><strong>Tolerance rule:</strong> Two swing highs are considered "equal" if the absolute price difference between them is less than or equal to a configurable <em>Equal Level Tolerance</em> (input in ticks, points, or a percentage of ATR(14) — recommend ATR-based so it auto-scales across instruments/timeframes, e.g. tolerance = 0.10×ATR(14)).</li>
+<li><strong>Pool formation:</strong> When 2 or more swing highs fall within tolerance of each other, they merge into a single EQH pool. The pool's plotted level is the HIGHEST of the member highs (since that is the true liquidity resting point — stops sit above the highest wick). The pool stores a touch-count (how many swing highs contributed) and the timestamp of the most recent contributing swing.</li>
+<li><strong>Minimum touch requirement:</strong> Default minimum touch-count to qualify as a labeled EQH/EQL pool is 2 (configurable input <em>Min Equal Touches</em>, allowing 3+ for a stricter/"triple top" definition).</li>
+<li><strong>Growing pools:</strong> If a NEW swing high later forms within tolerance of an existing pool, it joins the pool (touch-count increments, pool level updates to the new highest member) rather than creating a duplicate pool. This prevents the indicator from drawing overlapping/duplicate EQH lines.</li>
+<li><strong>Non-contiguous requirement:</strong> Swing highs do not need to be adjacent in time to join the same pool — only within price tolerance. However, a pool is only valid while all its members remain unbroken; the moment ANY member is closed through, the entire pool transitions per the Broken state (Section 8), not just that one member.</li>
+<li><strong>Symmetry:</strong> Identical rules apply to swing lows for Equal Lows (EQL), using the LOWEST of the member lows as the plotted level.</li>
+</ol>
+<p><strong>Explicit exclusion:</strong> A single swing high with no other high within tolerance is NEVER labeled as an EQH — it remains a plain external/internal swing high (Part 1) until a second qualifying high appears.</p>
+<h2><strong>8. Liquidity State Machine (applies to every level type: Session H/L, PDH/PDL, PWH/PWL, EQH/EQL)</strong></h2>
+<p>Every liquidity level is, at all times, in exactly one state:</p>
+<ul>
+<li><strong>Untapped:</strong> No candle has traded into the level yet since it was finalized/plotted.</li>
+<li><strong>Approaching:</strong> Price is within a configurable proximity band (e.g., 0.25×ATR) of the level but has not yet traded through it. (Optional state, useful for alerts.)</li>
+<li><strong>Swept:</strong> A candle's wick trades through the level, but that candle's CLOSE is back on the original side of the level (identical rule to Part 1, Section 6, Sweep vs. BOS). The level is marked "swept" (visually dimmed/marked with an X or similar) but is NOT deleted — it remains plotted, since a swept level can be swept again or can precede a reversal.</li>
+<li><strong>Broken:</strong> A candle CLOSES fully through the level. Once broken, the level stops being an active liquidity target; it may optionally be retained on the chart as a faded historical marker (governed by <em>Max Objects</em>, Section 9) but is excluded from the Draw-on-Liquidity scoring in Section 10.</li>
+</ul>
+<p><strong>Precedence rule:</strong> Evaluate Swept before Broken on every new closed bar (a bar can only be one or the other, never both) using the exact close-vs-wick test from Part 1 Section 6, rule 1.</p>
+<h2><strong>9. Max Objects (History Depth) &amp; Rendering Limits</strong></h2>
+<p><em>Max Objects (History Depth)</em> (default 500) caps the total number of liquidity level objects (lines/boxes/labels) kept in memory/rendered across ALL categories combined (sessions, PDH/PDL, PWH/PWL, EQH/EQL). When the cap is reached, the OLDEST broken/swept objects are deleted first; untapped and approaching levels are never auto-deleted regardless of age, since they remain live liquidity targets.</p>
+<h2><strong>10. Draw on Liquidity (DOL) — Determining the "Biggest" Liquidity Target</strong></h2>
+<p>The DOL model scores every currently Untapped or Swept-but-not-Broken liquidity level and ranks them, so the dashboard/engine can flag the single most probable target ("Primary DOL") and the next-most-probable ("Secondary DOL").</p>
+<p><strong>Scoring inputs per level (all normalized 0–1 before weighting):</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Factor</td>
+<td style="text-align: center;">Rule</td>
+<td style="text-align: center;">Default Weight</td>
+</tr>
+<tr>
+<td style="text-align: center;">HTF Directional Alignment</td>
+<td style="text-align: center;">+1 if the level sits in the direction implied by the current Daily/Weekly Bias (Part 1, Section 9) — e.g., a Bearish daily bias favors downside liquidity (session/day/week LOWS and EQLs) as the draw, not highs. 0 if opposite direction, 0.5 if bias is "No Clear Read."</td>
+<td style="text-align: center;">0.35</td>
+</tr>
+<tr>
+<td style="text-align: center;">Structural Alignment</td>
+<td style="text-align: center;">+1 if the level is beyond the current active external swing point in the trend direction (i.e., taking it out would also constitute a BOS/CHoCH per Part 1), meaning structure and liquidity agree. 0 if the level sits inside the current external range with no structural significance.</td>
+<td style="text-align: center;">0.25</td>
+</tr>
+<tr>
+<td style="text-align: center;">Pool Strength</td>
+<td style="text-align: center;">For EQH/EQL: touch-count normalized (e.g., 2 touches = 0.5, 3 = 0.75, 4+ = 1.0). For single-instance levels (Session/Day/Week H/L) default to 0.5 (one resting cluster).</td>
+<td style="text-align: center;">0.20</td>
+</tr>
+<tr>
+<td style="text-align: center;">Recency</td>
+<td style="text-align: center;">Levels formed more recently score higher than stale untouched levels from many sessions ago (linear decay over a configurable lookback window, e.g. 20 sessions/days).</td>
+<td style="text-align: center;">0.10</td>
+</tr>
+<tr>
+<td style="text-align: center;">Proximity</td>
+<td style="text-align: center;">Closer levels score higher than distant ones, measured in ATR multiples from current price (inverse distance, capped so extremely close levels don't always dominate — e.g. score = 1 / (1 + distance\_in\_ATR)).</td>
+<td style="text-align: center;">0.10</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Composite score:</strong> weighted sum of the five factors above (weights configurable inputs, defaults sum to 1.0). Recompute on every bar close for all active (Untapped/Swept) levels.</p>
+<p><strong>Primary DOL</strong> = highest composite score among all active levels. <strong>Secondary DOL</strong> = next-highest score belonging to a DIFFERENT category or a different price cluster than the Primary (prevents two members of the same EQH pool both being listed).</p>
+<p><strong>Recalculation trigger:</strong> Re-rank on every new confirmed bar close, and immediately whenever a level changes state (a new PDH/PDL/PWH/PWL is finalized, a new EQH/EQL pool forms/grows, or any level transitions to Swept/Broken).</p>
+<p><strong>Removal from consideration:</strong> Any level that transitions to Broken is immediately dropped from DOL scoring (Section 8).</p>
+<h2><strong>11. Preventing Confusion Between Overlapping Level Types</strong></h2>
+<ul>
+<li><strong>Dedupe rule:</strong> If a PDH/PDL/PWH/PWL level falls within the same <em>Equal Level Tolerance</em> band (Section 7) as an EQH/EQL pool, do not plot two separate overlapping lines. Instead, plot one combined label showing both tags (e.g., "PDH + EQH (3)") at that price, and treat it as a single node for DOL scoring, taking the higher of the two factor sets (whichever category scores it higher on Pool Strength/Structural Alignment).</li>
+<li><strong>Session vs. Day/Week overlap:</strong> A session's high/low frequently equals the day's high/low (e.g., the NY session prints the daily high). Apply the same dedupe rule — combined label, single scoring node.</li>
+<li><strong>Labeling hierarchy when NOT overlapping:</strong> Render distinct label prefixes so the trader/strategy code can distinguish level types at a glance: "PDH"/"PDL", "PWH"/"PWL", "Asia H"/"Asia L", "London H"/"London L", "NY H"/"NY L", "EQH(n)"/"EQL(n)" where n = touch count.</li>
+</ul>
+<h2><strong>12. Checkbox / Input Settings — Exact Definitions</strong></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Input</td>
+<td style="text-align: center;">Definition</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Liquidity</td>
+<td style="text-align: center;">Master toggle for the entire Liquidity module (Sessions H/L, PDH/PDL, PWH/PWL, EQH/EQL). If off, none of the sub-toggles below render regardless of their individual state.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Liquidity Color</td>
+<td style="text-align: center;">Default plot color applied to any liquidity level/label that doesn't have its own dedicated color input (i.e., PDH/PDL, PWH/PWL, EQH/EQL lines — sessions use their own individual colors, Section below).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Previous Day H/L</td>
+<td style="text-align: center;">Toggles PDH/PDL plotting (Section 5).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Previous Week H/L</td>
+<td style="text-align: center;">Toggles PWH/PWL plotting (Section 6).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Session H/L</td>
+<td style="text-align: center;">Toggles the Session High/Low lines (Section 4) for whichever sessions are individually enabled below. Independent of the session box shading.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Equal H/L</td>
+<td style="text-align: center;">Toggles EQH/EQL pool plotting (Section 7).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Enable Sessions</td>
+<td style="text-align: center;">Master toggle for the session box/shading system (Asia/London/NY). If off, no session boxes render even if Session H/L is on — Session H/L then has nothing to draw since no window is tracked.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Current Week Only</td>
+<td style="text-align: center;">Restricts rendering of session boxes/levels to the current calendar week only (Section 4).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Asia / Show London / Show New York</td>
+<td style="text-align: center;">Individually enables tracking + rendering for that specific session (Section 3/4).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Asia/London/New York Time Window</td>
+<td style="text-align: center;">Two time inputs (start, end) in the Session Timezone (Section 2) defining that session's window. Defaults: Asia 20:00–00:00, London 02:00–05:00, New York 07:00–10:00.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Asia/London/New York Color</td>
+<td style="text-align: center;">Fill/line color used for that session's box and Session H/L lines.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Max Objects (History Depth)</td>
+<td style="text-align: center;">Cap on total stored/rendered liquidity objects across all categories (Section 9).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Enable Dashboard</td>
+<td style="text-align: center;">Master toggle for the on-chart dashboard panel (shared with Part 1's Directional Bias / Market Structure tables and this module's DOL readout).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Position</td>
+<td style="text-align: center;">Screen anchor for the dashboard panel (e.g., Top Right).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Text Size</td>
+<td style="text-align: center;">Font size for dashboard text (small/normal/large).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Plot H4 Swing Levels</td>
+<td style="text-align: center;">Optionally overlays the H4-timeframe external swing levels (from Part 1's per-timeframe structure engine) directly on the chart as reference lines, independent of the H4 dashboard row.</td>
+</tr>
+</tbody>
+</table>
+<h2><strong>13. Evaluation Order Per Closed Bar (Liquidity Engine)</strong></h2>
+<ol>
+<li>Update any live (in-window) Session High/Low accumulators.</li>
+<li>Finalize any session whose window just closed on this bar (Section 4).</li>
+<li>Refresh PDH/PDL and PWH/PWL if a daily/weekly bar just rolled over (Sections 5–6).</li>
+<li>Re-scan confirmed swing highs/lows from Part 1 for new EQH/EQL pool formation or growth (Section 7).</li>
+<li>Run the Swept/Broken state test (Section 8) against every active level using the current closed bar.</li>
+<li>Apply the dedupe/overlap rule (Section 11) to merge any newly-overlapping levels.</li>
+<li>Recompute DOL scores and re-rank Primary/Secondary DOL (Section 10).</li>
+<li>Enforce Max Objects pruning (Section 9) if the cap is exceeded.</li>
+</ol>
+<h2><strong>14. Quick-Reference Glossary</strong></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Term</td>
+<td style="text-align: center;">One-line definition</td>
+</tr>
+<tr>
+<td style="text-align: center;">Session High/Low</td>
+<td style="text-align: center;">Highest high / lowest low printed during a defined session time window, finalized at window close.</td>
+</tr>
+<tr>
+<td style="text-align: center;">PDH/PDL</td>
+<td style="text-align: center;">Previous completed daily bar's high/low, sourced from the daily timeframe directly.</td>
+</tr>
+<tr>
+<td style="text-align: center;">PWH/PWL</td>
+<td style="text-align: center;">Previous completed weekly bar's high/low, sourced from the weekly timeframe directly.</td>
+</tr>
+<tr>
+<td style="text-align: center;">EQH/EQL</td>
+<td style="text-align: center;">Two or more swing highs/lows within a tolerance band, merged into one resting-liquidity pool at the extreme member price.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Untapped</td>
+<td style="text-align: center;">Liquidity level not yet touched since it formed.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Swept</td>
+<td style="text-align: center;">Wicked through but closed back on the original side — level stays active.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Broken</td>
+<td style="text-align: center;">Closed fully through — level is deactivated and removed from DOL scoring.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Draw on Liquidity (DOL)</td>
+<td style="text-align: center;">The highest-scoring active liquidity level the market is statistically most likely to be drawn toward, per the weighted model in Section 10.</td>
+</tr>
+</tbody>
+</table>
+<p><em>End of Part 2. Part 3 will define Supply &amp; Demand (Order Blocks, Fair Value Gaps) and will reference both the Market Structure (Part 1) and Liquidity (Part 2) engines — e.g., which order blocks are valid only if they precede a liquidity sweep, and how FVGs interact with EQH/EQL pools.</em></p>

@@ -1,0 +1,180 @@
+<h1><strong>T58 MS-LSD Trading Framework</strong></h1>
+<h2><strong>Part 3: Supply &amp; Demand — Order Blocks and Fair Value Gaps (Full Rule Set for Indicator Build)</strong></h2>
+<h2><strong>1. Purpose &amp; Scope</strong></h2>
+<p>This document defines every rule needed to code the Order Block (OB) and Fair Value Gap (FVG) engines of the MS-LSD indicator. Both engines consume outputs from Part 1 (swing points, internal/external structure, BOS/CHoCH) and Part 2 (liquidity levels, session/EQH-EQL sweep state). The goal of this part is to remove all subjectivity from "where is the order block" and "what counts as an FVG" so the same chart, run through the algorithm twice, always produces the identical zone.</p>
+<h2><strong>2. Fair Value Gap (FVG) — Precise Definition</strong></h2>
+<p>An FVG is always formed by exactly three consecutive candles (C1, C2, C3), where C2 is the displacement/impulse candle in the middle. The gap is measured strictly between C1's wick and C3's wick — never between bodies, and never between C1 and C2 or C2 and C3 directly.</p>
+<ul>
+<li><strong>Bullish FVG:</strong> Forms when the UPPER wick (high) of C1 is BELOW the LOWER wick (low) of C3. Test: high(C1) &lt; low(C3). The imbalance zone is the price range from high(C1) up to low(C3). This signals price traveled through that range in one direction (up) without two-way trade.</li>
+<li><strong>Bearish FVG:</strong> Forms when the LOWER wick (low) of C1 is ABOVE the UPPER wick (high) of C3. Test: low(C1) &gt; high(C3). The imbalance zone is the price range from high(C3) up to low(C1).</li>
+<li><strong>No-gap rule:</strong> If high(C1) &gt;= low(C3) (bullish case) or low(C1) &lt;= high(C3) (bearish case), no FVG exists on that 3-candle sequence — do not plot a zero-width or negative-width box. This is a strict inequality; touching wicks (equal price) do NOT count as a gap.</li>
+<li><strong>Anchor bar:</strong> The FVG is timestamped/anchored to C2 (the middle, displacement candle) for chronological sorting and history-depth purposes, even though the zone's price boundaries come from C1 and C3.</li>
+<li><strong>Zone box:</strong> Drawn from the left edge of C2 forward, top/bottom equal to the two boundary prices above, extending right until the zone is mitigated (Section 5) or a max history/age limit is reached.</li>
+</ul>
+<p><strong>FVG size filter (optional, off by default):</strong> A configurable <em>Minimum FVG Size</em> input (in ticks or ATR fraction) can suppress trivially small gaps from being plotted — this is a display filter only and does not change the qualification test above.</p>
+<h2><strong>3. Order Block — Precise Definition</strong></h2>
+<p><strong>Core definition:</strong> An order block is the last compression cluster of candles immediately before a displacement candle that (a) creates a meaningful Break of Structure, (b) leaves behind a Fair Value Gap, and (c) has not yet been re-entered by price. All three criteria are mandatory — if any one fails, no order block is plotted for that displacement.</p>
+<h3><strong>3.1 Criterion 1 — Meaningful Displacement / BOS</strong></h3>
+<ul>
+<li>The displacement candle is the large impulsive candle immediately following the compression cluster (Section 4).</li>
+<li><strong>Meaningful BOS test:</strong> The displacement candle's CLOSE must break a swing point that already exists in the Part 1 structure map — either the current active external swing high/low, OR an internal swing high/low that has been respected (touched/reacted from) at least once previously. A close that merely exceeds the high/low of the prior 1–2 candles, without breaking a registered Part 1 swing point, does NOT qualify — this is the same close-through test defined in Part 1, Sections 4–5 (no wick-only breaks; sweep-only moves are automatically excluded here since Part 1 already reclassifies those as sweeps, not BOS).</li>
+<li><strong>Displacement strength filter (measurable, required):</strong> The displacement candle's total range (high−low) must be at least a configurable multiple of the recent average range (input <em>Displacement ATR Multiple</em>, default 1.5×ATR(14) measured over the candles preceding the cluster). A candle that breaks structure but fails this size test is treated as a weak/marginal break and is excluded from OB formation (though it may still register as a valid Part 1 BOS/CHoCH for structure purposes — the two checks are independent).</li>
+</ul>
+<h3><strong>3.2 Criterion 2 — Imbalance (FVG) Created by the Displacement</strong></h3>
+<ul>
+<li>Using the 3-candle sequence where C1 = the LAST candle of the compression cluster (Section 4), C2 = the displacement candle, C3 = the first candle after the displacement, run the exact FVG test from Section 2.</li>
+<li>A bullish OB requires a bullish FVG on this triplet (high(C1) &lt; low(C3)). A bearish OB requires a bearish FVG (low(C1) &gt; high(C3)).</li>
+<li>If the triplet fails the FVG test, the candidate does NOT qualify as an order block — it may still be logged internally as a "weak/unconfirmed OB" for optional display (input-gated, off by default), but must never be plotted as a valid OB.</li>
+</ul>
+<h3><strong>3.3 Criterion 3 — Zone Is Unmitigated</strong></h3>
+<ul>
+<li>A zone is <strong>unmitigated</strong> from the moment it is plotted until the first bar whose price trades back into the zone's price range (see Section 5 for the exact tap/mitigation test).</li>
+<li>Only unmitigated zones are eligible to be labeled and used as active OBs. Once mitigated, the zone transitions per Section 5 and is no longer a valid fresh OB.</li>
+</ul>
+<h2><strong>4. The Compression Cluster — Deterministic Marking Algorithm</strong></h2>
+<p>This algorithm must produce exactly one answer for a given displacement candle — no discretion.</p>
+<ol>
+<li><strong>Start point:</strong> Let D = the displacement candle identified in Section 3.1 (the candle that produced the qualifying close-through BOS).</li>
+<li><strong>Direction check:</strong> If D is bullish (close &gt; open), search for a Bullish OB using bearish candles to the left. If D is bearish, search for a Bearish OB using bullish candles to the left.</li>
+<li><strong>Step left, one candle at a time, starting at D−1 (the candle immediately before D):</strong></li>
+</ol>
+<!-- end list -->
+
+<ul>
+<li>Let i = D−1 initially.</li>
+<li><strong>Stop condition (defines the cluster boundary):</strong> Walking left from D−1, the cluster is the maximal contiguous run of candles, ending at D−1, such that: (a) none of them prints a new high above the high of any candle further right in the same run (for a bullish OB search) or a new low below the low of any candle further right in the run (for a bearish OB search), AND (b) each candle's body (open-close range) overlaps the body range of the candle immediately to its right (i.e., body_low(i) &lt;= body_high(i+1) and body_high(i) &gt;= body_low(i+1) for a valid overlap).</li>
+<li>The run terminates (moving further left is excluded from the cluster) at the first candle, moving leftward, that EITHER makes a new extreme (new high for a bullish search / new low for a bearish search) relative to the run so far, OR whose body no longer overlaps its right-hand neighbor's body. That breaking candle itself is excluded from the cluster — it marks the boundary, not a member.</li>
+<li><strong>Minimum/maximum cluster size:</strong> A cluster is always at least 1 candle (Section 4, single-candle case) and is capped at a configurable <em>Max Cluster Candles</em> (default 5) — if the compression run is still valid beyond 5 candles back, truncate the cluster at 5 and use only the nearest 5 to D.</li>
+</ul>
+<!-- end list -->
+
+<ol>
+<li><strong>Zone boundaries:</strong> Top of the OB zone = highest HIGH among all candles in the cluster (wick-to-wick, not body). Bottom of the OB zone = lowest LOW among all candles in the cluster. This applies identically whether the cluster is 1 candle or multiple.</li>
+<li><strong>Candle-type labeling (for information/coloring only, not a qualifying test):</strong> A Bullish OB cluster is expected to consist of bearish (red) candles; a Bearish OB cluster is expected to consist of bullish (green) candles. If a cluster contains a candle of the "wrong" color that still satisfies the body-overlap/no-new-extreme test in step 3, it remains part of the cluster — color is descriptive, not a disqualifying filter.</li>
+</ol>
+<p><strong>Worked rule restatement (bearish OB example):</strong> Starting at the displacement-down candle D, step left. Include D−1, D−2, … as long as each new candle moving left does not print a lower low than any candle already in the run, and its body overlaps the body of its right-hand neighbor. Stop at (and exclude) the first candle that makes a new low relative to the run — that candle is the "last candle that made a new low" referenced in the source methodology, and everything to its right up to D−1 is the OB cluster.</p>
+<h2><strong>5. Mitigation, Tap Testing &amp; Breaker Blocks</strong></h2>
+<p><strong>Tap/mitigation test:</strong> A zone (OB or FVG) is tapped the moment any subsequent candle's high/low range overlaps the zone's price range at all (i.e., candle_low &lt;= zone_top AND candle_high &gt;= zone_bottom). This is a wick-level test — even a brief wick touch counts as a tap.</p>
+<ul>
+<li><strong>Partial mitigation:</strong> The candle's range overlaps the zone but its CLOSE does not close fully beyond the zone's far boundary (i.e., for a bullish OB, close is still above zone_bottom; for FVGs, similar logic against the zone's far edge). State = "Partially Mitigated." The zone remains plotted but is flagged as reduced-probability; only the untouched portion (from the current extreme reached to the untouched boundary) is considered "fresh" going forward.</li>
+<li><strong>Full mitigation:</strong> A candle CLOSES beyond the zone's far boundary (fully through the entire zone). State = "Fully Mitigated." For Order Blocks, a fully mitigated zone immediately converts to a Breaker Block (opposite-direction zone, Section 5.1). For FVGs, a fully mitigated FVG is considered "filled/closed" and is removed from active DOL-style consideration (it may remain plotted as historical unless <em>Max Objects</em> pruning removes it).</li>
+<li><strong>First-touch priority:</strong> Only the FIRST tap after formation determines whether the zone is Partially or Fully Mitigated on that occasion; once Fully Mitigated, the zone does not revert to Unmitigated even if price later leaves and returns — Breaker Block rules (5.1) take over instead.</li>
+</ul>
+<h3><strong>5.1 Breaker Blocks</strong></h3>
+<p>When a Bullish OB is fully mitigated (price closes below zone_bottom), it converts to a Bearish Breaker Block at the same price coordinates, now expected to act as resistance. When a Bearish OB is fully mitigated (price closes above zone_top), it converts to a Bullish Breaker Block, now expected to act as support. Breaker Blocks are tracked as a distinct object type (separate optional toggle from plain OBs) and use the identical tap/mitigation test in this section for their own subsequent validity.</p>
+<h2><strong>6. The LTF-Sweep-Before-Retest Rule (Entry Filter)</strong></h2>
+<p>Per the requirement that price should only be considered validly returning to a zone after sweeping internal lower-timeframe liquidity, the following mandatory filter applies before an OB/FVG retest is flagged as a valid "active" signal (this is a signal-quality filter, not a zone-plotting filter — the zone itself still plots and tracks mitigation per Section 5 regardless):</p>
+<ol>
+<li>Before price taps the zone (Section 5's tap test), the engine checks the current internal structure map (Part 1, Section 3) and the Part 2 liquidity engine for the LTF (the timeframe one tier below the zone's own timeframe, e.g. 5M liquidity for a 15M OB) between the zone's formation and the current bar.</li>
+<li><strong>Qualifying condition:</strong> At least one internal swing point (Part 1) or liquidity level (Part 2: session H/L, EQH/EQL, or an internal equal-high/low) on that LTF must have registered a Sweep or Broken state (Part 1 Section 6 / Part 2 Section 8) in the price action leading into the zone, prior to or concurrent with the tap.</li>
+<li>If this condition is NOT met, the tap is still recorded (mitigation state updates per Section 5), but the retest is tagged "Unconfirmed Retest" rather than "Valid Retest" — this distinction is exposed as a label/plot property so strategy logic can require "Valid Retest" only before triggering an entry signal.</li>
+<li>This filter is a togglable input (<em>Require LTF Sweep on Retest</em>, default ON) so the rule can be disabled for testing/comparison.</li>
+</ol>
+<h2><strong>7. Bias-Aligned Only (Shared Setting for OB and FVG Modules)</strong></h2>
+<p>When <em>Bias-Aligned Only</em> is enabled (independently for Order Blocks and for FVGs), the engine only plots/labels zones whose direction agrees with the current Daily Directional Bias from Part 1, Section 9 (or, if the user has selected a specific structure timeframe input, that timeframe's current trend direction from Part 1, Section 7). Concretely: with Bias-Aligned Only ON and current bias Bullish, only Bullish OBs/FVGs are drawn; Bearish candidates are evaluated internally (state still tracked for when bias flips) but suppressed from rendering. When OFF, both directions are always plotted regardless of bias.</p>
+<h2><strong>8. Checkbox / Input Settings — Exact Definitions</strong></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Input</td>
+<td style="text-align: center;">Definition</td>
+</tr>
+<tr>
+<td style="text-align: center;">Enable Order Blocks</td>
+<td style="text-align: center;">Master toggle for the entire Order Block module (Sections 3–6). If off, no OB or Breaker Block objects are evaluated or plotted.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Bias-Aligned Only (Order Blocks)</td>
+<td style="text-align: center;">Restricts plotted Order Blocks to those matching current Directional Bias (Section 7).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Bullish OB Color</td>
+<td style="text-align: center;">Fill/border color for valid, unmitigated Bullish Order Block zones.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Bearish OB Color</td>
+<td style="text-align: center;">Fill/border color for valid, unmitigated Bearish Order Block zones.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Enable FVGs</td>
+<td style="text-align: center;">Master toggle for the entire Fair Value Gap module (Section 2). If off, no FVG objects are evaluated or plotted.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Bias-Aligned Only (FVGs)</td>
+<td style="text-align: center;">Restricts plotted FVGs to those matching current Directional Bias (Section 7), independent of the Order Block bias-alignment toggle.</td>
+</tr>
+<tr>
+<td style="text-align: center;">FVG Color</td>
+<td style="text-align: center;">Fill color for active (not-yet-fully-mitigated) FVG zones. A single color is used for both bullish and bearish FVGs unless a future revision splits it, matching the current settings panel.</td>
+</tr>
+</tbody>
+</table>
+<h2><strong>9. Evaluation Order Per Closed Bar (OB/FVG Engine)</strong></h2>
+<ol>
+<li>Run the Part 1 structure update first (swing points, BOS/CHoCH) and the Part 2 liquidity update (sessions, PDH/PDL/PWH/PWL, EQH/EQL) — both engines must be current before this module runs.</li>
+<li>Check the newly closed bar as a potential C3 in any pending 3-candle FVG test (Section 2) for both the raw FVG scan and any in-progress OB validation.</li>
+<li>If a new qualifying displacement candle is found (Section 3.1), run the cluster-marking algorithm (Section 4) to define the candidate OB zone.</li>
+<li>Run Criterion 2 (Section 3.2) and Criterion 3 (Section 3.3) against the candidate; only plot if both pass.</li>
+<li>Run the tap/mitigation test (Section 5) against every existing active OB, Breaker Block, and FVG using the new bar's high/low/close.</li>
+<li>Run the LTF-sweep qualifying check (Section 6) for any zone tapped on this bar.</li>
+<li>Apply the Bias-Aligned Only filter (Section 7) to determine what actually renders.</li>
+<li>Prune objects beyond <em>Max Objects (History Depth)</em> per Part 2, Section 9's shared object-cap logic (oldest fully-mitigated/filled objects drop first).</li>
+</ol>
+<h2><strong>10. Quick-Reference Glossary</strong></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Term</td>
+<td style="text-align: center;">One-line definition</td>
+</tr>
+<tr>
+<td style="text-align: center;">Fair Value Gap (FVG)</td>
+<td style="text-align: center;">Gap between C1's wick and C3's wick across a 3-candle sequence; bullish = C1 high \&lt; C3 low, bearish = C1 low &gt; C3 high.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Displacement Candle</td>
+<td style="text-align: center;">The large impulsive candle that produces a meaningful, size-filtered, structure-breaking close (Section 3.1).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Compression Cluster</td>
+<td style="text-align: center;">The maximal contiguous run of same-direction, overlapping-body, no-new-extreme candles immediately left of the displacement candle (Section 4).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Order Block</td>
+<td style="text-align: center;">The compression cluster's wick-to-wick range, valid only if it produces a meaningful BOS, a resulting FVG, and remains unmitigated.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Unmitigated</td>
+<td style="text-align: center;">No candle has yet traded into the zone's price range since formation.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Partially Mitigated</td>
+<td style="text-align: center;">Zone has been touched but not closed fully through.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Fully Mitigated</td>
+<td style="text-align: center;">A candle closed fully through the zone; OB converts to a Breaker Block, FVG is considered filled.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Breaker Block</td>
+<td style="text-align: center;">A fully mitigated OB, now tracked as a reversed-role zone (former support→resistance or vice versa).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Valid Retest</td>
+<td style="text-align: center;">A tap of the zone that was preceded by an LTF liquidity sweep (Section 6); the required condition for a strategy-grade entry signal.</td>
+</tr>
+</tbody>
+</table>
+<p><em>End of Part 3. Parts 1–3 together (Market Structure, Liquidity, Supply &amp; Demand) form the complete MS-LSD rule set. Any future Pine Script build should implement Part 1's engine first (everything downstream depends on its swing points and BOS/CHoCH state), then Part 2 (liquidity), then this document, in that dependency order.</em></p>

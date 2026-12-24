@@ -1,0 +1,631 @@
+[
+{
+"id": "dtr-textbook",
+"title": "DTR Complete Trading Guide (Master Textbook v3)",
+"cat": "DTR",
+"kind": "pages",
+"pages": 100,
+"pdf": "docs/dtr-textbook.pdf"
+},
+{
+"id": "dtr-handbook",
+"title": "DTR Student Handbook",
+"cat": "DTR",
+"kind": "pages",
+"pages": 28,
+"pdf": "docs/dtr-handbook.pdf"
+},
+{
+"id": "m15-playbook",
+"title": "M15 Pro Trend Intraday Model Playbook",
+"cat": "M15 Pro Trend",
+"kind": "pages",
+"pages": 5,
+"pdf": "docs/m15-playbook.pdf"
+},
+{
+"id": "mslsd-playbook",
+"title": "MS-LSD Strategy Playbook",
+"cat": "MS-LSD",
+"kind": "pages",
+"pages": 11,
+"pdf": "docs/mslsd-playbook.pdf"
+},
+{
+"id": "master-document",
+"title": "T58 Mentorship Master Document",
+"cat": "Program",
+"kind": "pages",
+"pages": 26,
+"pdf": "docs/master-document.pdf"
+},
+{
+"id": "quickstart-30",
+"title": "30-Day Trading Quickstart Guide",
+"cat": "Program",
+"kind": "pages",
+"pages": 53,
+"pdf": "docs/quickstart-30.pdf"
+},
+{
+"id": "beginner-guide",
+"title": "Trading for Beginners",
+"cat": "Foundations",
+"kind": "html",
+"words": 3993
+},
+{
+"id": "structure-guide",
+"title": "Market Structure Guide",
+"cat": "Market Structure",
+"kind": "html",
+"words": 2935
+},
+{
+"id": "structure-course",
+"title": "Mastering Market Structure Course",
+"cat": "Market Structure",
+"kind": "html",
+"words": 22590
+},
+{
+"id": "liquidity-guide",
+"title": "Liquidity Guide",
+"cat": "Liquidity",
+"kind": "html",
+"words": 3863
+},
+{
+"id": "orderblocks-guide",
+"title": "Order Blocks Guide",
+"cat": "Supply and Demand",
+"kind": "html",
+"words": 3590
+},
+{
+"id": "entry-models",
+"title": "T58 Entry Models",
+"cat": "MS-LSD",
+"kind": "html",
+"words": 3298
+},
+{
+"id": "psychology-risk",
+"title": "Psychology and Risk Management",
+"cat": "Psychology and Risk",
+"kind": "html",
+"words": 4403
+},
+{
+"id": "prop-playbook",
+"title": "Algorithmic Prop Firm Trader's Playbook",
+"cat": "Psychology and Risk",
+"kind": "html",
+"words": 3276
+},
+{
+"id": "rules-structure",
+"title": "Rule Set Part 1: Market Structure",
+"cat": "MS-LSD",
+"kind": "html",
+"words": 2523
+},
+{
+"id": "rules-liquidity",
+"title": "Rule Set Part 2: Liquidity",
+"cat": "MS-LSD",
+"kind": "html",
+"words": 2647
+},
+{
+"id": "rules-zones",
+"title": "Rule Set Part 3: Order Blocks and FVGs",
+"cat": "MS-LSD",
+"kind": "html",
+"words": 2698
+},
+{
+"id": "report-pass-30",
+"title": "Passing a Prop Eval in 30 Days: The Math",
+"cat": "Research",
+"kind": "html",
+"words": 2947
+},
+{
+"id": "report-evidence",
+"title": "Passing Prop Evals: Evidence and a Simple Spec",
+"cat": "Research",
+"kind": "html",
+"words": 3238
+},
+{
+"id": "d-1OtEDClIpI",
+"title": "SMC_Engine_Ruleset_Reference",
+"cat": "Indicators and Code",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1OtEDClIpIhWxzg6xfYOshXUYtFEllylk"
+},
+{
+"id": "d-1YtPolrRoO",
+"title": "SMC ENGINE INDICATOR",
+"cat": "Indicators and Code",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1YtPolrRoO3RAm4_vFx6D4J8IHO_z7YB3oSGCqCSGzdE"
+},
+{
+"id": "d-17pftf02gs",
+"title": "T58 Quant Engine \u2014 Objective Performance Metrics & Minimum Viable Strategy Requi",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=17pftf02gsXUd7y6_Fyljk6ufYMpw4sTm"
+},
+{
+"id": "d-1vvvzTOx70",
+"title": "T58_Trading_Bot_Report",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1vvvzTOx70oNeIEerHNNmlgH1hKdUTXCr"
+},
+{
+"id": "d-1zDgptnJwh",
+"title": "T58_Strategy_Evaluation_Report",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1zDgptnJwhdbvN7AE2LxHD_tH-bu24Mfg"
+},
+{
+"id": "d-1INd7rsYFA",
+"title": "T58_Game_Plan",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1INd7rsYFA5TcgJSSc9tL1Yc2NIPlXJek"
+},
+{
+"id": "d-1jr2K35tJz",
+"title": "T58_Strategy_Testing_Plan",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1jr2K35tJznZ182lh0D0k_vZqlVhiuqst"
+},
+{
+"id": "d-1xQCQkNzO7",
+"title": "How Order Flow Affects Stock Price",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1xQCQkNzO7HozVcaEe6bwws5OZ5gGaF3B"
+},
+{
+"id": "d-18Zczn20c9",
+"title": "A Hybrid AI-Driven Trading System Integrating Technical Analysis, Machine Learning and Financial Sentiment",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=18Zczn20c9A7kZ-rKe6Un7fNQWGq4VCPj"
+},
+{
+"id": "d-1Kq-Wh_od2",
+"title": "A Novel Approach to Trading Strategy Parameter Optimization",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1Kq-Wh_od2N1f5doJtTj5jYwrbi0FTC4l"
+},
+{
+"id": "d-19Osu7efSA",
+"title": "An Actuarial Analysis of Proprietary Trading Firm Challenges",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=19Osu7efSAtQU-y0AW0PWdWEVEZWCjgqU"
+},
+{
+"id": "d-14beHtcRyi",
+"title": "TheKellyCriterionandtheStockMarket",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=14beHtcRyiV0C9a_IlCzK0meFxlvjC6U5"
+},
+{
+"id": "d-1BK84zXp0O",
+"title": "Analysis of the Bollinger bands and Mean Reversion Trading Strategy in SP 500",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1BK84zXp0O5-flhfc1vKjexG7dUNKHZ1c"
+},
+{
+"id": "d-1dugFufwYM",
+"title": "Expectancy-Optimised Algorithmic Trading on Gold Spot Markets",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1dugFufwYM0XJq3BwStUDIeY6zOdnACu2"
+},
+{
+"id": "d-1RPr4TgYUq",
+"title": "Day Trading Adapting to Change",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1RPr4TgYUqdMOhZN6hUZk0YxBKa-vm3id"
+},
+{
+"id": "d-1B-_OUFsNZ",
+"title": "A Validated Volatility-Volume-Gap Classifier for Regime Identification MNQ Data",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1B-_OUFsNZ7-iq1JWwZv-XGf_DL529sOY"
+},
+{
+"id": "d-1NSqbziCAA",
+"title": "Design and Development of Mean Reversion Strategies on QuantConnect Platform",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1NSqbziCAAIlErCpgtmhi6v5TNx7616VD"
+},
+{
+"id": "d-15DS8eqRQF",
+"title": "Order Flow and Exchange Rate Dynamics in Electronic Brokerage System Data",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=15DS8eqRQF4S507I-8Tn7f-jDmGxWvvmY"
+},
+{
+"id": "d-194uSxC6wz",
+"title": "DETERMINING OPTIMAL TRADING RULES",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=194uSxC6wzCkNZe8rbkHy7IgsFrQbz4PF"
+},
+{
+"id": "d-1JzmOd7oev",
+"title": "Order Flow and Exchange Rate Dynamics",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1JzmOd7oev4yBdap9aSX66fyD4rivPGg6"
+},
+{
+"id": "d-1RQSfrEUZm",
+"title": "Do Simple Technical Trading Rules Survive Realistic Costs",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1RQSfrEUZmN4jOpsRKonvcktVAKe6uQT_"
+},
+{
+"id": "d-1NnWyrky3w",
+"title": "Adaptive Limits of Algorithmic Cryptocurrency Trading from a Complex Adaptive Systems Perspective",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1NnWyrky3wc93iz6NBPCQKJ2OXrcyx9nC"
+},
+{
+"id": "d-10YnTofG5K",
+"title": "A Comparative Study of Breakout and Mean-Reversion Strategies",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=10YnTofG5KJS7uxejExegAO-o6P0syl--"
+},
+{
+"id": "d-1nY_lwy7W9",
+"title": "Do Momentum and Reversal Strategies Work in Commodity Futures",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1nY_lwy7W9D4GRDsuh_ij5VrIbX_M5cbH"
+},
+{
+"id": "d-1CznKVVgVe",
+"title": "Mean Reversion Trading Strategies and the Black Swan Events",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1CznKVVgVeD_EfkxasHodMGIXxDDAb8Vl"
+},
+{
+"id": "d-15ntp0oUyh",
+"title": "DEEP REINFORCEMENT LEARNING ON A MULTI-ASSET",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=15ntp0oUyhpHG5wxwVau0f5fF30EwipbN"
+},
+{
+"id": "d-1D9KTVt1Pf",
+"title": "Trend Following, Risk Parity and Momentum in Commodity Futures",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1D9KTVt1PfH2kOwbl6rEqiMr4fY6Raxdz"
+},
+{
+"id": "d-1Mp8MaTfJR",
+"title": "A Reinforcement Learning and Genetic Algorithm Framework for Intraday Index Futures Trading",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1Mp8MaTfJRDJV4Up4ZEoEk6fH7sApGjwk"
+},
+{
+"id": "d-1XlKC0PY1T",
+"title": "101 Formulaic Alphas",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1XlKC0PY1TKvDcCDbkCvTAZWiREPn59ZD"
+},
+{
+"id": "d-1L2v9IwHBX",
+"title": "The Kelly Criterion and the Stock Market",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1L2v9IwHBXv1MM2mPl9Pxs-CXyC3sTtVY"
+},
+{
+"id": "d-1Lu5uabKJz",
+"title": "Structural Limits of OHLCV-Based Intraday Signals in MNQ Futures",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1Lu5uabKJzMBP5425rOlJmAPPNeY_3l5q"
+},
+{
+"id": "d-1kKLjMHkkN",
+"title": "The Probability of Backtest Overfitting",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1kKLjMHkkNhG8LTCCOh6T2i7hkoPBPFMG"
+},
+{
+"id": "d-1mB07EteGZ",
+"title": "Deep Reinforcement Learning for Trading",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1mB07EteGZkANQbjkmSHpl0WD0sxEVUHN"
+},
+{
+"id": "d-1OxZectSih",
+"title": "Machine Learning in Futures Markets",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1OxZectSihgg5tuK3vwT_GKimV03Vbh84"
+},
+{
+"id": "d-1GLfPEU9ci",
+"title": "The Deflated Sharpe Ratio",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1GLfPEU9cin9GtJInysYVjrW3vAgt8yUx"
+},
+{
+"id": "d-1XexgXALc1",
+"title": "Momentum Strategies in Futures Markets and Trend-Following Funds",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1XexgXALc1rAQJ3qGukDR3RYl6IFqyQ7f"
+},
+{
+"id": "d-1bNwsVMzEe",
+"title": "Momentum Crashes",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1bNwsVMzEejKFvIND8u1TaZ9wfiP55N8N"
+},
+{
+"id": "d-1xnqN7gz9o",
+"title": "A Century of Evidence on Trend-Following Investing",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1xnqN7gz9o1V--MCIbqftUTlPTbWcOMm-"
+},
+{
+"id": "d-1m0I115_DF",
+"title": "Backtest Overfitting in Financial Markets",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1m0I115_DF62X9KndBCJ9KmSUXq6OUpHr"
+},
+{
+"id": "d-1TwO9VAjbj",
+"title": "T58 QUANT ENGINE TUTORIAL",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1TwO9VAjbjGjIQ91ZVZCJHrOh9P3tFCfr"
+},
+{
+"id": "d-1PkQz4wUsx",
+"title": "T58 Quant Engine Installation Guide",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1PkQz4wUsxHx2nnpc76_zmu3bowWhY49o"
+},
+{
+"id": "d-1xQBwWqUhM",
+"title": "Futures Prop-Firm Evaluation Research A Unified Study",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1xQBwWqUhMxzMtFfeMjY6QlIxxl3nTT84"
+},
+{
+"id": "d-1K9Vqf0Tmm",
+"title": "EDITION 1.4",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1K9Vqf0TmmHO1qx0sNZnHGm0LKbFMW1Sn"
+},
+{
+"id": "d-1T2bykJQBI",
+"title": "Statistical_Methodology",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1T2bykJQBId6rIlh4R_eyQYFgq5wyXCo9"
+},
+{
+"id": "d-1obtde26gQ",
+"title": "Project_Specifications",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1obtde26gQ890UkEIFuAiggB7DMc80Z8k"
+},
+{
+"id": "d-1xsNSmOy2m",
+"title": "Prop_Firm_Fees_and_Costs_Report",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1xsNSmOy2m68xj9mXm4_rvw11Q20XsuxO"
+},
+{
+"id": "d-1lm_Q3g_sX",
+"title": "T58 Edge Rulebook",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1lm_Q3g_sXxVcRzgaFC-ZfoidtIfzQeb-"
+},
+{
+"id": "d-199KAZQGWq",
+"title": "05 Index of the T58 Repo Research Library (44 PDFs)",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=199KAZQGWqfzUTCy1_XH3WJaCO-AcWsxqruYd3jIfPQY"
+},
+{
+"id": "d-1kCkGuEPS2",
+"title": "03 Reading List: Volatility Sizing, Kelly and Drawdown Math",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1kCkGuEPS2R-I_7BIG-cugMPBXcVpNsDoLg2jzYMQSbs"
+},
+{
+"id": "d-1Uo17Bkd7D",
+"title": "01 Reading List: Intraday Momentum and Core Signals",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1Uo17Bkd7D3rVv5yFdrS1t5ed3my5w--2GOYsMsNgVwc"
+},
+{
+"id": "d-1bsgsgDNtQ",
+"title": "04 Reading List: Regime, Event Calendar and Data Sources",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1bsgsgDNtQnCuwfCCU7upVLXb_HDR-jvZ6uLLwz7ut4w"
+},
+{
+"id": "d-1pJrVBRSqt",
+"title": "02 Reading List: Validation, Overfitting and Data Snooping",
+"cat": "Research",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1pJrVBRSqtE8LdLTDO9GztuC6oMXyr4iMK-s1jaUxeXw"
+},
+{
+"id": "d-1aYuhQRdZ7",
+"title": "T58 MS-LSD Engine \u2014 Pine Script Indicator",
+"cat": "Indicators and Code",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1aYuhQRdZ7ff05tujbriAnpyCLLovcTqyq0XDrZBXguQ"
+},
+{
+"id": "d-1isgnBvZmJ",
+"title": "Setups & Structure Flow",
+"cat": "M15 Pro Trend",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1isgnBvZmJX5GbUsrDFxPJ8RhAi1a5yGiwu1yWCpkrCA"
+},
+{
+"id": "d-1-I-dWNesU",
+"title": "Win/Loss Rate Calculator",
+"cat": "Program",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1-I-dWNesU2Q5_D4CyiyprE8r4-u_ykvP-2AG9EVSdaY"
+},
+{
+"id": "d-1Ql_qNxgRb",
+"title": "T58 Prop Firm Challenge Trade Tracker",
+"cat": "Program",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1Ql_qNxgRb56dp4tGGOwo7hDD-iBiBESZeTBCgVd7JbQ"
+},
+{
+"id": "d-1b_CrGAqkH",
+"title": "What is Supply & Demand",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1b_CrGAqkHNGX4RgbMmlrUkQTurGm6kDi"
+},
+{
+"id": "d-1TYq_w2QOc",
+"title": "Where to Put Entries and Stop Losses",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1TYq_w2QOczx4lBfGGd0v4hle9nh8-NSH"
+},
+{
+"id": "d-1fxXkafMlU",
+"title": "Drawing Zones on Charts",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1fxXkafMlUsiv_NJodgdZ9-BxNp5m_v8y"
+},
+{
+"id": "d-1cloG9p1MX",
+"title": "How To Scan For Supply/Demand Setups",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1cloG9p1MX7sSwQmJc8woKCm6XqoF7htQfB9QQ_IcJ8g"
+},
+{
+"id": "d-1pIl3FBaFH",
+"title": "Why Zones Fail (Part 2)",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1pIl3FBaFH70-IP7W2J64E4KESWDir2J2"
+},
+{
+"id": "d-1y1VL4iLgw",
+"title": "Why Zones Fail (Part 1)",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1y1VL4iLgww-hghzw4859kpIXFg3izOLs"
+},
+{
+"id": "d-1_S3XaA_bE",
+"title": "High Quality vs Low Quality Zones",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://drive.google.com/open?id=1_S3XaA_bECC5WabnYStDkq4gwqce0lpz"
+},
+{
+"id": "d-11ilLO31-V",
+"title": "ORB Strategy EA (MQL5 source)",
+"cat": "Indicators and Code",
+"kind": "link",
+"url": "https://drive.google.com/open?id=11ilLO31-VLERHVujoibLfrlSHr9zjM-LtL5ZNJ8zgSw"
+},
+{
+"id": "v-lMpPVd1N11I",
+"title": "Video: Trading Basics",
+"cat": "Foundations",
+"kind": "link",
+"url": "https://youtu.be/lMpPVd1N11I"
+},
+{
+"id": "v-6VaSD6_a4kw",
+"title": "Video: Market Structure",
+"cat": "Market Structure",
+"kind": "link",
+"url": "https://youtu.be/6VaSD6_a4kw"
+},
+{
+"id": "v-IvW0nmaHLrc",
+"title": "Video: Liquidity",
+"cat": "Liquidity",
+"kind": "link",
+"url": "https://youtu.be/IvW0nmaHLrc"
+},
+{
+"id": "v-KkPUeRWPLXM",
+"title": "Video: Supply and Demand",
+"cat": "Supply and Demand",
+"kind": "link",
+"url": "https://youtu.be/KkPUeRWPLXM"
+},
+{
+"id": "v-bs44RB2ZBeo",
+"title": "Video: Entry Models",
+"cat": "MS-LSD",
+"kind": "link",
+"url": "https://youtu.be/bs44RB2ZBeo"
+},
+{
+"id": "v-4bv5c2hwNjA",
+"title": "Video: Trading Psychology",
+"cat": "Psychology and Risk",
+"kind": "link",
+"url": "https://youtu.be/4bv5c2hwNjA"
+}
+]

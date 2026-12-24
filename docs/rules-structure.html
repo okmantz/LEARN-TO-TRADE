@@ -1,0 +1,177 @@
+<h1><strong>T58 MS-LSD Trading Framework</strong></h1>
+<h2><strong>Part 1: Market Structure — Full Rule Set for Indicator Build (Internal + External, BOS, CHoCH, Sweeps, Dashboard)</strong></h2>
+<h2><strong>1. Purpose &amp; Scope</strong></h2>
+<p>This document defines every rule needed to code the Market Structure engine of the MS-LSD indicator/strategy in Pine Script. It covers swing point detection, external vs. internal structure, BOS, CHoCH, sweep-vs-break disambiguation, structure "stage" classification, the Directional Bias dashboard, and the checkbox input list shown in the SMC Engine settings panel. Liquidity (equal highs/lows, sessions, PDH/PDL/PWH/PWL) and Supply/Demand (order blocks, FVGs) will be defined in Parts 2 and 3 and will reference the swing points defined here.</p>
+<h2><strong>2. Core Building Block: The Swing Point (3-Candle Rule)</strong></h2>
+<p><strong>Swing High (unconfirmed candidate):</strong> Bar[1] (the middle of a 3-bar window) has a High strictly greater than the High of Bar[2] (left neighbor) AND strictly greater than the High of Bar[0] (right neighbor), where Bar[0] is the most recently closed bar, Bar[1] is one bar older, Bar[2] is two bars older.</p>
+<p><strong>Swing Low (unconfirmed candidate):</strong> Bar[1]'s Low is strictly lower than Bar[2]'s Low AND strictly lower than Bar[0]'s Low.</p>
+<p><strong>Confirmation rule:</strong> A swing point is only "confirmed" once Bar[0] (the right-side candle) has fully closed. Until that close, the candidate is "unconfirmed" and must only render when <em>Show Unconfirmed Levels</em> is enabled. This prevents repainting — a confirmed swing point never moves once printed.</p>
+<p><strong>Equality handling:</strong> If Bar[0]'s High equals Bar[1]'s High (tie), the swing is NOT confirmed on that bar; the pivot search window slides forward one bar and re-evaluates. Ties never count as a strictly-greater/lower comparison. This same rule applies to lows.</p>
+<p><strong>Consecutive same-side pivots:</strong> If two swing highs form before any intervening swing low is confirmed (or vice versa), only the more extreme of the two (the higher high, or the lower low) is retained as the active pivot; the earlier one is discarded from the active structure map (it may still be stored for historical/equal-high-liquidity purposes in Part 2).</p>
+<h2><strong>3. External vs. Internal Structure</strong></h2>
+<p><strong>External structure</strong> is the sequence of major swing highs/lows that defines the dominant trend on the chart's primary resolution. It is built only from swings that satisfy a minimum "significance" filter: a swing point becomes part of external structure only if, before the opposite swing forms, price has broken (closed beyond) the prior opposite-side external swing. In practice: external structure updates on confirmed BOS/CHoCH events only (Section 5-6).</p>
+<p><strong>Internal structure</strong> is the sequence of minor swing highs/lows that form <em>inside</em> the current external leg (between the last confirmed external high and external low, or vice versa). Every 3-candle swing that is confirmed but does NOT break external structure is classified as internal. Internal structure resets (clears its history of pivots) each time a new external BOS or CHoCH is confirmed, because a new external leg has begun.</p>
+<p><strong>Rule of containment:</strong> An internal high can never be labeled if it exceeds the current active external high (that would instead trigger an external BOS/CHoCH re-evaluation first). Internal structure only exists strictly between the two most recent opposing external pivots.</p>
+<h2><strong>4. Break of Structure (BOS) — Trend Continuation</strong></h2>
+<p><strong>Bullish BOS:</strong> While the prevailing structural trend is bullish (last confirmed event was a bullish BOS or bullish CHoCH), a bullish BOS prints when a candle <em>closes</em> above the most recent confirmed swing high (external or internal, depending on which layer is being evaluated).</p>
+<p><strong>Bearish BOS:</strong> While trend is bearish, a bearish BOS prints when a candle closes below the most recent confirmed swing low.</p>
+<p><strong>Close requirement (mandatory):</strong> BOS is confirmed only on a <em>closing</em> price beyond the level — an intrabar wick through the level with a close back inside is NEVER a BOS (see Section 6, Sweep rules).</p>
+<p><strong>First-touch only:</strong> Only the first bar to close beyond the level triggers the BOS event; subsequent closes beyond the same already-broken level are not new BOS events (they simply extend the trend until the next opposing swing is defined).</p>
+<p><strong>External BOS</strong> updates the external structure map and resets internal structure (per Section 3). <strong>Internal BOS</strong> updates only the internal structure map and does not touch external levels.</p>
+<h2><strong>5. Change of Character (CHoCH) — Potential Trend Reversal</strong></h2>
+<p><strong>Definition:</strong> A CHoCH is a break of structure in the OPPOSITE direction of the currently prevailing trend. Concretely: while trend is bullish, a CHoCH prints when a candle closes below the most recent confirmed Higher Low (HL). While trend is bearish, a CHoCH prints when a candle closes above the most recent confirmed Lower High (LH).</p>
+<p><strong>Effect on trend state:</strong> A confirmed CHoCH immediately flips the prevailing trend flag (bullish→bearish or bearish→bullish) for that structural layer (internal or external independently). Any subsequent same-direction break becomes a BOS (continuation), not another CHoCH, until the trend flips again.</p>
+<p><strong>CHoCH vs. BOS — the only difference is direction relative to prevailing trend at the time of the break.</strong> The level being broken (last opposing swing point) and the close-through requirement are identical to Section 4.</p>
+<p><strong>Internal CHoCH that exceeds external range:</strong> If an internal CHoCH's breaking candle also closes beyond the active external swing on the same side, treat it as an External CHoCH (external takes precedence) and do not double-label it as an internal event.</p>
+<h2><strong>6. Liquidity Sweep vs. BOS/CHoCH — Disambiguation Rules (Critical for Avoiding False Signals)</strong></h2>
+<p>These rules exist to stop the indicator from mislabeling a stop-hunt/liquidity grab as a genuine structural break.</p>
+<ol>
+<li><strong>Wick-only rule:</strong> If price trades beyond a swing level intrabar but the candle CLOSES back on the original side of that level, this is marked as a <strong>Sweep</strong>, never a BOS or CHoCH. Sweeps get their own label/plot, independent of the BOS/CHoCH label set.</li>
+<li><strong>Immediate reversal rule:</strong> If a close-through does occur (satisfying Section 4/5) but the very next 1-3 candles immediately close back through the level in the opposite direction, flag it retroactively as "BOS/CHoCH + Reject" — the structural label stands (it did legitimately break), but a secondary sweep-warning tag is appended so traders/strategy logic can discount it as unreliable. Do not delete or repaint the original BOS/CHoCH label — only append the warning tag.</li>
+<li><strong>Equal-level filter:</strong> If a new swing high/low forms within a configurable tick/point tolerance (input: <em>Equal Level Tolerance</em>, default small, e.g., 2-5 ticks depending on instrument) of a prior unbroken swing high/low, treat the pair as an "Equal High/Equal Low" liquidity pool (handed off to the Liquidity module in Part 2) rather than a fresh independent swing. A break of an equal-high/low pair still counts toward BOS/CHoCH only when the close exceeds BOTH levels in the pool.</li>
+<li><strong>Minimum displacement filter:</strong> A break is only valid if the breaking candle's close exceeds the level by at least a minimum distance (input: <em>Min Break Distance</em>, in ticks or ATR fraction) OR alternatively, a filter requiring the breaking candle's body (not wick) to close beyond the level. This suppresses noise breaks of one-tick significance in choppy conditions. Default recommendation: 0 (off) with the option to enable an ATR-based filter, e.g. 0.05×ATR(14).</li>
+<li><strong>Single-wick-spike exclusion:</strong> A candle with an abnormally long wick (wick length &gt; configurable multiple of its own body, e.g., 3x) that pierces a level but closes back inside is always classified as a sweep candidate first, before any BOS/CHoCH evaluation runs on that bar.</li>
+<li><strong>Session-close context (optional filter):</strong> Breaks that occur on the final bar before a session close (input-configurable) can optionally be down-weighted/flagged, since low-liquidity closes are more prone to false breaks; this is a togglable filter, off by default.</li>
+</ol>
+<p><strong>Evaluation order per new closed bar:</strong> (1) check for sweep conditions first (Section 6 rules 1 and 5), (2) if not a sweep, check CHoCH conditions (Section 5), (3) if not CHoCH, check BOS conditions (Section 4), (4) update internal vs. external maps accordingly (Section 3), (5) run the delayed reject-check (rule 2) against the prior 1-3 bars once the new bar closes.</p>
+<h2><strong>7. Structure "Stage" Classification (drives the Dashboard's Stage column)</strong></h2>
+<p>Each structural layer (External, and independently H4/15M/1M as applicable) is always in exactly one of these states:</p>
+<ul>
+<li><strong>Confirmed Shift:</strong> The most recent structural event on that layer was a CHoCH, and no opposing-direction BOS/CHoCH has occurred since. This is the first bar/period after a trend flip.</li>
+<li><strong>Continuation:</strong> The most recent structural event on that layer was a BOS in the same direction as the prevailing trend (one or more BOS events since the last CHoCH).</li>
+<li><strong>Formation (pre-break):</strong> No BOS or CHoCH has occurred yet in the current leg; only internal swing pivots are printing while price consolidates between the last two opposing external levels.</li>
+</ul>
+<p>The Stage label always pairs with a Direction label (Bullish/Bearish) equal to the current trend flag for that layer.</p>
+<h2><strong>8. Timeframe Application (H4 / 15M / 1M rows in dashboard)</strong></h2>
+<p>Each timeframe listed in the Market Structure dashboard computes its OWN independent swing-point map, internal/external structure, trend flag, and stage using that timeframe's own candles — there is no cross-timeframe inheritance. The dashboard simply displays three parallel instances of the Section 2-7 logic, each fed candles from its respective resolution (request.security-equivalent per timeframe in Pine).</p>
+<p>Recommended default timeframe set: 4H (macro trend context), 15M (intraday trend), 1M (execution-level micro-structure). All three are user-configurable via inputs rather than hardcoded.</p>
+<h2><strong>9. Directional Bias Dashboard (Weekly / Daily rows)</strong></h2>
+<p><strong>Underlying statistical edge (per 15-year backtest referenced by the user):</strong> When the prior candle (daily or weekly) closes bearish (close &lt; open), the current period has a ~67% historical probability of closing below the prior candle's low. When the prior candle closes bullish (close &gt; open), the current period has a ~67% historical probability of closing above the prior candle's high.</p>
+<p><strong>Daily Bias logic:</strong></p>
+<ul>
+<li>If yesterday's daily candle closed bearish → Bias = <strong>Bearish</strong>, Context = "Prev D Bearish → target close &lt; Prev D Low".</li>
+<li>If yesterday's daily candle closed bullish → Bias = <strong>Bullish</strong>, Context = "Prev D Bullish → target close &gt; Prev D High".</li>
+<li>Once today's session has actually closed beyond the referenced level, the Context field switches to reflect the realized outcome (e.g., "Close &gt; Prev D High" once confirmed true), which is what the screenshot's dashboard is displaying — a live/confirmed readout, not just the forecast.</li>
+<li>Doji / open==close edge case: if prior candle's open equals its close exactly, Bias = "No Clear Read" (insufficient directional signal), same treatment as the Weekly no-read case below.</li>
+</ul>
+<p><strong>Weekly Bias logic:</strong> Identical rule applied to the prior completed weekly candle instead of daily. "No Clear Read" is shown when: (a) the prior week is a doji/open≈close within a configurable tolerance, (b) the prior week is an inside bar relative to the week before it (no directional expansion), or (c) fewer than the minimum lookback weeks of data are available on the chart.</p>
+<p><strong>Dashboard fields per row (Weekly, Daily):</strong> Timeframe label | Direction (Bullish/Bearish/No Clear Read) | Context (plain-language description of the qualifying condition/current status).</p>
+<h2><strong>10. Checkbox / Input Settings — Exact Definitions (Inputs tab)</strong></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Input</td>
+<td style="text-align: center;">Definition</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Swing Structure</td>
+<td style="text-align: center;">Master toggle for plotting the connecting lines between confirmed EXTERNAL swing highs/lows (the zig-zag skeleton).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show BOS Labels</td>
+<td style="text-align: center;">Plots a "BOS" text label at the bar where an external Break of Structure is confirmed (Section 4).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show CHoCH Labels</td>
+<td style="text-align: center;">Plots a "CHoCH" text label at the bar where an external Change of Character is confirmed (Section 5).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Swing Point Labels</td>
+<td style="text-align: center;">Plots labels ("HH", "HL", "LH", "LL") at each confirmed external swing pivot, classified relative to the immediately preceding external pivot of the same type.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Swing Level Lines</td>
+<td style="text-align: center;">Draws a horizontal ray from each confirmed external swing point forward until price closes through it (i.e., until it is broken by BOS/CHoCH or superseded).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Unconfirmed Levels</td>
+<td style="text-align: center;">Plots candidate swing points before the 3rd confirming candle has closed (Section 2); these are visually distinct (e.g., dashed/faded) and can repaint until confirmed.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Internal Structure</td>
+<td style="text-align: center;">Master toggle for plotting the internal zig-zag skeleton (Section 3).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Internal BOS</td>
+<td style="text-align: center;">Plots internal BOS labels (Section 4, internal layer).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Internal CHoCH</td>
+<td style="text-align: center;">Plots internal CHoCH labels (Section 5, internal layer).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Internal Point Labels</td>
+<td style="text-align: center;">Plots HH/HL/LH/LL labels for internal swing pivots.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Internal Level Lines</td>
+<td style="text-align: center;">Draws horizontal rays from internal swing points until broken.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Show Historic Internal Structure</td>
+<td style="text-align: center;">Retains and renders internal structure from PRIOR external legs instead of clearing it on each external BOS/CHoCH reset (overrides the reset behavior in Section 3 purely for display; underlying trend-state logic still resets).</td>
+</tr>
+</tbody>
+</table>
+<h2><strong>11. Edge Cases &amp; Validation Rules</strong></h2>
+<ul>
+<li><strong>Chart start / insufficient history:</strong> No swing point, BOS, or CHoCH can be evaluated until at least 3 bars exist; trend flag defaults to "Undefined" until the first CHoCH-equivalent initial trend is established (first confirmed break in either direction sets the initial trend without requiring it to be labeled CHoCH).</li>
+<li><strong>Multiple structural events on one bar:</strong> If a single closing bar simultaneously satisfies both an internal and an external break, external takes precedence for trend-state purposes (Section 5's internal-exceeds-external rule); both labels may still render on that bar since they are separate structural layers.</li>
+<li><strong>Gaps:</strong> A gap that opens beyond a level counts as a valid close-through break the moment that bar closes (the open itself does not trigger it — wait for close), same rule as any other bar.</li>
+<li><strong>No repaint policy:</strong> Once a swing point is confirmed (3rd candle closed) and a BOS/CHoCH label is printed, neither may move or be deleted on future bars. Only the Section 6 "reject" warning tag may be appended after the fact — the original label is immutable.</li>
+<li><strong>Session/timeframe boundaries:</strong> Structure evaluation is continuous across session boundaries within the same chart timeframe; sessions only matter for the Liquidity module (Part 2), not for whether a swing/BOS/CHoCH is valid.</li>
+</ul>
+<h2><strong>12. Quick-Reference Glossary</strong></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"></th>
+<th style="text-align: center;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Term</td>
+<td style="text-align: center;">One-line definition</td>
+</tr>
+<tr>
+<td style="text-align: center;">Swing High/Low</td>
+<td style="text-align: center;">3-candle pivot, middle bar's high/low is the extreme of the trio.</td>
+</tr>
+<tr>
+<td style="text-align: center;">External Structure</td>
+<td style="text-align: center;">Major swing sequence defining the dominant trend.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Internal Structure</td>
+<td style="text-align: center;">Minor swing sequence inside the current external leg.</td>
+</tr>
+<tr>
+<td style="text-align: center;">BOS</td>
+<td style="text-align: center;">Close beyond last swing point, in the direction of the prevailing trend (continuation).</td>
+</tr>
+<tr>
+<td style="text-align: center;">CHoCH</td>
+<td style="text-align: center;">Close beyond last swing point, against the prevailing trend (potential reversal, flips trend flag).</td>
+</tr>
+<tr>
+<td style="text-align: center;">Sweep</td>
+<td style="text-align: center;">Intrabar move beyond a level with a close back on the original side — not a structural break.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Confirmed Shift</td>
+<td style="text-align: center;">Stage immediately following a CHoCH, before any same-direction BOS occurs.</td>
+</tr>
+<tr>
+<td style="text-align: center;">Continuation</td>
+<td style="text-align: center;">Stage after one or more same-direction BOS events following the last CHoCH.</td>
+</tr>
+</tbody>
+</table>
+<p><em>End of Part 1. Part 2 will define Liquidity (equal highs/lows, session liquidity, PDH/PDL/PWH/PWL, Asia/London/NY session ranges) and will reference the swing-point and structure definitions above. Part 3 will define Supply &amp; Demand (order blocks, FVGs).</em></p>
