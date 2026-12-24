@@ -1,0 +1,298 @@
+// Rote drills. Every question is generated from real candles and graded by the rule engine.
+import { h, icon, state, logRep, mastery, seg } from './ui.js';
+import * as D from './data.js';
+import * as E from './engine.js';
+import { Chart } from './chart.js';
+import { CARDS } from './content.js';
+
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+const fx = (x, d = 2) => x.toFixed(d);
+
+async function sample(tfs, len = 48, symbols = ['NQ', 'ES', 'GC']) {
+  const sym = pick(symbols), tf = pick(tfs);
+  const { days } = await D.loadDaily(sym);
+  let day; do { day = days[30 + rnd(days.length - 32)]; } while (day.roll || day.n < 1000);
+  const m1 = await D.loadWindow(sym, day.d, tf >= 60 ? 1 : 0);
+  const bars = D.aggregate(m1, tf);
+  const from = Math.max(0, bars.findIndex(b => D.tradingDay(b.t) === day.d));
+  return { sym, tf, bars, from, len, m1, day, label: `${sym} ${D.TFS.find(x => x[0] === tf)[1]}` };
+}
+// Try random windows until `find` returns a question.
+async function search(tfs, len, find, tries = 60) {
+  let s;
+  for (let t = 0; t < tries; t++) {
+    if (t % 8 === 0) s = await sample(tfs, len);
+    const max = s.bars.length - len - 1; if (max < 1) continue;
+    const a = rnd(max), q = find(s.bars.slice(a, a + len), s);
+    if (q) return { tf: s.tf, label: s.label, sym: s.sym, decimals: s.sym === 'GC' ? 1 : 2, ...q };
+  }
+  throw new Error('Could not build a question, try again');
+}
+const mark = (i, pos, color, label) => ({ kind: 'mark', i, pos, color, label });
+const box = (from, to, bot, top, color, label) => ({ kind: 'box', from, to, bot, top, color, label });
+const seg_ = (from, to, price, color, label, dash = true) => ({ kind: 'seg', from, to, price, color, label, dash });
+
+function swingDrill(type) {
+  return () => search([5, 15, 60], 40, bars => {
+    const t = E.pivots(bars, 1).filter(p => p.type === type).map(p => p.i);
+    if (t.length < 4 || t.length > 11) return null;
+    const pos = type === 'H' ? 'above' : 'below';
+    return { bars, kind: 'tapMany', targets: t, pos, prompt: `Tap every swing ${type === 'H' ? 'high' : 'low'}.`,
+      explain: `A swing ${type === 'H' ? 'high is a candle whose high is strictly above' : 'low is a candle whose low is strictly below'} the candle on each side. Equal prices do not count, and the newest candle cannot be a swing until the next one closes.` };
+  });
+}
+export const DRILLS = [
+  { id: 'highs', group: 'Structure', name: 'Swing highs', level: 'Beginner', make: swingDrill('H') },
+  { id: 'lows', group: 'Structure', name: 'Swing lows', level: 'Beginner', make: swingDrill('L') },
+  { id: 'trend', group: 'Structure', name: 'Read the trend', level: 'Beginner', make: () => {
+    const want = pick(['up', 'down', 'range']);
+    return search([5, 15, 60], 60, bars => {
+      const sw = E.swings(bars, 3); if (sw.length < 5 || E.trendFrom(sw) !== want) return null;
+      const H = sw.filter(s => s.type === 'H').slice(-2), L = sw.filter(s => s.type === 'L').slice(-2);
+      return { bars, kind: 'choice', prompt: 'Using the last two major highs and lows, what is the structure?', options: [['up', 'Uptrend'], ['down', 'Downtrend'], ['range', 'No clear trend']], answer: want,
+        reveal: [...H.map((s, n) => mark(s.i, 'above', 'ink', n ? (H[1].price > H[0].price ? 'HH' : 'LH') : 'H')), ...L.map((s, n) => mark(s.i, 'below', 'ink', n ? (L[1].price > L[0].price ? 'HL' : 'LL') : 'L'))],
+        explain: 'Higher highs with higher lows is an uptrend. Lower highs with lower lows is a downtrend. A mix is not a trend. Major swings here use three candles on each side.' };
+    });
+  } },
+  { id: 'bos', group: 'Structure', name: 'BOS, CHoCH or sweep', level: 'Intermediate', make: () => {
+    const want = pick(['BOS', 'CHoCH', 'sweep']);
+    return search([5, 15, 60], 70, bars => {
+      const sw = E.swings(bars.slice(0, 58), 2), t = E.trendFrom(sw); if (t === 'range') return null;
+      const H = sw.filter(s => s.type === 'H').pop(), L = sw.filter(s => s.type === 'L').pop();
+      for (let k = Math.max(H.i, L.i) + 3; k < bars.length; k++) {
+        const b = bars[k], up = b.h > H.price, dn = b.l < L.price; if (!up && !dn) continue;
+        if ((up && dn) || k < 35) return null;
+        const s = up ? H : L, closed = up ? b.c > s.price : b.c < s.price;
+        const kind = !closed ? 'sweep' : (up === (t === 'up') ? 'BOS' : 'CHoCH');
+        if (kind !== want) return null;
+        const cut = bars.slice(0, k + 1);
+        return { bars: cut, kind: 'choice', prompt: `The structure was ${t === 'up' ? 'up' : 'down'}trending. What did the last candle do at the marked swing ${up ? 'high' : 'low'}?`,
+          overlays: [seg_(s.i, undefined, s.price, 'ink', `Swing ${up ? 'high' : 'low'}`), { kind: 'focus', i: k }],
+          options: [['BOS', 'Break of structure'], ['CHoCH', 'Change of character'], ['sweep', 'Liquidity sweep']], answer: kind,
+          explain: kind === 'sweep' ? 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' : kind === 'BOS' ? 'It closed beyond the swing in the direction of the existing trend: continuation.' : 'It closed beyond the swing against the existing trend: first sign of a change in control.' };
+      }
+      return null;
+    });
+  } },
+  { id: 'liquidity', group: 'Liquidity', name: 'Equal highs and lows', level: 'Intermediate', make: () => search([5, 15], 48, bars => {
+    const lv = E.equalLevels(bars); if (!lv.length || lv.length > 4) return null;
+    const g = pick(lv);
+    const conv = state.settings.bsl === 'conventional';
+    const side = g.type === 'H' ? (conv ? 'buy-side' : 'sell-side') : (conv ? 'sell-side' : 'buy-side');
+    const all = lv.filter(x => x.type === g.type).flatMap(x => x.idx);
+    return { bars, kind: 'tapMany', targets: all, pos: g.type === 'H' ? 'above' : 'below', prompt: `Tap the candles forming equal ${g.type === 'H' ? 'highs' : 'lows'} (resting ${side} liquidity).`,
+      reveal: lv.filter(x => x.type === g.type).map(x => seg_(x.idx[0], undefined, x.price, 'accent', g.type === 'H' ? 'EQH' : 'EQL')),
+      explain: `Two or more swing ${g.type === 'H' ? 'highs' : 'lows'} within 0.10 ATR of each other, with no trade through the level between them. Stops cluster just beyond, so price is often drawn to it.` };
+  }) },
+  { id: 'fvg', group: 'Zones', name: 'Fair value gaps', level: 'Beginner', make: () => search([3, 5, 15], 36, bars => {
+    const all = E.fvgs(bars), big = all.filter(g => g.size >= .25);
+    if (big.length < 2 || big.length > 5) return null;
+    return { bars, kind: 'tapMany', targets: big.map(g => g.i), neutral: all.filter(g => g.size < .25).map(g => g.i), pos: 'above', prompt: 'Tap the middle candle of every fair value gap.',
+      reveal: big.map(g => box(g.i - 1, g.i + 1, g.bot, g.top, g.dir, 'FVG')),
+      explain: 'Bullish: the high of candle 1 is below the low of candle 3. Bearish: the low of candle 1 is above the high of candle 3. Tiny gaps under 0.25 ATR are not scored either way.' };
+  }) },
+  { id: 'ob', group: 'Zones', name: 'Find the order block', level: 'Intermediate', make: () => search([5, 15, 60], 50, bars => {
+    const z = E.orderBlocks(bars).find(z => z.d > 25 && z.d < 44); if (!z) return null;
+    const idx = []; for (let i = z.s; i <= z.e; i++) idx.push(i);
+    return { bars, kind: 'tapOne', targets: idx, prompt: `A ${z.dir === 'up' ? 'bullish' : 'bearish'} displacement broke the marked swing. Tap a candle inside the order block that started it.`,
+      overlays: [seg_(z.levelFrom, z.d, z.level, 'ink', 'Broken swing')],
+      reveal: [box(z.s, undefined, z.bot, z.top, z.dir, z.dir === 'up' ? 'Bullish OB' : 'Bearish OB'), { kind: 'focus', i: z.d }],
+      explain: 'The order block is the compression cluster immediately before the displacement candle (1.5 ATR or larger) that left a fair value gap and closed beyond a swing. The zone runs wick to wick.' };
+  }) },
+  { id: 'zonestate', group: 'Zones', name: 'Fresh, tapped or broken', level: 'Intermediate', make: () => {
+    const want = pick(['fresh', 'tapped', 'broken']);
+    return search([5, 15, 60], 70, bars => {
+      const z = E.orderBlocks(bars).find(z => z.d < 50 && z.d > 8 && (z.broken !== null ? 'broken' : z.tapped !== null ? 'tapped' : 'fresh') === want);
+      if (!z) return null;
+      return { bars, kind: 'choice', prompt: 'What is the state of this zone at the right edge?', overlays: [box(z.s, undefined, z.bot, z.top, 'accent', z.dir === 'up' ? 'Demand' : 'Supply')],
+        options: [['fresh', 'Fresh, not revisited'], ['tapped', 'Tapped, still valid'], ['broken', 'Broken, closed through']], answer: want,
+        reveal: want === 'broken' ? [{ kind: 'focus', i: z.broken }] : want === 'tapped' ? [{ kind: 'focus', i: z.tapped }] : [],
+        explain: 'Any wick into the zone is a tap. Only a close beyond the far side breaks it, at which point it can act as a breaker in the other direction.' };
+    });
+  } },
+  { id: 'sd', group: 'Zones', name: 'Supply and demand patterns', level: 'Beginner', make: () => search([5, 15, 60], 36, bars => {
+    const p = E.sdPatterns(bars).find(p => p.s > 12 && p.e < 30); if (!p) return null;
+    return { bars, kind: 'choice', prompt: 'Which pattern formed around the highlighted base?', overlays: [box(p.s, p.e, Math.min(...bars.slice(p.s, p.e + 1).map(b => b.l)), Math.max(...bars.slice(p.s, p.e + 1).map(b => b.h)), 'accent', 'Base')],
+      options: [['RBR', 'Rally, Base, Rally'], ['DBR', 'Drop, Base, Rally'], ['RBD', 'Rally, Base, Drop'], ['DBD', 'Drop, Base, Drop']], answer: p.code,
+      reveal: [box(p.s, undefined, p.bot, p.top, p.demand ? 'up' : 'down', p.demand ? 'Demand zone' : 'Supply zone')],
+      explain: `The move into the base and the move out name the pattern. Leaving upward makes it demand, leaving downward makes it supply. Demand is drawn from the lowest wick to the top of the bodies, supply from the highest wick to the bottom of the bodies.` };
+  }) },
+  { id: 'premium', group: 'Zones', name: 'Premium or discount', level: 'Beginner', make: () => search([15, 60], 48, bars => {
+    const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h)), pos = (bars[bars.length - 1].c - lo) / (hi - lo);
+    const ans = pos > .55 ? 'premium' : pos < .45 ? 'discount' : null; if (!ans) return null;
+    return { bars, kind: 'choice', prompt: 'Within the range shown, where is current price?', overlays: [seg_(0, undefined, hi, 'ink', 'Range high'), seg_(0, undefined, lo, 'ink', 'Range low')],
+      options: [['premium', 'Premium (look to sell)'], ['discount', 'Discount (look to buy)']], answer: ans, reveal: [seg_(0, undefined, (hi + lo) / 2, 'accent', '50%')],
+      explain: `Price sits ${Math.round(pos * 100)}% up the range. Above 50% is premium, below 50% is discount.` };
+  }) },
+  { id: 'dtrmid', group: 'DTR', name: 'M30 candle midpoint', level: 'Beginner', make: () => search([30], 24, bars => {
+    const a = E.atr(bars), i = bars.length - 6 - rnd(6), b = bars[i];
+    if (Math.abs(b.c - b.o) < a[i] * 1.1 || b.h - b.l - Math.abs(b.c - b.o) < a[i] * .2) return null;
+    const mid = E.midpoint(b);
+    return { bars: bars.slice(0, i + 1), kind: 'tapPrice', target: mid, tol: Math.abs(b.c - b.o) * .08, prompt: `Tap the DTR area of interest on the marked M30 candle. Open ${fx(b.o)}, close ${fx(b.c)}, high ${fx(b.h)}, low ${fx(b.l)}.`,
+      overlays: [{ kind: 'focus', i }], reveal: [seg_(i - 6, undefined, mid, 'accent', `Midpoint ${fx(mid)}`)],
+      explain: 'DTR uses the body midpoint, (open + close) / 2. The wicks are not part of the calculation.' };
+  }) },
+  { id: 'dtr50', group: 'DTR', name: 'M3 displacement 0.50', level: 'Intermediate', make: () => search([3], 40, bars => {
+    const a = E.atr(bars);
+    for (let i = 20; i < 34; i++) {
+      const b = bars[i]; if (Math.abs(b.c - b.o) < 2 * a[i - 1]) continue;
+      let s = i, e = i; const up = b.c > b.o, same = x => (x.c > x.o) === up;
+      while (s > i - 2 && same(bars[s - 1])) s--; while (e < i + 2 && same(bars[e + 1])) e++;
+      const leg = bars.slice(s, e + 1), o = leg[0].o, c = leg[leg.length - 1].c, level = (o + c) / 2;
+      return { bars: bars.slice(0, e + 2), kind: 'tapPrice', target: level, tol: Math.abs(c - o) * .08, prompt: 'Draw the fib on the boxed displacement, body extreme to body extreme. Tap the 0.50 level.',
+        overlays: [box(s, e, Math.min(...leg.map(x => x.l)), Math.max(...leg.map(x => x.h)), 'accent', 'Displacement')], reveal: [seg_(s, undefined, level, 'accent', `0.50  ${fx(level)}`)],
+        explain: `Measure from the body start (${fx(o)}) to the body end (${fx(c)}). The 0.50 is ${fx(level)}. Wait for the touch candle to close.` };
+    }
+    return null;
+  }) },
+  { id: 'dtrbe', group: 'DTR', name: 'Halfway breakeven', level: 'Beginner', make: async () => {
+    const long = Math.random() < .5, entry = 20000 + rnd(400) * .25 * 8, dist = (20 + rnd(60)) * 2, target = entry + (long ? dist : -dist), ans = (entry + target) / 2;
+    const opts = shuffle([ans, entry + (ans - entry) * 1.5, entry + (ans - entry) * .5, entry + (ans - entry) * .764]).map(v => [fx(v), fx(v)]);
+    return { kind: 'choice', label: 'DTR management', prompt: `You are ${long ? 'long' : 'short'} from ${fx(entry)} with a target of ${fx(target)}. At what price does your stop move to entry?`, options: opts, answer: fx(ans),
+      explain: '(entry + target) / 2. When price reaches the halfway point, move the stop to entry.' };
+  } },
+  { id: 'orb', group: 'ORB', name: 'Opening range breakout', level: 'Beginner', make: async () => {
+    for (let t = 0; t < 40; t++) {
+      const s = await sample([5], 0, ['NQ', 'ES']), day = s.bars.filter(b => D.tradingDay(b.t) === s.day.d);
+      const i0 = day.findIndex(b => D.etMin(b.t) === 570); if (i0 < 20 || day.length < i0 + 30) continue;
+      const bars = day.slice(i0 - 18, i0 + 27), or = bars.slice(18, 21), hi = Math.max(...or.map(b => b.h)), lo = Math.min(...or.map(b => b.l));
+      const k = bars.findIndex((b, i) => i > 20 && (b.c > hi || b.c < lo)); if (k < 0 || k > 40) continue;
+      return { tf: 5, label: s.label, bars, kind: 'tapOne', targets: [k], prompt: 'The 09:30 to 09:45 ET range is boxed. Tap the first candle that confirms a breakout.',
+        overlays: [box(18, 20, lo, hi, 'accent', 'Opening range'), seg_(20, undefined, hi, 'ink', 'OR high'), seg_(20, undefined, lo, 'ink', 'OR low')],
+        reveal: [{ kind: 'focus', i: k }], explain: 'A breakout needs a candle close outside the range. Wicks through the level do not count.' };
+    }
+    throw new Error('Could not build a question, try again');
+  } },
+  { id: 'size', group: 'Risk', name: 'Position sizing', level: 'Beginner', make: async () => {
+    const spec = pick([D.SYMBOLS.NQ.micro, D.SYMBOLS.ES.micro, D.SYMBOLS.GC.micro, D.SYMBOLS.NQ.mini, D.SYMBOLS.ES.mini]);
+    const risk = pick([250, 500, 750, 1000]), stop = spec.code.includes('GC') ? pick([3, 4, 5, 8]) : spec.code.includes('NQ') ? pick([15, 20, 25, 40, 60]) : pick([4, 6, 8, 10, 12]);
+    const ans = Math.floor(risk / (stop * spec.point));
+    const opts = [...new Set([ans, ans + 1 + rnd(3), Math.max(0, ans - 1 - rnd(2)), ans * 2 + 1, ans * 10 + 2])].slice(0, 4);
+    return { kind: 'choice', label: 'Risk math', prompt: `Max risk $${risk}. Stop is ${stop} points. ${spec.code} is $${spec.point} per point. Most contracts you can trade, ignoring fees?`, options: shuffle(opts).map(v => [String(v), String(v)]), answer: String(ans),
+      explain: `Risk per contract = ${stop} x $${spec.point} = $${stop * spec.point}. $${risk} / $${stop * spec.point} = ${fx(risk / (stop * spec.point))}, rounded down to ${ans}. Zero means the trade is too big: skip it or use micros.` };
+  } },
+  { id: 'rmath', group: 'Risk', name: 'R multiples and P&L', level: 'Beginner', make: async () => {
+    const spec = pick([D.SYMBOLS.NQ.micro, D.SYMBOLS.ES.mini, D.SYMBOLS.NQ.mini]), q = 1 + rnd(4), long = Math.random() < .5, entry = 5000 + rnd(200), stop = pick([5, 8, 10, 20]), mult = pick([-1, .5, 1.5, 2, 3, 4]);
+    const sl = entry - (long ? stop : -stop), exit = entry + (long ? 1 : -1) * stop * mult, usd = stop * mult * spec.point * q;
+    const askR = Math.random() < .5;
+    const ans = askR ? `${mult}R` : `$${usd}`;
+    const alts = askR ? ['-1R', '0.5R', '1R', '1.5R', '2R', '3R', '4R'].filter(v => v !== ans) : [`$${-usd}`, `$${usd * 2}`, `$${usd / 2}`, `$${stop * mult * q}`].filter(v => v !== ans);
+    return { kind: 'choice', label: 'Risk math', prompt: `${long ? 'Long' : 'Short'} ${q} ${spec.code} at ${entry}, stop ${sl}, exit ${exit}. ${askR ? 'What R multiple is this?' : `Gross P&L at $${spec.point} per point?`}`,
+      options: shuffle([ans, ...shuffle([...new Set(alts)]).slice(0, 3)]).map(v => [v, v]), answer: ans, explain: `Move = ${stop * mult} points = ${mult}R of a ${stop} point stop. P&L = ${stop * mult} x $${spec.point} x ${q} = $${usd}.` };
+  } },
+  ...Object.entries(CARDS).map(([key, set]) => ({ id: 'rules-' + key, group: 'Rules', name: `${set.name} rules`, level: 'Beginner', make: async () => {
+    const [prompt, right, ...wrong] = set.q[nextCard(key, set.q.length)];
+    return { kind: 'choice', label: set.name, prompt, options: shuffle([right, ...wrong]).map(v => [v, v]), answer: right, explain: right };
+  } })),
+];
+const decks = {};
+function nextCard(k, n) { if (!decks[k]?.length) decks[k] = shuffle([...Array(n).keys()]); return decks[k].pop(); }
+
+// Weakest skills first; never-practiced count as zero.
+export const dailyPlan = () => [...DRILLS].map(d => [mastery(d.id), Math.random(), d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 4).map(x => x[2]);
+
+export function drillsView(root, params) {
+  if (params.id === 'daily') return runner(root, dailyPlan(), 20, 'Daily reps');
+  if (params.id) { const d = DRILLS.find(d => d.id === params.id); if (d) return runner(root, [d], 10, d.name); }
+  let level = 'All';
+  const list = h('div');
+  const render = () => {
+    list.replaceChildren();
+    for (const g of [...new Set(DRILLS.map(d => d.group))]) {
+      const items = DRILLS.filter(d => d.group === g && (level === 'All' || d.level === level)); if (!items.length) continue;
+      list.append(h('h2', { class: 'section' }, g), h('div', { class: 'list' }, items.map(d => h('a', { class: 'row', href: `#/drill/${d.id}` },
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, d.name), h('div', { class: 'sub' }, `${d.level}${state.skills[d.id] ? ` · ${state.skills[d.id].n} reps` : ''}`), h('div', { class: 'bar' }, h('i', { style: `width:${mastery(d.id)}%` }))),
+        h('span', { class: 'pct' }, `${mastery(d.id)}%`)))));
+    }
+  };
+  root.append(h('header', { class: 'page-head' }, h('h1', {}, 'Drills'), h('p', {}, 'Short, graded reps on real candles.')),
+    h('a', { class: 'card cta', href: '#/drill/daily' }, h('div', {}, h('div', { class: 'title' }, 'Daily reps'), h('div', { class: 'sub' }, '20 questions aimed at your weakest skills')), icon('play')),
+    seg([['All', 'All'], ['Beginner', 'Beginner'], ['Intermediate', 'Intermediate']], level, v => { level = v; render(); }), list);
+  render();
+}
+
+function runner(root, pool, total, title) {
+  let n = 0, correct = 0, chart = null, dead = false, run = 0;
+  const bar = h('div', { class: 'bar' }, h('i')), count = h('span', { class: 'sub' });
+  const stage = h('div', { class: 'drill-stage' });
+  root.append(h('div', { class: 'drill' }, h('header', { class: 'subhead' }, h('a', { class: 'iconbtn', href: '#/drill', 'aria-label': 'Back' }, icon('back')), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), bar), count), stage));
+  async function next() {
+    chart?.destroy(); chart = null;
+    if (n >= total) return done();
+    bar.firstChild.style.width = `${n / total * 100}%`; count.textContent = `${n + 1} / ${total}`;
+    stage.replaceChildren(h('div', { class: 'loading' }, 'Loading candles'));
+    const drill = total > 10 ? pool[Math.floor(n / Math.ceil(total / pool.length))] : pool[0];
+    const mine = ++run;
+    let q; try { q = await drill.make(); } catch (e) { if (dead) return; stage.replaceChildren(h('div', { class: 'loading' }, e.message, h('button', { class: 'btn', onclick: next }, 'Retry'))); return; }
+    if (dead || mine !== run) return;
+    show(drill, q);
+  }
+  function show(drill, q) {
+    const picked = new Set(); let answered = false, price = null;
+    const actions = h('div', { class: 'actions' }), feedback = h('div', { class: 'feedback', hidden: true });
+    const chartEl = q.bars ? h('div', { class: 'chart drill-chart' }) : null;
+    stage.replaceChildren(h('div', { class: 'prompt' }, h('span', { class: 'chip' }, q.label || ''), h('p', {}, q.prompt)), chartEl || '', feedback, actions);
+    const base = q.overlays || [];
+    const finish = (ok, extra = [], note = '') => {
+      answered = true; n++; if (ok) correct++; logRep(drill.id, ok);
+      if (chart) { chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.lines = []; chart.draw(); }
+      feedback.hidden = false;
+      feedback.className = `feedback ${ok ? 'good' : 'bad'}`;
+      feedback.replaceChildren(h('strong', {}, ok ? 'Correct' : 'Not quite'), note ? h('p', {}, note) : '', h('p', {}, q.explain));
+      actions.replaceChildren(h('button', { class: 'btn primary wide', onclick: next }, n >= total ? 'See results' : 'Next'));
+    };
+    if (chartEl) {
+      chart = new Chart(chartEl, { decimals: q.decimals ?? 2, tz: state.settings.tz, hideDate: true });
+      chart.magnet = false; chart.yZoom = 1.1; chart.overlays = [...base];
+      chart.setBars(q.bars, q.tf * 60, { reset: true, fit: q.bars.length }); chart.yZoom = 1.1;
+    }
+    if (q.kind === 'choice') {
+      actions.className = 'actions stack';
+      for (const [v, label] of q.options) actions.append(h('button', { class: 'btn choice', onclick: e => {
+        if (answered) return; const ok = v === q.answer; const right = q.options.find(o => o[0] === q.answer)[1];
+        e.currentTarget.classList.add(ok ? 'good' : 'bad'); finish(ok, [], ok ? '' : `Answer: ${right}`);
+      } }, label));
+    } else if (q.kind === 'tapMany') {
+      const sync = () => { chart.overlays = [...base, ...[...picked].map(i => mark(i, q.pos, 'ink'))]; chart.draw(); };
+      chart.onTap = ({ i, inRange }) => { if (answered || !inRange) return; picked.has(i) ? picked.delete(i) : picked.add(i); sync(); };
+      actions.append(h('button', { class: 'btn', onclick: () => { picked.clear(); sync(); } }, 'Reset'), h('button', { class: 'btn primary grow', onclick: () => {
+        // one-candle tolerance for fat fingers, each target can be claimed once
+        const left = new Set(q.targets), extra = []; let hit = 0, wrong = 0;
+        for (const exact of [0, 1]) for (const i of picked) {
+          const t = exact === 0 ? (left.has(i) ? i : undefined) : [i - 1, i + 1].find(j => left.has(j));
+          if (t !== undefined && !extra.some(o => o.src === i)) { left.delete(t); hit++; extra.push({ ...mark(t, q.pos, 'up'), src: i }); }
+        }
+        for (const i of picked) if (!extra.some(o => o.src === i) && !(q.neutral || []).includes(i)) { wrong++; extra.push(mark(i, q.pos, 'down')); }
+        for (const t of left) extra.push(mark(t, q.pos, 'accent'));
+        const ok = hit / q.targets.length >= .8 && wrong <= 1;
+        finish(ok, extra, `Found ${hit} of ${q.targets.length}${wrong ? `, ${wrong} wrong` : ''}. Green is correct, gold was missed, red was wrong.`);
+      } }, 'Check'));
+    } else if (q.kind === 'tapOne') {
+      chart.onTap = ({ i, inRange }) => {
+        if (answered || !inRange) return;
+        const ok = q.targets.includes(i);
+        finish(ok, [mark(i, 'below', ok ? 'up' : 'down', 'you')]);
+      };
+    } else if (q.kind === 'tapPrice') {
+      const check = h('button', { class: 'btn primary wide', disabled: true, onclick: () => {
+        const err = Math.abs(price - q.target), ok = err <= q.tol;
+        finish(ok, [seg_(0, undefined, price, ok ? 'up' : 'down', 'you', false)], `You were ${fx(err)} points from the level.`);
+      } }, 'Check');
+      const place = p => { price = p; check.disabled = false; chart.lines = [{ price: p, color: '#7d8799', label: fx(p), drag: true }]; chart.draw(); };
+      chart.onTap = ({ price: p }) => { if (!answered) place(p); };
+      chart.onLineDrag = l => { price = l.price; l.label = fx(l.price); };
+      actions.append(check);
+    }
+  }
+  function done() {
+    bar.firstChild.style.width = '100%'; count.textContent = `${total} / ${total}`;
+    const pct = Math.round(correct / total * 100);
+    stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${pct}%`), h('p', {}, `${correct} of ${total} correct`),
+      h('p', { class: 'sub' }, pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
+      h('button', { class: 'btn primary wide', onclick: () => { n = 0; correct = 0; next(); } }, 'Another set'), h('a', { class: 'btn wide', href: '#/drill' }, 'All drills')));
+  }
+  next();
+  return () => { dead = true; chart?.destroy(); };
+}

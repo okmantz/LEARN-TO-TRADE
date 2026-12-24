@@ -1,0 +1,59 @@
+// Small DOM helpers, inline icons and persistent store.
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
+  return el;
+}
+const P = {
+  home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10', learn: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',
+  drill: 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 4a5 5 0 100 10 5 5 0 000-10zm0 4a1 1 0 100 2 1 1 0 000-2z', replay: 'M7 4v16M7 8h0M5 8h4v7H5zM17 4v16M15 6h4v9h-4z',
+  more: 'M4 7h16M4 12h16M4 17h16', back: 'M15 5l-7 7 7 7', play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14', step: 'M6 5l10 7-10 7zM19 5v14',
+  cursor: 'M6 3l12 10h-6l-2 7z', hline: 'M3 12h18', trend: 'M4 19L20 5', ray: 'M5 12h15M5 12a1 1 0 100 .1', rect: 'M4 6h16v12H4z', fib: 'M3 5h18M3 10h18M3 14h18M3 19h18',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12l5 5 9-11', x: 'M6 6l12 12M18 6L6 18',
+  book: 'M6 3h12v18l-6-4-6 4z', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-7', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', end: 'M5 5l9 7-9 7zM18 5v14', link: 'M14 4h6v6M20 4l-9 9M19 14v6H4V5h6', fire: 'M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 2-5 1-9z', expand: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+};
+export const icon = (n, s = 20) => h('span', { class: 'ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>` });
+
+const KEY = 'ltt.v1';
+const DEF = { settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null };
+export let state = structuredClone(DEF);
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings } }; } catch { /* storage unavailable */ }
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota or private mode */ } }
+export function replaceState(s) { state = { ...structuredClone(DEF), ...s, settings: { ...DEF.settings, ...s.settings } }; save(); }
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export function logRep(skill, ok, kind = 'drill') {
+  if (skill) { const s = state.skills[skill] || (state.skills[skill] = { n: 0, ok: 0, last: [] }); s.n++; if (ok) s.ok++; s.last = [...s.last, ok ? 1 : 0].slice(-20); s.at = Date.now(); }
+  const d = state.days[today()] || (state.days[today()] = { drill: 0, ok: 0, replay: 0 });
+  if (kind === 'drill') { d.drill++; if (ok) d.ok++; } else d.replay++;
+  save();
+}
+// Mastery: recent accuracy, discounted until there are at least 20 recent reps.
+export function mastery(skill) { const s = state.skills[skill]; if (!s || !s.last.length) return 0; return Math.round(100 * s.last.reduce((a, b) => a + b, 0) / Math.max(20, s.last.length)); }
+export function streak() {
+  let n = 0; const d = new Date();
+  for (let i = 0; i < 999; i++) {
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, x = state.days[k];
+    if (x && (x.drill + x.replay) > 0) n++; else if (i) break;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+export function sheet(title, body) {
+  const close = () => wrap.remove();
+  const wrap = h('div', { class: 'sheet-wrap', onclick: e => e.target === wrap && close() },
+    h('div', { class: 'sheet', role: 'dialog', 'aria-label': title }, h('div', { class: 'sheet-head' }, h('h3', {}, title), h('button', { class: 'iconbtn', 'aria-label': 'Close', onclick: close }, icon('x'))), body));
+  document.body.append(wrap);
+  return close;
+}
+export const toast = msg => { $$('.toast').forEach(e => e.remove()); const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 2600); };
+export const seg = (opts, val, onChange) => { const el = h('div', { class: 'seg' }); for (const [v, label] of opts) el.append(h('button', { class: v === val ? 'on' : '', onclick: e => { $$('button', el).forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); onChange(v); } }, label)); return el; };
