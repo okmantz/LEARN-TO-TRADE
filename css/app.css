@@ -95,6 +95,8 @@ a.row:active,a.card:active{background:var(--surface2)}
 .pipeline p{font-size:14px}
 .stopif{color:var(--muted);margin-top:4px}
 .stopif b{color:var(--down);font-weight:600}
+.pipeline p.link{color:var(--muted);border-left:2px solid var(--accent);padding-left:9px;margin-top:6px}
+.searchlink{display:flex;gap:9px;align-items:center;min-height:46px;padding:0 13px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:14px}
 .pipeline a{display:inline-block;color:var(--accent);font-size:13px;margin-top:6px}
 .walk-text{padding:12px 0;min-height:104px}
 .walk-text small{display:block;color:var(--muted)}
@@ -149,9 +151,23 @@ textarea{min-height:92px;resize:vertical}
 .chart canvas{position:absolute;inset:0;width:100%;height:100%}
 .chart.hero-chart{border:0;border-radius:0;touch-action:auto}
 .example{height:360px}
+.case-chart{height:240px;margin-bottom:4px;touch-action:auto}
+.ask{font-weight:550;margin:10px 0 6px;line-height:1.4}
+.tabs-wrap .seg button{flex:1 0 auto}
 .loading{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;height:100%;min-height:120px;color:var(--muted);font-size:13px}
-.tools{display:flex;justify-content:space-between}
-.tools .iconbtn{width:38px;height:38px}
+.tools{display:flex;gap:1px;padding:3px 0;overflow-x:auto;scrollbar-width:none;flex:none}
+.tool{flex:1 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;padding:3px 0;background:none;border:0;border-radius:9px;color:var(--muted);cursor:pointer}
+.tool span:last-child{font-size:10px;line-height:1.2}
+.tool.on{background:var(--surface2);color:var(--accent)}
+.chart-ctrl{position:absolute;left:6px;bottom:28px;display:flex;gap:4px;z-index:3}
+.chart-ctrl button{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--surface) 82%,transparent);color:var(--muted);cursor:pointer;touch-action:manipulation}
+.chart-hint{position:absolute;left:8px;right:72px;top:8px;z-index:3;pointer-events:none;font-size:12px;line-height:1.35;background:var(--surface2);border:1px solid var(--accent);border-radius:9px;padding:6px 10px}
+.lesson-chart{position:relative}
+.lesson-chart .chart{touch-action:pan-y}
+.lesson-chart.drawing .chart,.chart-full .chart{touch-action:none}
+.chart-full{position:fixed;inset:0;z-index:35;background:var(--bg);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px)}
+.chart-full .chart{flex:1;height:auto!important;touch-action:none!important}
+body.noscroll{overflow:hidden}
 .tfs{display:flex;gap:2px;margin-bottom:6px}
 .tfs button{flex:1;background:none;border:0;border-radius:8px;min-height:32px;font:12px "JetBrains Mono",monospace;color:var(--muted);cursor:pointer}
 .tfs button.on{background:var(--surface2);color:var(--accent)}
@@ -172,8 +188,26 @@ body.full #view{padding:env(safe-area-inset-top) 10px calc(env(safe-area-inset-b
 .subhead .sub{margin:0;font-size:12px}
 .context{font-size:13px;color:var(--muted);margin:0 2px 6px}
 .context strong{color:var(--text);font-weight:600}
-.run .chart{height:clamp(280px,52dvh,560px)}
-.run .dock{padding-top:6px}
+.run,.drill{display:flex;flex-direction:column;height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);min-height:460px}
+.run>.subhead,.run>.context,.run>.tfs{flex:none}
+.run>.chart,.drill-stage>.chart{flex:1 1 0;min-height:200px}
+.run>.panel,.drill-stage.with-chart>.panel{flex:0 1 auto;max-height:46%;overflow-y:auto;overscroll-behavior:contain;padding-bottom:4px}
+.run.reviewing>.panel{flex:0 0 47%;max-height:47%}
+.run.reviewing>.chart{min-height:250px}
+.panel>.chips{margin:4px 0 6px;justify-content:center}
+.sticky{position:sticky;bottom:0;background:var(--bg);padding:6px 0 2px;z-index:2}
+.actions.sticky{flex-direction:row}
+.actions.sticky .btn{flex:1;width:auto}
+.actions.sticky .btn.grow{flex:2}
+.banner{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:10px 14px;text-align:center;margin:2px 0 6px}
+.banner span{display:block;font-weight:600}
+.banner strong{display:block;font-family:var(--display);font-size:34px;font-weight:600;line-height:1.15}
+.banner small{display:block;color:var(--muted);font-size:12px}
+.banner.up{border-color:var(--up);background:color-mix(in srgb,var(--up) 14%,var(--surface))}
+.banner.up strong{color:var(--up)}
+.banner.down{border-color:var(--down);background:color-mix(in srgb,var(--down) 14%,var(--surface))}
+.banner.down strong{color:var(--down)}
+.reflect{margin:10px 0}
 .order{display:flex;gap:8px;margin-top:4px}
 .order .btn{flex:1;min-height:54px;font-size:16px}
 .order .btn.grow{flex:2.4}
@@ -190,9 +224,11 @@ body.full #view{padding:env(safe-area-inset-top) 10px calc(env(safe-area-inset-b
 .rules button.on{background:var(--surface2)}
 .rules .ok .ic{color:var(--up)}.rules .no .ic{color:var(--down)}
 .rules small{display:block;color:var(--muted)}
-.drill-chart{height:min(48dvh,440px)}
-.prompt p{margin:4px 0 10px;font-weight:550}
-.drill-stage{padding-bottom:24px}
+.prompt{flex:none}
+.prompt p{margin:2px 0 6px;font-weight:550;line-height:1.4}
+.drill>.subhead{flex:none}
+.drill-stage{flex:1;min-height:0;overflow-y:auto;padding-bottom:8px}
+.drill-stage.with-chart{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .feedback{margin-top:12px;border:1px solid var(--up);background:var(--surface);border-radius:12px;padding:12px 14px;font-size:14px}
 .feedback.bad{border-color:var(--down)}
 .feedback p{margin-top:4px;color:var(--muted)}
@@ -296,13 +332,17 @@ img.page.zoom{width:220%;max-width:none;cursor:zoom-out}
   body.full .session{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto minmax(0,1fr);column-gap:14px}
   .session .subhead,.session .tfs{grid-column:1/-1}
   .session .dock{align-self:end}
-  .run{display:grid;grid-template-columns:minmax(0,1fr) 370px;column-gap:18px;align-items:start;align-content:start}
+  .run{display:grid;grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:18px}
   .run>.subhead,.run>.context,.run>.tfs,.run>.loading{grid-column:1/-1}
-  .run>.chart{grid-column:1;height:calc(100dvh - 190px)}
-  .run>.tools{grid-column:1;justify-content:flex-start;gap:6px}
-  .run>.dock{grid-column:2;grid-row:4}
-  .run>.review{grid-column:2;grid-row:4/span 3;max-height:calc(100dvh - 150px);overflow:auto}
-  .drill{max-width:760px;margin:0 auto}
+  .run>.chart{grid-column:1;grid-row:4}
+  .run>.tools{grid-column:1;grid-row:5}
+  .run>.panel,.run.reviewing>.panel{grid-column:2;grid-row:4/span 2;max-height:100%}
+  .drill{max-width:1100px;margin:0 auto}
+  .drill-stage.with-chart{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr) auto;column-gap:18px}
+  .drill-stage.with-chart>.prompt{grid-column:2;grid-row:1}
+  .drill-stage.with-chart>.chart{grid-column:1;grid-row:1/span 2}
+  .drill-stage.with-chart>div:nth-last-child(2){grid-column:1;grid-row:3}
+  .drill-stage.with-chart>.panel{grid-column:2;grid-row:2/span 2;max-height:100%}
   .sheet-wrap{align-items:center}
   .sheet{border-radius:20px}
 }
