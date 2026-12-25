@@ -30,6 +30,17 @@ C('risk', 'Foundations', 'Risk, position size and R', 'How many contracts to tra
   faq: [['What risk percentage should I use?', 'The T58 material caps it at 1% of the account. With a trailing drawdown, many traders risk a smaller fraction of the drawdown per trade so that a normal losing streak cannot end the account.'], ['Is a high win rate enough?', 'No. Winning 80% of the time while losing 5R on each loser loses money.']],
   quiz: [['Stop costs $100 per contract, max risk $500', '5 contracts', '50 contracts', '1 contract'], ['Break-even win rate at 1:3 before costs', '25%', '33%', '50%'], ['A rule-breaking winner is', 'a bad trade', 'a good trade', 'proof of skill']] }),
 
+C('orders', 'Foundations', 'Order types: market, limit and stop', 'How you get in, how you get out, and what can go wrong.',
+  { drills: ['rmath'] }, {
+  what: `<p>A <b>market order</b> fills now at the best price available. A <b>limit order</b> fills only at your price or better. A <b>stop order</b> waits until price reaches your level, then becomes a market order.</p>
+<table><tr><th>You want to</th><th>Order</th><th>Where it sits</th></tr><tr><td>Buy lower than now</td><td>Buy limit</td><td>Below price</td></tr><tr><td>Buy a break upward</td><td>Buy stop</td><td>Above price</td></tr><tr><td>Sell higher than now</td><td>Sell limit</td><td>Above price</td></tr><tr><td>Sell a break downward</td><td>Sell stop</td><td>Below price</td></tr></table><p>A long is protected by a sell stop below and takes profit with a sell limit above. A short is the mirror image.</p>`,
+  why: `<p>The order type decides what you can be sure of. A market order guarantees the fill but not the price. A limit guarantees the price but not the fill. A stop loss is a stop order, so in a fast market it can fill worse than your level. That gap is called <b>slippage</b>.</p>`,
+  find: ['Decide whether getting in matters more than the exact price.', 'If price is where you want it, use a market order.', 'If you want price to come back to a zone, use a limit.', 'If you only want in once a level breaks, use a stop.', 'Set the stop loss at the same time as the entry, never afterwards.'],
+  trade: `<p>In the trade drills, drag the Entry line away from the current price to turn a market order into a limit or stop order. An order that price never reaches does not fill, and that is a normal result.</p>`,
+  mistakes: ['Placing a buy limit above the market, which fills at once like a market order.', 'Entering first and adding the stop later.', 'Assuming a stop loss always fills at its exact price.'],
+  faq: [['Why did my drill stop fill worse than my level?', 'The app adds one tick of slippage to market and stop fills so results are not flattering.']],
+  quiz: [['To buy below the current price you place a', 'buy limit', 'buy stop', 'sell stop'], ['A long position is protected by a', 'sell stop below', 'sell limit above', 'buy stop above'], ['A market order guarantees', 'a fill, not a price', 'a price, not a fill', 'both']] }),
+
 C('psychology', 'Foundations', 'Discipline and psychology', 'Patience, losing streaks and a routine you can repeat.',
   { yt: '4bv5c2hwNjA' }, {
   what: `<p>Trading psychology is mostly the gap between your plan and what you do while money is moving. The fix is not more willpower. It is fewer decisions made in the moment.</p>`,
@@ -89,6 +100,16 @@ C('choch', 'Market structure', 'Change of character (CHoCH)', 'The first close a
   mistakes: ['Trading a 1m CHoCH with no higher-timeframe reason.', 'Using a minor wiggle instead of the swing that actually protects the trend.', 'Reversing the higher-timeframe bias because of a low-timeframe CHoCH.'],
   faq: [['Why is the CHoCH in my direction if it means reversal?', 'On the 1m, price is trending down while it pulls back inside a bigger uptrend. A bullish 1m CHoCH reverses that small downtrend and puts you back with the big one.']],
   quiz: [['A close below the last higher low in an uptrend is', 'a CHoCH', 'a BOS', 'a sweep'], ['A CHoCH alone', 'warns of a change but does not confirm a new trend', 'confirms a new trend', 'means nothing']] }),
+
+C('topdown', 'Market structure', 'Top-down analysis', 'Higher timeframe for direction, lower timeframe for timing.',
+  { drills: ['trend'], strategy: 'mslsd' }, {
+  what: `<p>Read the chart from the biggest timeframe you use down to the smallest. The high one answers <b>which way</b>, the middle one <b>where</b>, the low one <b>when</b>.</p><table><tr><th>Strategy</th><th>Direction</th><th>Location</th><th>Trigger</th></tr><tr><td>MS-LSD</td><td>4H</td><td>15m</td><td>1m</td></tr><tr><td>M15 Pro Trend</td><td>15m</td><td>1m to 5m</td><td>1m</td></tr><tr><td>DTR</td><td>Macro and H4</td><td>30m</td><td>3m</td></tr></table>`,
+  why: `<p>Each timeframe has its own trend. A 1m uptrend inside a 4H downtrend is usually only a bounce. Deciding the order in advance stops you from picking whichever chart agrees with what you already want to do.</p>`,
+  find: ['Start on the direction timeframe and write one word: up, down or unclear.', 'If unclear, stop.', 'Drop to the location timeframe and mark zones and levels on that side only.', 'Wait for price to reach one.', 'Only then open the trigger timeframe.'],
+  trade: `<p>While price pulls back to your zone, the trigger timeframe will be trending against you. That is expected. Its change of character is what tells you the pullback is ending.</p>`,
+  mistakes: ['Starting on the 1m and looking upward for reasons.', 'Changing the bias because of a small-timeframe move.', 'Using five timeframes until one of them agrees.'],
+  faq: [['What if the timeframes disagree?', 'The direction timeframe wins. If it is unclear itself, there is no trade.']],
+  quiz: [['Direction is decided on', 'the highest timeframe your plan names', 'the 1m', 'whichever looks cleanest'], ['4H is bullish and the 1m is falling into your demand zone. This is', 'a normal pullback to watch', 'a reason to sell', 'proof the 4H is wrong']] }),
 
 C('liquidity', 'Liquidity', 'Liquidity pools', 'Where stop and pending orders are likely resting.',
   { scene: 'liquidity', drills: ['liquidity', 'draw-liq'], example: { kind: 'liquidity', tf: 15 }, yt: 'IvW0nmaHLrc' }, {
@@ -171,6 +192,16 @@ C('premium', 'Zones', 'Premium, discount and Fibonacci', 'Is price expensive or 
   mistakes: ['Choosing the range after the fact to make the entry look good.', 'Buying just because price is in discount during a downtrend.'],
   faq: [['Wicks or bodies for the range?', 'For premium and discount of a swing, use the wick extremes. DTR is the exception: its M3 0.50 is measured body to body.']],
   quiz: [['Above 50% of a range is', 'premium', 'discount', 'equilibrium'], ['In an uptrend you prefer to buy', 'in discount', 'in premium', 'anywhere']] }),
+
+C('manage', 'Strategy tools', 'Managing the trade', 'Breakeven, partials, trailing and leaving it alone.',
+  { drills: ['dtrbe', 'rmath'], strategy: 'dtr' }, {
+  what: `<p>Management is every decision between the fill and the exit. The choices are few: leave the stop and target, move the stop to <b>breakeven</b>, take a <b>partial</b>, or <b>trail</b> the stop behind new swings.</p><table><tr><th>Strategy</th><th>Written rule</th></tr><tr><td>ORB</td><td>Leave stop and target alone</td></tr><tr><td>DTR</td><td>Stop to entry halfway to the target</td></tr><tr><td>M15 Pro Trend</td><td>Breakeven after the entry swing breaks, half off halfway to target</td></tr><tr><td>MS-LSD</td><td>Breakeven after a 5m swing, then trail behind each new one</td></tr></table>`,
+  why: `<p>Every protection has a price. Moving to breakeven removes losses but also removes winners that dip back first. A partial smooths results and makes the average winner smaller. Decide the rule before entry and follow it, so you can measure whether it helps.</p>`,
+  find: ['Before entry, write down the event that lets you move the stop.', 'Wait for that event, not for a feeling.', 'Move the stop only toward safety, never away.', 'Record what would have happened if you had done nothing.'],
+  trade: `<p>Example: long at 100, stop 95, target 115 (3R). Halfway is 107.5. Under the DTR rule, once price trades there the stop moves to 100. From then on the worst case is about zero, before costs and slippage.</p>`,
+  mistakes: ['Moving to breakeven the moment the trade is slightly green.', 'Cutting a winner early and letting a loser run.', 'Widening a stop.'],
+  faq: [['Is breakeven always better?', 'No. It depends on how often price returns to your entry before reaching target. Test both on your own trades.']],
+  quiz: [['A stop may be moved', 'only toward safety', 'either way if you have a reason', 'away when price gets close'], ['Entry 100, target 115. The DTR breakeven trigger is', '107.5', '105', '110'], ['Taking half off early', 'reduces both risk and the size of the average winner', 'raises the average winner', 'changes nothing']] }),
 
 C('orb', 'Strategy tools', 'The opening range', 'The high and low of 09:30 to 09:45 ET.',
   { scene: 'orb', drills: ['orb', 'draw-or'], setup: 'orb', strategy: 'orb' }, {

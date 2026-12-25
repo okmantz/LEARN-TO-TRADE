@@ -1,35 +1,70 @@
-// Canvas candlestick chart with touch pan / pinch zoom, drawing tools, overlays and draggable order lines.
+// Canvas candlestick chart: smooth pan, pinch and wheel zoom, axis scaling, momentum, drawing tools that
+// work by dragging or by two taps, movable and resizable drawings, and draggable order lines.
 import { wall } from './data.js';
-const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const POINTS = { trend: 2, ray: 2, rect: 2, fib: 2, hline: 1 };
+const AXIS_W = 64, AXIS_H = 22, MIN_BW = 1.5, MAX_BW = 48;
+export const TOOL_HELP = {
+  rect: 'Drag from one corner to the other to draw a box', trend: 'Drag from the start to the end', fib: 'Drag from the start of the move to the end',
+  hline: 'Press, slide to the price, let go', ray: 'Press where the ray starts, let go', brush: 'Draw freehand with your finger or mouse',
+};
+const ONE_POINT = new Set(['hline', 'ray']);
+export const DRAW_COLORS = ['accent', 'up', 'down', 'blue', 'ink'];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const segDist = (x, y, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(x - a.x - t * dx, y - a.y - t * dy); };
+
+let palette = null, paletteKey = '';
+function colors() {
+  const key = document.documentElement.dataset.theme || '';
+  if (!palette || key !== paletteKey) {
+    const s = getComputedStyle(document.documentElement), v = n => s.getPropertyValue(n).trim();
+    palette = { bg: v('--chart-bg'), grid: v('--chart-grid'), text: v('--muted'), up: v('--up'), down: v('--down'), accent: v('--accent'), ink: v('--text'), e1: v('--ema1'), e2: v('--ema2'), blue: v('--ema1') };
+    paletteKey = key;
+  }
+  return palette;
+}
 
 export class Chart {
   constructor(el, opts = {}) {
     this.el = el; this.bars = []; this.tfSec = 60; this.drawings = opts.drawings || []; this.overlays = []; this.lines = []; this.emas = [];
-    this.tool = 'cursor'; this.pending = null; this.selected = null; this.bw = 7; this.offset = 3; this.yZoom = 1; this.yShift = 0;
-    this.tz = opts.tz || 'ET'; this.hideDate = !!opts.hideDate; this.decimals = opts.decimals ?? 2; this.magnet = true;
-    this.static = !!opts.static; this.axisTime = opts.axisTime !== false; this.fixed = null; this.onTap = opts.onTap; this.onLineDrag = opts.onLineDrag; this.onDrawingsChange = opts.onDrawingsChange;
+    this.tool = 'cursor'; this.pending = null; this.draft = null; this.selected = null; this.bw = 8; this.offset = 4; this.manual = null; this.pad = .09;
+    this.tz = opts.tz || 'ET'; this.hideDate = !!opts.hideDate; this.decimals = opts.decimals ?? 2; this.magnet = opts.magnet ?? true;
+    this.static = !!opts.static; this.axisTime = opts.axisTime !== false; this.fixed = null; this.color = 0; this.history = [];
+    this.scrollPage = !!opts.scrollPage; // lesson charts let a vertical swipe scroll the page
+    this.placing = false; // when true a tap always goes to onTap, even on top of a drawing
+    this.onTap = opts.onTap; this.onLineDrag = opts.onLineDrag; this.onDrawingsChange = opts.onDrawingsChange;
     this.canvas = document.createElement('canvas'); el.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el);
-    if (!this.static) this.bind(); this.resize();
+    if (!this.static) this.bind();
+    this.touchMode();
+    this.resize();
   }
-  destroy() { this.ro.disconnect(); this.canvas.remove(); }
+  destroy() {
+    this.ro.disconnect(); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.fling); clearTimeout(this.holdTimer);
+    this.unbind?.(); this.canvas.remove(); this.hintEl?.remove(); this.ctrlEl?.remove(); this.dead = true;
+  }
   resize() {
-    const r = this.el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    if (!r.width) return;
-    this.w = r.width; this.h = r.height; this.canvas.width = r.width * d; this.canvas.height = r.height * d;
-    this.ctx.setTransform(d, 0, 0, d, 0, 0); this.onResize?.(); this.draw();
+    const r = this.el.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 3);
+    if (!r.width || !r.height) return;
+    this.w = this.el.clientWidth; this.h = this.el.clientHeight;
+    this.canvas.width = Math.round(this.w * d); this.canvas.height = Math.round(this.h * d);
+    this.ctx.setTransform(d, 0, 0, d, 0, 0);
+    this.onResize?.();
+    cancelAnimationFrame(this.raf); this.raf = 0; this.render(); // paint now so a resize never flashes
   }
-  get pw() { return this.w - 62; }
-  get ph() { return this.h - 22; }
+  get pw() { return (this.w || 360) - AXIS_W; }
+  get ph() { return (this.h || 300) - AXIS_H; }
+
+  // ---- view ----
   setBars(bars, tfSec, { reset = false, fit = 0 } = {}) {
     this.bars = bars; this.tfSec = tfSec;
-    if (reset) { this.offset = 4; this.yZoom = 1; this.yShift = 0; this.bw = 7; }
-    if (fit && this.pw) { this.bw = Math.max(2, Math.min(30, this.pw / (fit + 4))); this.offset = 2; }
+    if (reset) this.resetView();
+    if (fit) { this.bw = clamp(this.pw / (fit + 4), 2, 30); this.offset = 3; }
     this.draw();
   }
+  resetView(visible = 70) { this.stopFling(); this.manual = null; this.offset = 6; this.bw = clamp(this.pw / visible, 3.5, 14); this.draw(); }
+  toEnd() { this.stopFling(); this.offset = 6; this.manual = null; this.draw(); }
+  fitAll() { this.stopFling(); this.manual = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), MIN_BW, 24); this.draw(); }
   // index <-> screen
   x(i) { return this.pw - (this.bars.length - 1 - i + this.offset) * this.bw; }
   idx(x) { return this.bars.length - 1 + this.offset - (this.pw - x) / this.bw; }
@@ -45,20 +80,285 @@ export class Chart {
   }
   idxToT(i) {
     const b = this.bars, n = b.length, k = Math.round(i);
+    if (!n) return 0;
     if (k >= n) return b[n - 1].t + (k - n + 1) * this.tfSec;
     if (k < 0) return b[0].t + k * this.tfSec;
     return b[k].t;
   }
   range() {
     const a = Math.max(0, Math.floor(this.idx(0))), z = Math.min(this.bars.length - 1, Math.ceil(this.idx(this.pw)));
+    this.a = a; this.z = z;
+    if (this.fixed) { this.min = this.fixed.min; this.max = this.fixed.max; return; }
+    if (this.manual) { this.min = this.manual.min; this.max = this.manual.max; return; }
     let lo = Infinity, hi = -Infinity;
     for (let i = a; i <= z; i++) { lo = Math.min(lo, this.bars[i].l); hi = Math.max(hi, this.bars[i].h); }
     for (const l of this.lines) if (l.fit) { lo = Math.min(lo, l.price); hi = Math.max(hi, l.price); }
-    if (!isFinite(lo)) { lo = 0; hi = 1; }
-    const span = (hi - lo || 1) * 1.14 * this.yZoom, mid = (hi + lo) / 2 + this.yShift;
-    this.min = mid - span / 2; this.max = mid + span / 2; this.a = a; this.z = z;
-    if (this.fixed) { this.min = this.fixed.min; this.max = this.fixed.max; }
+    if (!isFinite(lo)) { const last = this.bars[this.bars.length - 1]; lo = last ? last.l : 0; hi = last ? last.h : 1; }
+    const span = (hi - lo || 1);
+    this.min = lo - span * this.pad; this.max = hi + span * this.pad;
   }
+  clampView() {
+    const vis = this.pw / this.bw, n = this.bars.length;
+    this.offset = clamp(this.offset, Math.min(0, -(n - 6)), Math.max(6, vis - 6));
+  }
+  zoom(f, x = this.pw) {
+    const i = this.idx(x); this.bw = clamp(this.bw * f, MIN_BW, MAX_BW);
+    this.offset = i - (this.bars.length - 1) + (this.pw - x) / this.bw; this.clampView(); this.draw();
+  }
+  // zoom the way the buttons do: keep the right-hand side of the view still
+  zoomStep(f) { this.zoom(f, Math.min(this.pw, this.x(this.bars.length - 1))); }
+  scaleY(f, from = this.manual || { min: this.min, max: this.max }) {
+    const mid = (from.max + from.min) / 2, half = (from.max - from.min) / 2 * f;
+    this.manual = { min: mid - half, max: mid + half }; this.draw();
+  }
+  stopFling() { cancelAnimationFrame(this.fling); this.fling = 0; }
+
+  // ---- drawing state ----
+  snapshot() { this.history.push(JSON.stringify(this.drawings)); if (this.history.length > 40) this.history.shift(); }
+  undo() {
+    if (this.pending || this.draft) { this.pending = this.draft = null; this.draw(); return; }
+    const s = this.history.pop(); if (s === undefined) return;
+    this.drawings.length = 0; this.drawings.push(...JSON.parse(s)); this.select(null); this.changed();
+  }
+  select(d) { if (d !== this.selected) { this.selected = d; this.touchMode(); this.onSelect?.(d); } }
+  touchMode() { if (this.scrollPage) this.el.style.touchAction = this.tool === 'cursor' && !this.selected ? 'pan-y' : 'none'; }
+  setTool(t) { this.tool = t; this.pending = null; this.draft = null; this.cross = null; this.select(null); this.hint(TOOL_HELP[t] || ''); this.touchMode(); this.onToolChange?.(t); this.draw(); }
+  changed() { this.onDrawingsChange?.(this.drawings); this.onSelect?.(this.selected); this.draw(); }
+  deleteSelected() { const i = this.drawings.indexOf(this.selected); if (i < 0) return; this.snapshot(); this.drawings.splice(i, 1); this.selected = null; this.changed(); }
+  clearDrawings() { if (this.drawings.length) this.snapshot(); this.drawings.length = 0; this.selected = null; this.pending = this.draft = null; this.changed(); }
+  cycleColor() {
+    if (this.selected) { this.snapshot(); this.selected.c = ((this.selected.c || 0) + 1) % DRAW_COLORS.length; this.color = this.selected.c; this.changed(); }
+    else this.color = (this.color + 1) % DRAW_COLORS.length;
+  }
+  hint(text) {
+    if (this.static) return;
+    if (!this.hintEl) { this.hintEl = document.createElement('div'); this.hintEl.className = 'chart-hint'; this.el.appendChild(this.hintEl); }
+    this.hintEl.textContent = text; this.hintEl.hidden = !text;
+  }
+  commit(type, pts) {
+    this.snapshot();
+    const d = { type, pts, c: this.color };
+    this.drawings.push(d); this.pending = this.draft = null;
+    this.tool = 'cursor'; this.hint(''); this.onToolChange?.('cursor'); this.onToolDone?.();
+    this.selected = d; this.touchMode(); this.changed(); return d;
+  }
+
+  // ---- geometry ----
+  point(x, y) {
+    let i = Math.round(this.idx(x)), p = this.price(y);
+    const b = this.bars[i];
+    if (this.magnet && b && this.tool !== 'brush') {
+      let best = 9;
+      for (const v of [b.h, b.l, b.o, b.c]) { const d = Math.abs(this.y(v) - y) + (v === b.o || v === b.c ? 3 : 0); if (d < best) { best = d; p = v; } }
+    }
+    return { t: this.tool === 'brush' ? this.fracT(x) : this.idxToT(i), p };
+  }
+  fracT(x) { const i = this.idx(x), k = Math.floor(i), a = this.idxToT(k), b = this.idxToT(k + 1); return a + (b - a) * (i - k); }
+  xOf(t) {
+    const b = this.bars, n = b.length, i = this.tToIdx(t);
+    if (n && t > b[0].t && t < b[n - 1].t) { const k = i, next = b[k + 1]; return this.x(next && t > b[k].t ? k + Math.min(1, (t - b[k].t) / (next.t - b[k].t)) : k); }
+    return this.x(i);
+  }
+  screen(d) { return d.pts.map(p => ({ x: this.xOf(p.t), y: this.y(p.p), p: p.p })); }
+  handles(d) {
+    const P = this.screen(d), [a, b] = P;
+    if (d.type === 'brush') return [];
+    if (d.type === 'hline') return [{ x: clamp(a.x, 30, this.pw - 30), y: a.y, t: 0, p: 0, only: 'y' }];
+    if (d.type === 'ray') return [{ x: a.x, y: a.y, t: 0, p: 0 }];
+    if (d.type === 'rect') return [{ x: a.x, y: a.y, t: 0, p: 0 }, { x: b.x, y: b.y, t: 1, p: 1 }, { x: a.x, y: b.y, t: 0, p: 1 }, { x: b.x, y: a.y, t: 1, p: 0 }];
+    return [{ x: a.x, y: a.y, t: 0, p: 0 }, { x: b.x, y: b.y, t: 1, p: 1 }];
+  }
+  hit(x, y, tol = 10) {
+    for (let k = this.drawings.length - 1; k >= 0; k--) {
+      const d = this.drawings[k], P = this.screen(d), [a, b] = P;
+      let on = false;
+      if (d.type === 'hline') on = Math.abs(y - a.y) < tol;
+      else if (d.type === 'ray') on = Math.abs(y - a.y) < tol && x >= a.x - tol;
+      else if (d.type === 'trend') on = segDist(x, y, a, b) < tol;
+      else if (d.type === 'brush') on = P.some((q, i) => i && segDist(x, y, P[i - 1], q) < tol);
+      else {
+        const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+        const inside = x >= x1 - tol && x <= x2 + tol && y >= y1 - tol && y <= y2 + tol;
+        // an unselected box is grabbed by its border, so you can still pan and tap inside it
+        const border = inside && !(x > x1 + tol && x < x2 - tol && y > y1 + tol && y < y2 - tol);
+        on = d.type === 'rect' ? (d === this.selected ? inside : border)
+          : this.fibLevels(d).some(l => Math.abs(y - l.y) < tol * .7 && x >= x1 && x <= x2 + 40) || segDist(x, y, a, b) < tol;
+      }
+      if (on) return d;
+    }
+    return null;
+  }
+  fibLevels(d) { const [a, b] = d.pts; return [0, .5, .618, .786, 1].map(r => { const p = b.p + (a.p - b.p) * r; return { r, p, y: this.y(p) }; }); }
+
+  // ---- input ----
+  tap(x, y) {
+    if (x > this.pw || y > this.ph) return;
+    const i = Math.round(this.idx(x));
+    if (!this.placing) {
+      const d = this.hit(x, y, 12);
+      if (d) { this.select(d); this.draw(); return; }
+    }
+    this.select(null);
+    this.onTap?.({ i: clamp(i, 0, this.bars.length - 1), price: this.price(y), x, y, inRange: i >= 0 && i < this.bars.length });
+    this.draw();
+  }
+  bind() {
+    const cv = this.canvas, pts = new Map();
+    let g = null; // the gesture in progress
+    const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const view = () => ({ offset: this.offset, bw: this.bw, manual: this.manual && { ...this.manual }, min: this.min, max: this.max });
+    const startPinch = () => {
+      const [a, b] = [...pts.values()], mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      clearTimeout(this.holdTimer); this.draft = null; this.cross = null;
+      if (g?.mode === 'edit' && g.moved) this.changed();
+      g = { mode: 'pinch', d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), mid, idx: this.idx(mid.x), ...view() };
+    };
+    const down = e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      this.stopFling(); e.preventDefault();
+      try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      const p = pos(e); pts.set(e.pointerId, p);
+      if (pts.size === 2) return startPinch();
+      if (pts.size > 2) return;
+      this.range();
+      const touch = e.pointerType !== 'mouse';
+      g = { start: p, last: p, lastT: e.timeStamp, vx: 0, moved: false, touch, slop: touch ? 7 : 3, ...view() };
+      if (p.x > this.pw) { g.mode = 'yscale'; return; }
+      if (p.y > this.ph) { g.mode = 'xscale'; g.idx = this.idx(this.pw * .75); return; }
+      const line = [...this.lines].filter(l => l.drag).map(l => [Math.abs(this.y(l.price) - p.y), l]).sort((a, b) => a[0] - b[0])[0];
+      if (line && line[0] < (touch ? 20 : 8)) { g.mode = 'line'; g.line = line[1]; g.grab = this.y(line[1].price) - p.y; return; }
+      if (this.tool !== 'cursor') {
+        g.mode = 'draw';
+        const pt = this.point(p.x, p.y);
+        if (this.tool === 'brush') this.draft = { type: 'brush', pts: [pt], c: this.color };
+        else if (ONE_POINT.has(this.tool)) this.draft = { type: this.tool, pts: [pt], c: this.color };
+        else if (this.pending) this.draft = { type: this.tool, pts: [this.pending.pts[0], pt], c: this.color };
+        else this.draft = { type: this.tool, pts: [pt, pt], c: this.color };
+        this.cross = p; this.draw(); return;
+      }
+      const sel = this.selected;
+      if (sel && this.drawings.includes(sel) && !this.placing) {
+        const h = this.handles(sel).find(q => Math.hypot(q.x - p.x, q.y - p.y) < (touch ? 20 : 9));
+        if (h || this.hit(p.x, p.y, touch ? 14 : 7) === sel) { g.mode = 'edit'; g.handle = h; g.d = sel; g.orig = sel.pts.map(q => ({ ...q, i: this.tToIdx(q.t) })); return; }
+      }
+      // a mouse can grab any drawing directly; a finger selects first so panning never moves things
+      if (!touch && !this.placing) { const d = this.hit(p.x, p.y, 6); if (d) { this.select(d); g.mode = 'edit'; g.d = d; g.orig = d.pts.map(q => ({ ...q, i: this.tToIdx(q.t) })); this.draw(); return; } }
+      g.mode = 'pan';
+      if (touch) this.holdTimer = setTimeout(() => { if (g && g.mode === 'pan' && !g.moved) { g.mode = 'cross'; this.cross = g.start; navigator.vibrate?.(8); this.draw(); } }, 350);
+    };
+    const move = e => {
+      const p = pos(e);
+      if (!pts.has(e.pointerId)) {
+        if (e.pointerType !== 'mouse') return;
+        this.cross = p.x < this.pw && p.y < this.ph ? p : null;
+        cv.style.cursor = p.x > this.pw ? 'ns-resize' : p.y > this.ph ? 'ew-resize' : this.lines.some(l => l.drag && Math.abs(this.y(l.price) - p.y) < 8) ? 'ns-resize' : this.tool !== 'cursor' ? 'crosshair' : this.hit(p.x, p.y, 6) ? 'move' : 'crosshair';
+        if (this.pending) this.draft = { type: this.pending.type, pts: [this.pending.pts[0], this.point(p.x, p.y)], c: this.color };
+        this.draw(); return;
+      }
+      pts.set(e.pointerId, p);
+      if (!g) return;
+      e.preventDefault();
+      if (g.mode === 'pinch') {
+        if (pts.size < 2) return;
+        const [a, b] = [...pts.values()], mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        this.bw = clamp(g.bw * Math.hypot(a.x - b.x, a.y - b.y) / g.d, MIN_BW, MAX_BW);
+        this.offset = g.idx - (this.bars.length - 1) + (this.pw - mid.x) / this.bw;
+        this.clampView();
+        if (g.manual) { const d = (mid.y - g.mid.y) / this.ph * (g.manual.max - g.manual.min); this.manual = { min: g.manual.min + d, max: g.manual.max + d }; }
+        this.draw(); return;
+      }
+      const dx = p.x - g.start.x, dy = p.y - g.start.y;
+      if (!g.moved && Math.hypot(dx, dy) < g.slop) return;
+      if (!g.moved) { g.moved = true; clearTimeout(this.holdTimer); if (g.mode === 'edit') this.snapshot(); }
+      if (g.mode === 'yscale') this.scaleY(Math.exp(dy / 220), g.manual || { min: g.min, max: g.max });
+      else if (g.mode === 'xscale') { this.bw = clamp(g.bw * Math.exp(dx / 200), MIN_BW, MAX_BW); this.offset = g.idx - (this.bars.length - 1) + (this.pw - this.pw * .75) / this.bw; this.clampView(); }
+      else if (g.mode === 'pan') {
+        const dt = Math.max(1, e.timeStamp - g.lastT); g.vx = g.vx * .3 + (p.x - g.last.x) / dt * .7;
+        this.offset = g.offset + dx / g.bw; this.clampView();
+        if (g.manual) { const d = dy / this.ph * (g.manual.max - g.manual.min); this.manual = { min: g.manual.min + d, max: g.manual.max + d }; }
+      } else if (g.mode === 'cross') this.cross = p;
+      else if (g.mode === 'line') { g.line.price = this.price(clamp(p.y + g.grab, 0, this.ph)); this.onLineDrag?.(g.line, false); }
+      else if (g.mode === 'draw') {
+        const c = { x: clamp(p.x, 0, this.pw), y: clamp(p.y, 0, this.ph) }, pt = this.point(c.x, c.y);
+        this.cross = c;
+        if (!this.draft) return;
+        if (this.draft.type === 'brush') { if (Math.hypot(p.x - g.last.x, p.y - g.last.y) < 2.5) return; this.draft.pts.push(pt); }
+        else this.draft.pts[this.draft.pts.length - 1] = pt;
+      } else if (g.mode === 'edit') this.edit(g, p, dx, dy);
+      g.last = p; g.lastT = e.timeStamp; this.draw();
+    };
+    const up = e => {
+      if (!pts.has(e.pointerId)) return;
+      const p = pos(e); pts.delete(e.pointerId); clearTimeout(this.holdTimer);
+      if (!g) return;
+      const cancelled = e.type === 'pointercancel';
+      if (g.mode === 'pinch') { if (!pts.size) g = null; return; }
+      if (g.mode === 'draw') {
+        const d = this.draft; if (g.touch) this.cross = null;
+        if (cancelled) this.draft = null;
+        else if (d) {
+          if (d.type === 'brush') { if (d.pts.length > 2) this.commit('brush', d.pts); else this.draft = null; }
+          else if (ONE_POINT.has(d.type)) this.commit(d.type, d.pts);
+          else if (g.moved || this.pending) this.commit(d.type, d.pts);
+          else { this.pending = { type: d.type, pts: [d.pts[0]] }; this.hint('Now tap the second point'); }
+        }
+      } else if (g.mode === 'line') { if (g.moved) this.onLineDrag?.(g.line, true); else if (!cancelled) this.tap(p.x, p.y); }
+      else if (g.mode === 'edit') { if (g.moved) this.changed(); else if (!cancelled) this.select(g.d); }
+      else if (g.mode === 'cross') { if (g.touch) this.cross = null; }
+      else if (g.mode === 'pan') {
+        if (!g.moved && !cancelled) this.tap(g.start.x, g.start.y);
+        else if (g.touch && !cancelled && Math.abs(g.vx) > .3 && e.timeStamp - g.lastT < 60) this.momentum(g.vx);
+      }
+      g = null; this.draw();
+    };
+    const wheel = e => {
+      e.preventDefault(); this.stopFling();
+      const p = pos(e), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.h : 1;
+      const dx = e.deltaX * unit, dy = e.deltaY * unit;
+      if (p.x > this.pw) return this.scaleY(Math.exp(clamp(dy, -120, 120) / 500));
+      // sideways scrolling pans, up and down zooms, and a trackpad pinch arrives with ctrlKey set
+      if (!e.ctrlKey && (Math.abs(dx) > Math.abs(dy) || e.shiftKey)) { this.offset -= (dx || dy) / this.bw; this.clampView(); this.draw(); }
+      else this.zoom(Math.exp(-clamp(dy, -120, 120) * (e.ctrlKey ? .01 : .0018)), p.x);
+    };
+    const leave = e => { if (e.pointerType === 'mouse' && !pts.size) { this.cross = null; this.draw(); } };
+    const dbl = e => { const p = pos(e); if (p.x > this.pw) { this.manual = null; this.draw(); } else if (this.tool === 'cursor' && !this.placing && !this.onTap) this.toEnd(); };
+    const stop = e => e.preventDefault();
+    const key = e => {
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !cv.isConnected) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected) { e.preventDefault(); this.deleteSelected(); }
+      else if (e.key === 'Escape') this.setTool('cursor');
+      else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.undo(); }
+    };
+    cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move);
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', leave);
+    cv.addEventListener('wheel', wheel, { passive: false }); cv.addEventListener('dblclick', dbl);
+    // stop iOS from zooming the page or opening the text menu while drawing
+    for (const n of ['gesturestart', 'gesturechange', 'contextmenu', 'selectstart']) cv.addEventListener(n, stop);
+    cv.addEventListener('touchmove', e => { if (!this.scrollPage || e.touches.length > 1 || this.tool !== 'cursor' || this.selected || this.el.closest('.chart-full')) e.preventDefault(); }, { passive: false });
+    addEventListener('keydown', key);
+    this.unbind = () => removeEventListener('keydown', key);
+  }
+  momentum(v) {
+    let last = performance.now();
+    const step = now => {
+      const dt = Math.min(40, now - last); last = now;
+      const before = this.offset; this.offset += v * dt / this.bw; this.clampView(); v *= Math.exp(-dt / 260);
+      this.draw();
+      if (Math.abs(v) > .02 && this.offset !== before) this.fling = requestAnimationFrame(step);
+    };
+    this.fling = requestAnimationFrame(step);
+  }
+  edit(g, p, dx, dy) {
+    const d = g.d, dp = -dy / this.ph * (this.max - this.min), di = dx / this.bw;
+    if (g.handle) {
+      const tool = this.tool; this.tool = d.type; const pt = this.point(clamp(p.x, 0, this.pw), clamp(p.y, 0, this.ph)); this.tool = tool;
+      const h = g.handle;
+      if (h.only !== 'y') d.pts[h.t] = { ...d.pts[h.t], t: pt.t };
+      d.pts[h.p] = { ...d.pts[h.p], p: pt.p };
+    } else d.pts = g.orig.map(q => ({ t: d.type === 'brush' ? this.fracT(this.x(q.i + di)) : this.idxToT(q.i + di), p: q.p + dp }));
+  }
+
+  // ---- painting ----
   fmtTime(t, full) {
     const d = new Date((wall(t) - (this.tz === 'CT' ? 3600 : 0)) * 1000);
     const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
@@ -67,17 +367,16 @@ export class Chart {
     return full ? `${day} ${hm} ${this.tz}`.trim() : hm;
   }
   draw() {
-    if (!this.w) return;
+    if (!this.w || this.dead) return;
     if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.render(); });
   }
   render() {
-    const c = this.ctx, pw = this.pw, ph = this.ph;
-    const C = { bg: css('--chart-bg'), grid: css('--chart-grid'), text: css('--muted'), up: css('--up'), down: css('--down'), accent: css('--accent'), ink: css('--text'), e1: css('--ema1'), e2: css('--ema2') };
+    const c = this.ctx, pw = this.pw, ph = this.ph, C = colors();
+    if (!this.w) return;
     c.fillStyle = C.bg; c.fillRect(0, 0, this.w, this.h);
     if (!this.bars.length) return;
     this.range();
     c.font = '11px "JetBrains Mono", ui-monospace, monospace'; c.textBaseline = 'middle'; c.lineWidth = 1;
-    // grid and axes
     const raw = (this.max - this.min) / Math.max(3, ph / 55), mag = 10 ** Math.floor(Math.log10(raw));
     const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
     c.textAlign = 'left';
@@ -85,15 +384,17 @@ export class Chart {
       const y = Math.round(this.y(p)) + .5; c.strokeStyle = C.grid; c.beginPath(); c.moveTo(0, y); c.lineTo(pw, y); c.stroke();
       c.fillStyle = C.text; c.fillText(p.toFixed(this.decimals), pw + 6, y);
     }
-    const every = Math.max(1, Math.ceil(70 / this.bw)); c.textAlign = 'center';
+    const every = Math.max(1, Math.ceil(72 / this.bw)); c.textAlign = 'center';
     for (let i = this.a - (this.a % every); i <= this.z; i += every) {
       if (i < 0) continue; const x = Math.round(this.x(i)) + .5;
+      if (x > pw) continue;
       c.strokeStyle = C.grid; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, ph); c.stroke();
       c.fillStyle = C.text; if (this.axisTime) c.fillText(this.fmtTime(this.bars[i].t), x, ph + 11);
     }
     c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); this.placed = [];
+    this.position(c, C);
     for (const o of this.overlays) if (o.kind === 'box' || o.kind === 'band') this.overlay(c, o, C);
-    const body = Math.max(1, Math.floor(this.bw * .66));
+    const body = Math.max(1, Math.floor(this.bw * .68));
     for (let i = this.a; i <= this.z; i++) {
       const b = this.bars[i], x = Math.round(this.x(i)), col = b.c >= b.o ? C.up : C.down;
       c.fillStyle = col; c.fillRect(x, this.y(b.h), 1, Math.max(1, this.y(b.l) - this.y(b.h)));
@@ -107,34 +408,47 @@ export class Chart {
     });
     for (const o of this.overlays) if (o.kind !== 'box' && o.kind !== 'band') this.overlay(c, o, C);
     for (const d of this.drawings) this.drawing(c, d, C, d === this.selected);
-    if (this.pending && this.pending.hover) this.drawing(c, { type: this.pending.type, pts: [this.pending.pts[0], this.pending.hover] }, C, true);
+    if (this.draft) this.drawing(c, this.draft, C, true);
     else if (this.pending) this.dot(c, this.pending.pts[0], C.accent);
     c.restore();
     for (const l of this.lines) {
-      const y = Math.round(this.y(l.price)) + .5; if (y < 0 || y > ph) continue;
-      c.strokeStyle = l.color; c.setLineDash(l.dash ? [5, 4] : []); c.beginPath(); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]);
+      let y = Math.round(this.y(l.price)) + .5;
+      if (y < 0 || y > ph) { if (!l.drag) continue; y = clamp(y, 9, ph - 9); }
+      c.strokeStyle = l.color; c.setLineDash(l.dash ? [5, 4] : []); c.lineWidth = l.drag ? 1.5 : 1; c.beginPath(); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
       c.textAlign = 'left';
       if (l.label) {
-        const wd = c.measureText(l.label).width + 14; c.fillStyle = l.color; c.fillRect(6, y - 9, wd, 18); c.fillStyle = '#fff'; c.fillText(l.label, 13, y);
-        if (l.drag) { c.fillStyle = l.color; c.beginPath(); c.arc(pw - 14, y, 6, 0, 7); c.fill(); }
+        const wd = c.measureText(l.label).width + 14; const lx = !this.static && y > ph - 46 ? 124 : 6; // clear of the zoom buttons
+        c.fillStyle = l.color; c.fillRect(lx, y - 9, wd, 18); c.fillStyle = '#fff'; c.fillText(l.label, lx + 7, y);
+        if (l.drag) { c.fillStyle = l.color; c.beginPath(); c.arc(pw - 16, y, 8, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(pw - 20, y - 2.5); c.lineTo(pw - 12, y - 2.5); c.moveTo(pw - 20, y + 2.5); c.lineTo(pw - 12, y + 2.5); c.stroke(); }
       }
-      this.tag(c, l.price, l.color, '#fff');
+      this.tag(c, l.price, l.color, '#fff', true);
     }
     const last = this.bars[this.bars.length - 1]; if (!this.static) this.tag(c, last.c, last.c >= last.o ? C.up : C.down, '#fff');
+    if (this.manual && !this.fixed) { c.fillStyle = C.accent; c.textAlign = 'center'; c.fillText('AUTO', pw + AXIS_W / 2, ph + 11); }
     if (this.cross) {
-      const { x, y } = this.cross, i = Math.max(0, Math.min(this.bars.length - 1, Math.round(this.idx(x)))), b = this.bars[i];
+      const { x, y } = this.cross, i = clamp(Math.round(this.idx(x)), 0, this.bars.length - 1), b = this.bars[i];
       c.strokeStyle = C.text; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(this.x(i), 0); c.lineTo(this.x(i), ph); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]);
       this.tag(c, this.price(y), C.ink, C.bg);
       const f = v => v.toFixed(this.decimals);
-      c.textAlign = 'left'; c.fillStyle = C.bg; c.globalAlpha = .9; c.fillRect(0, 0, pw, 34); c.globalAlpha = 1; c.fillStyle = C.ink;
-      c.fillText(this.fmtTime(b.t, true), 8, 10); c.fillText(`O ${f(b.o)}  H ${f(b.h)}  L ${f(b.l)}  C ${f(b.c)}`, 8, 25);
+      c.textAlign = 'left'; c.fillStyle = C.bg; c.globalAlpha = .88; c.fillRect(0, 0, Math.min(pw, 290), 34); c.globalAlpha = 1; c.fillStyle = C.ink;
+      c.fillText(this.fmtTime(b.t, true), 8, 10); c.fillText(`O ${f(b.o)} H ${f(b.h)} L ${f(b.l)} C ${f(b.c)}`, 8, 25);
     }
   }
-  tag(c, p, bg, fg) {
-    const y = this.y(p); if (y < 0 || y > this.ph) return;
-    c.fillStyle = bg; c.fillRect(this.pw + 1, y - 9, 61, 18); c.fillStyle = fg; c.textAlign = 'left'; c.fillText(p.toFixed(this.decimals), this.pw + 6, y);
+  // shaded risk and reward, like a position tool
+  position(c, C) {
+    const L = k => this.lines.find(l => l.key === k), e = L('entry'), sl = L('sl'), tp = L('tp');
+    if (!e) return;
+    const x = clamp(this.x(e.from ?? this.bars.length - 1), 0, this.pw - 40), w = this.pw - x, y = this.y(e.price);
+    c.globalAlpha = .13;
+    if (sl) { c.fillStyle = C.down; c.fillRect(x, Math.min(y, this.y(sl.price)), w, Math.abs(this.y(sl.price) - y)); }
+    if (tp) { c.fillStyle = C.up; c.fillRect(x, Math.min(y, this.y(tp.price)), w, Math.abs(this.y(tp.price) - y)); }
+    c.globalAlpha = 1;
   }
-  dot(c, pt, col) { c.fillStyle = col; c.beginPath(); c.arc(this.x(this.tToIdx(pt.t)), this.y(pt.p), 5, 0, 7); c.fill(); }
+  tag(c, p, bg, fg, pin) {
+    let y = this.y(p); if (y < 0 || y > this.ph) { if (!pin) return; y = clamp(y, 9, this.ph - 9); }
+    c.fillStyle = bg; c.fillRect(this.pw + 1, y - 9, AXIS_W - 1, 18); c.fillStyle = fg; c.textAlign = 'left'; c.fillText(p.toFixed(this.decimals), this.pw + 6, y);
+  }
+  dot(c, pt, col) { c.fillStyle = col; c.beginPath(); c.arc(this.xOf(pt.t), this.y(pt.p), 5, 0, 7); c.fill(); }
   overlay(c, o, C) {
     const col = o.color === 'up' ? C.up : o.color === 'down' ? C.down : o.color === 'ink' ? C.ink : C.accent;
     c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1;
@@ -150,7 +464,7 @@ export class Chart {
       c.setLineDash(o.dash ? [4, 3] : []); c.beginPath(); c.moveTo(X(o.from), Y(o.price)); const x2 = o.to === undefined ? this.pw : X(o.to); c.lineTo(x2, Y(o.price)); c.stroke(); c.setLineDash([]);
       if (o.label) { c.textAlign = 'right'; this.label(c, o.label, x2 - 2, Y(o.price) - 8); }
     } else if (o.kind === 'mark') {
-      if (!this.bars[o.i]) return;
+      if (!this.bars[o.i]) { c.globalAlpha = 1; return; }
       const up = o.pos !== 'below', y = up ? Y(this.bars[o.i].h) - 10 : Y(this.bars[o.i].l) + 10, x = X(o.i);
       c.beginPath(); c.moveTo(x, y + (up ? 4 : -4)); c.lineTo(x - 5, y - (up ? 4 : -4)); c.lineTo(x + 5, y - (up ? 4 : -4)); c.fill();
       if (o.label) { c.textAlign = 'center'; c.fillText(o.label, x, y + (up ? -12 : 12)); }
@@ -168,105 +482,25 @@ export class Chart {
     this.placed.push({ x, y, w }); c.fillText(text, x, y);
   }
   drawing(c, d, C, sel) {
-    const P = d.pts.map(p => ({ x: this.x(this.tToIdx(p.t)), y: this.y(p.p), p: p.p }));
-    const [a, b] = P; c.strokeStyle = C.accent; c.fillStyle = C.accent; c.lineWidth = sel ? 2 : 1.25;
+    const P = this.screen(d), [a, b] = P, col = C[DRAW_COLORS[d.c || 0]];
+    c.strokeStyle = col; c.fillStyle = col; c.lineWidth = sel ? 2.25 : 1.5; c.lineJoin = 'round'; c.lineCap = 'round';
     c.beginPath();
     if (d.type === 'hline') { c.moveTo(0, a.y); c.lineTo(this.pw, a.y); c.stroke(); c.textAlign = 'right'; c.fillText(a.p.toFixed(this.decimals), this.pw - 4, a.y - 8); }
     else if (d.type === 'trend') { c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
-    else if (d.type === 'ray') { c.moveTo(a.x, a.y); c.lineTo(Math.max(this.pw, a.x), a.y); c.stroke(); }
-    else if (d.type === 'rect') { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y); c.globalAlpha = .14; c.fillRect(x, y, w, h); c.globalAlpha = 1; c.strokeRect(x, y, w, h); }
-    else if (d.type === 'fib') {
+    else if (d.type === 'ray') { c.moveTo(a.x, a.y); c.lineTo(Math.max(this.pw, a.x), a.y); c.stroke(); c.textAlign = 'right'; c.fillText(a.p.toFixed(this.decimals), this.pw - 4, a.y - 8); }
+    else if (d.type === 'brush') { c.moveTo(a.x, a.y); for (const q of P.slice(1)) c.lineTo(q.x, q.y); c.stroke(); }
+    else if (d.type === 'rect') {
+      const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+      c.globalAlpha = .15; c.fillRect(x, y, w, h); c.globalAlpha = 1; c.strokeRect(x, y, w, h);
+    } else if (d.type === 'fib') {
       const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x) + 40;
-      for (const r of [0, .5, .618, .786, 1]) {
-        const p = b.p + (a.p - b.p) * r, y = this.y(p); c.globalAlpha = r === .5 ? 1 : .55; c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke();
-        c.textAlign = 'left'; c.fillText(String(r), x2 + 3, y);
+      for (const l of this.fibLevels(d)) {
+        c.globalAlpha = l.r === .5 ? 1 : .6; c.beginPath(); c.moveTo(x1, l.y); c.lineTo(x2, l.y); c.stroke();
+        c.textAlign = 'left'; c.fillText(String(l.r), x2 + 3, l.y);
       }
-      c.globalAlpha = 1;
+      c.globalAlpha = .4; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
     }
-    if (sel) for (const q of P) { c.beginPath(); c.arc(q.x, q.y, 5, 0, 7); c.fill(); }
+    if (sel) for (const q of this.handles(d)) { c.beginPath(); c.arc(q.x, q.y, 6, 0, 7); c.fillStyle = C.bg; c.fill(); c.lineWidth = 2; c.stroke(); }
     c.lineWidth = 1;
-  }
-  point(x, y) {
-    let i = Math.round(this.idx(x)), p = this.price(y);
-    const b = this.bars[i];
-    if (this.magnet && b) for (const v of [b.h, b.l]) if (Math.abs(this.y(v) - y) < 12) p = v;
-    return { t: this.idxToT(i), p };
-  }
-  hit(x, y) {
-    const dist = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a.x - t * dx, y - a.y - t * dy); };
-    return [...this.drawings].reverse().find(d => {
-      const P = d.pts.map(p => ({ x: this.x(this.tToIdx(p.t)), y: this.y(p.p) })), [a, b] = P;
-      if (d.type === 'hline') return Math.abs(y - a.y) < 10;
-      if (d.type === 'ray') return Math.abs(y - a.y) < 10 && x >= a.x;
-      if (d.type === 'rect' || d.type === 'fib') return x >= Math.min(a.x, b.x) - 8 && x <= Math.max(a.x, b.x) + 8 && y >= Math.min(a.y, b.y) - 8 && y <= Math.max(a.y, b.y) + 8;
-      return dist(a, b) < 10;
-    });
-  }
-  setTool(t) { this.tool = t; this.pending = null; this.selected = null; this.draw(); }
-  changed() { this.onDrawingsChange?.(this.drawings); this.draw(); }
-  deleteSelected() { const i = this.drawings.indexOf(this.selected); if (i >= 0) this.drawings.splice(i, 1); this.selected = null; this.changed(); }
-  clearDrawings() { this.drawings.length = 0; this.selected = null; this.pending = null; this.changed(); }
-  zoom(f, x = this.pw) {
-    const i = this.idx(x); this.bw = Math.max(1.5, Math.min(40, this.bw * f));
-    this.offset = i - (this.bars.length - 1) + (this.pw - x) / this.bw; this.clamp(); this.draw();
-  }
-  clamp() { const vis = this.pw / this.bw; this.offset = Math.max(-(this.bars.length - 5), Math.min(vis - 5, this.offset)); }
-  toEnd() { this.offset = 4; this.yShift = 0; this.yZoom = 1; this.draw(); }
-  tap(x, y) {
-    if (x > this.pw || y > this.ph) return;
-    if (this.tool !== 'cursor') {
-      const pt = this.point(x, y), n = POINTS[this.tool];
-      if (n === 1) { this.drawings.push({ type: this.tool, pts: [pt] }); }
-      else if (!this.pending) { this.pending = { type: this.tool, pts: [pt] }; this.draw(); return; }
-      else { this.drawings.push({ type: this.tool, pts: [this.pending.pts[0], pt] }); this.pending = null; }
-      this.tool = 'cursor'; this.onToolDone?.(); this.changed(); return;
-    }
-    const i = Math.round(this.idx(x));
-    const d = this.hit(x, y);
-    if (d !== this.selected) { this.selected = d || null; this.onSelect?.(this.selected); }
-    if (!d) this.onTap?.({ i: Math.max(0, Math.min(this.bars.length - 1, i)), price: this.price(y), x, y, inRange: i >= 0 && i < this.bars.length });
-    this.draw();
-  }
-  bind() {
-    const cv = this.canvas, pts = new Map(); let start = null, moved = false, hold = null, pinch = null, drag = null;
-    const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    cv.addEventListener('pointerdown', e => {
-      cv.setPointerCapture(e.pointerId); const p = pos(e); pts.set(e.pointerId, p); e.preventDefault();
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), bw: this.bw }; moved = true; clearTimeout(hold); return; }
-      start = { ...p, offset: this.offset, yShift: this.yShift, yZoom: this.yZoom, axis: p.x > this.pw }; moved = false;
-      drag = this.lines.find(l => l.drag && Math.abs(this.y(l.price) - p.y) < 16) || null;
-      if (this.tool === 'cursor' && !drag) hold = setTimeout(() => { if (!moved) { this.cross = p; this.draw(); } }, 300);
-    });
-    cv.addEventListener('pointermove', e => {
-      const p = pos(e);
-      if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { this.cross = p.x < this.pw ? p : null; if (this.pending) this.pending.hover = this.point(p.x, p.y); this.draw(); } return; }
-      pts.set(e.pointerId, p);
-      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()]; const f = Math.hypot(a.x - b.x, a.y - b.y) / (pinch.d || 1); this.zoom(pinch.bw * f / this.bw, (a.x + b.x) / 2); return; }
-      if (!start) return;
-      const dx = p.x - start.x, dy = p.y - start.y;
-      if (Math.hypot(dx, dy) > 6) moved = true;
-      if (!moved) return;
-      if (drag) { drag.price = this.price(p.y); this.onLineDrag?.(drag, false); this.draw(); return; }
-      if (this.cross && e.pointerType !== 'mouse') { this.cross = p; this.draw(); return; }
-      clearTimeout(hold);
-      if (start.axis) this.yZoom = Math.max(.2, Math.min(6, start.yZoom * Math.exp(dy / 200)));
-      else {
-        this.offset = start.offset + dx / this.bw; this.clamp();
-        if (this.yShift !== 0 || Math.abs(dy) > 30) this.yShift = start.yShift + dy / this.ph * (this.max - this.min);
-      }
-      this.draw();
-    });
-    const up = e => {
-      if (!pts.has(e.pointerId)) return; const p = pos(e); pts.delete(e.pointerId); clearTimeout(hold);
-      if (pinch) { if (!pts.size) { pinch = null; start = null; } return; }
-      if (drag && moved) this.onLineDrag?.(drag, true);
-      else if (this.cross && e.pointerType !== 'mouse') this.cross = null;
-      else if (!moved && e.type === 'pointerup') this.tap(p.x, p.y);
-      drag = null; start = null; this.draw();
-    };
-    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !pts.size) { this.cross = null; this.draw(); } });
-    cv.addEventListener('wheel', e => { e.preventDefault(); this.zoom(e.deltaY < 0 ? 1.12 : .89, pos(e).x); }, { passive: false });
-    cv.addEventListener('dblclick', () => this.toEnd());
   }
 }

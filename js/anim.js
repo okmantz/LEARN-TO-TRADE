@@ -10,14 +10,15 @@ export function player(id) {
   const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h));
   const extra = sc.steps.flatMap(s => s.ov).filter(o => o.price !== undefined || o.top !== undefined);
   const min = Math.min(lo, ...extra.map(o => o.price ?? o.bot)), max = Math.max(hi, ...extra.map(o => o.price ?? o.top));
-  let step = 0, shown = 0, timer = null, voice = false, chart = null, dead = false;
+  let step = 0, shown = 0, timer = null, voice = false, chart = null, dead = false, speed = 1;
   const stage = h('div', { class: 'chart player-chart' }), cap = h('p', { class: 'caption', 'aria-live': 'polite' });
   const dots = h('div', { class: 'dots' }, sc.steps.map((_, i) => h('button', { 'aria-label': `Step ${i + 1}`, onclick: () => { stop(); go(i, false); } })));
   const playBtn = h('button', { class: 'btn small primary', onclick: () => (timer ? stop() : play()) });
   const canSpeak = 'speechSynthesis' in window;
   const voiceBtn = h('button', { class: 'btn small', 'aria-pressed': 'false', onclick: () => { voice = !voice; voiceBtn.setAttribute('aria-pressed', String(voice)); voiceBtn.classList.toggle('on', voice); voice ? speak() : speechSynthesis.cancel(); } }, icon('sound', 16), 'Narrate');
   const label = () => playBtn.replaceChildren(icon(timer ? 'pause' : 'play', 16), timer ? 'Pause' : step >= sc.steps.length - 1 ? 'Replay' : 'Play');
-  const speak = () => { if (!voice || !canSpeak) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sc.steps[step].say); u.rate = 1; speechSynthesis.speak(u); };
+  const speak = () => { if (!voice || !canSpeak) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sc.steps[step].say); u.rate = speed; speechSynthesis.speak(u); };
+  const speedBtn = h('button', { class: 'btn small', 'aria-label': 'Playback speed', onclick: () => { speed = speed === 1 ? 1.5 : speed === 1.5 ? .75 : 1; speedBtn.textContent = `${speed}x`; if (timer) { stop(); play(); } } }, '1x');
   function render() {
     // padding candles keep every candle in the same place while the story unfolds
     chart.bars = bars.slice(0, shown);
@@ -38,7 +39,7 @@ export function player(id) {
     if (chart) render();
     speak(); label();
   }
-  const wait = () => Math.max(3200, sc.steps[step].say.length * 62);
+  const wait = () => Math.max(3200, sc.steps[step].say.length * 62) / speed;
   function play() {
     if (step >= sc.steps.length - 1) { shown = 0; go(0, true); } else go(step, true);
     const next = () => { timer = setTimeout(() => { if (dead) return; if (step >= sc.steps.length - 1) return stop(); go(step + 1, true); next(); }, wait()); };
@@ -47,7 +48,7 @@ export function player(id) {
   function stop() { clearTimeout(timer); timer = null; label(); }
   const el = h('figure', { class: 'player' }, h('figcaption', {}, h('strong', {}, sc.title), h('span', {}, `${sc.tf} example`)), stage, cap,
     h('div', { class: 'player-controls' }, h('button', { class: 'iconbtn', 'aria-label': 'Previous step', onclick: () => { stop(); go(Math.max(0, step - 1), false); } }, icon('back')), playBtn,
-      h('button', { class: 'iconbtn', 'aria-label': 'Next step', onclick: () => { stop(); go(Math.min(sc.steps.length - 1, step + 1), true); } }, icon('next')), dots, canSpeak ? voiceBtn : ''));
+      h('button', { class: 'iconbtn', 'aria-label': 'Next step', onclick: () => { stop(); go(Math.min(sc.steps.length - 1, step + 1), true); } }, icon('next')), speedBtn, dots, canSpeak ? voiceBtn : ''));
   queueMicrotask(() => { if (dead) return; chart = new Chart(stage, { static: true, axisTime: false, decimals: 0 }); go(0, false); chart.onResize = render; render(); });
   return { el, destroy() { dead = true; stop(); clearInterval(reveal); if (canSpeak) speechSynthesis.cancel(); chart?.destroy(); } };
 }

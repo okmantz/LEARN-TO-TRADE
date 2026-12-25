@@ -1,3 +1,4 @@
+import { searchView } from './search.js';
 import { h, $, icon, state, avatar } from './ui.js';
 import * as V from './views.js';
 import { learnView } from './learn.js';
@@ -16,6 +17,7 @@ function parse() {
     if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
     return { view: V.practice, tab: 'practice', params: {} };
   }
+  if (name === 'search') return { view: searchView, tab: 'learn', params: {} };
   if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a } };
   if (name === 'replay') return { view: replayView, tab: 'practice', full: a === 'run', params: a === 'level' ? { level: b } : a === 'strategy' ? { strategy: b } : { id: a } };
   if (name === 'library') return { view: V.library, tab: 'learn', params: { id: a } };

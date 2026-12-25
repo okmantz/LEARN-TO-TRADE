@@ -20,9 +20,10 @@ export function home(root) {
     h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`)), h('a', { href: '#/you', 'aria-label': 'Your profile' }, avatar(48))),
     h('a', { class: 'hero', href: '#/practice/trade/mix' }, chartEl,
       h('div', { class: 'hero-calls', 'aria-hidden': 'true' }, h('span', { class: 'sell' }, 'Sell'), h('span', {}, 'Wait'), h('span', { class: 'buy' }, 'Buy')),
-      h('div', { class: 'hero-text' }, h('strong', {}, 'Trade the next chart'), h('span', {}, s.n ? `${s.read}% correct reads over ${s.n} chart${s.n === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))),
+      h('div', { class: 'hero-text' }, h('strong', {}, 'Trade the next chart'), h('span', {}, s.graded ? `${s.read}% correct reads over ${s.graded} chart${s.graded === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })),
     net,
+    h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
     h('h2', { class: 'section' }, 'Today'), h('div', { class: 'list' },
       next ? row(`#/learn/concept/${next.id}`, `Learn: ${next.title}`, next.short) : row('#/learn/concepts', 'Every concept checked off', 'Review any of them'),
       row('#/drill/daily', 'Skill reps', dailyPlan().map(x => x.name).join(', ')),
@@ -46,7 +47,7 @@ export function practice(root, params) {
   const s = stats();
   const choice = (href, title, text, meta) => h('a', { class: 'card choice-card', href }, h('h3', {}, title), h('p', {}, text), h('span', { class: 'sub' }, meta));
   root.append(head('Practice', 'Three ways to get reps, from single decisions to whole sessions.'),
-    choice('#/practice/trade', 'Trade drills', 'A chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and watch it play out.', s.n ? `${s.n} charts, ${s.read}% read correctly` : 'Start here'),
+    choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills`),
     choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026'));
 }

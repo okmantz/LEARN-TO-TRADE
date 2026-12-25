@@ -1,4 +1,5 @@
 // Market replay: reveal real 1-minute history candle by candle and trade it.
+import { toolbar } from './tools.js';
 import { h, $, icon, state, save, sheet, toast, seg, logRep } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
@@ -97,7 +98,7 @@ function runSession(root, s) {
   const maxRisk = () => state.settings.account * state.settings.riskPct / 100;
   let timer = null, speed = 4, draft = null;
   const chartEl = h('div', { class: 'chart' }), info = h('div', { class: 'pos' }), clock = h('div', { class: 'sub' });
-  const trade = h('div', { class: 'trade' }), tools = h('div', { class: 'tools' }), controls = h('div', { class: 'controls' });
+  const trade = h('div', { class: 'trade' }), tools = h('div'), controls = h('div', { class: 'controls' });
   const playBtn = h('button', { class: 'iconbtn', 'aria-label': 'Play or pause', onclick: () => (timer ? pause() : play()) }, icon('play'));
   const tfRow = h('div', { class: 'tfs' }, D.TFS.map(([v, l]) => h('button', { class: v === s.tf ? 'on' : '', onclick: e => { s.tf = v; [...tfRow.children].forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); refresh(true); } }, l)));
   const chart = new Chart(chartEl, { decimals: dec, tz: state.settings.tz, hideDate: adv, drawings: s.drawings });
@@ -164,8 +165,6 @@ function runSession(root, s) {
     }
     if (done) paint();
   };
-  chart.onSelect = () => paintTools();
-  chart.onToolDone = () => paintTools();
   chart.onTap = ({ price }) => { if (draft) { const d = price - draft.price; draft.price = E.roundTick(draft.price + d, tick); draft.sl = E.roundTick(draft.sl + d, tick); draft.tp = E.roundTick(draft.tp + d, tick); chart.lines = lines(); chart.draw(); } };
 
   function refresh(reset) {
@@ -174,7 +173,7 @@ function runSession(root, s) {
     if (!reset && chart.offset > 6 && before > 0) chart.offset += before;
     chart.emas = s.show.ema ? [E.ema(bars, 50), E.ema(bars, 200)] : [];
     chart.tfSec = s.tf * 60; chart.bars = bars; chart.overlays = overlays();
-    if (reset) { chart.offset = 4; chart.yShift = 0; chart.yZoom = 1; }
+    if (reset) { chart.offset = 4; chart.manual = null; }
     paint();
   }
   function paint() {
@@ -323,12 +322,7 @@ function runSession(root, s) {
     if (k === 'mslsd') reads.push('Order of operations: bias, liquidity sweep, zone, lower-timeframe CHoCH. Missing one means no trade.');
     sheet('Coach', h('div', {}, reads.map(r => h('p', {}, r)), h('h4', {}, 'Checklist'), h('ul', { class: 'plain' }, STRATEGIES[k].check.map(c => h('li', {}, c))), k === 'dtr' && !s.macro ? h('button', { class: 'btn wide', onclick: () => askMacro() }, 'Declare macro') : ''));
   }
-  const toolBtn = (t, label) => h('button', { class: `iconbtn ${chart.tool === t ? 'on' : ''}`, 'aria-label': label, title: label, onclick: () => { chart.setTool(chart.tool === t ? 'cursor' : t); paintTools(); if (t !== 'cursor' && chart.tool === t) toast(t === 'hline' ? 'Tap a price' : 'Tap the start, then the end'); } }, icon(t));
-  function paintTools() {
-    tools.replaceChildren(toolBtn('cursor', 'Cursor'), toolBtn('hline', 'Horizontal line'), toolBtn('trend', 'Trend line'), toolBtn('ray', 'Ray'), toolBtn('rect', 'Box'), toolBtn('fib', 'Fib 0.50'),
-      h('button', { class: `iconbtn ${chart.selected ? 'on' : ''}`, 'aria-label': 'Delete drawing', onclick: () => { if (chart.selected) chart.deleteSelected(); else if (s.drawings.length && confirm('Remove all drawings?')) chart.clearDrawings(); paintTools(); } }, icon('trash')),
-      h('button', { class: 'iconbtn', 'aria-label': 'Jump to latest candle', onclick: () => chart.toEnd() }, icon('end')));
-  }
+  function paintTools() { tools.replaceChildren(toolbar(chart)); }
   controls.replaceChildren(
     h('button', { class: 'btn small', onclick: () => { pause(); advance(true); } }, '+1 min'),
     h('button', { class: 'btn small grow', onclick: () => { pause(); advance(false); } }, icon('step', 16), ' Next candle'),

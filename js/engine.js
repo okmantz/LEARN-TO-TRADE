@@ -81,12 +81,13 @@ export function fvgs(bars) {
   }
   return out;
 }
-// Order block: compression cluster -> displacement (>=1.5 ATR) that leaves an FVG and closes beyond a registered swing.
+// Order block: compression cluster -> displacement (range >=1.5 ATR, body at least half of it) that leaves an FVG and closes beyond a registered swing.
 export function orderBlocks(bars) {
   const a = atr(bars), pv = pivots(bars, 1), out = [];
   for (let d = 2; d < bars.length - 1; d++) {
     const D = bars[d];
-    if (D.h - D.l < 1.5 * a[d - 1]) continue;
+    // large range and mostly body: a long-wick candle is rejection, not displacement
+    if (D.h - D.l < 1.5 * a[d - 1] || Math.abs(D.c - D.o) < .5 * (D.h - D.l)) continue;
     const dir = D.c > D.o ? 'up' : 'down';
     const c1 = bars[d - 1], c3 = bars[d + 1];
     if (dir === 'up' ? !(c1.h < c3.l) : !(c1.l > c3.h)) continue;
@@ -137,7 +138,8 @@ export function sdPatterns(bars) {
   }
   return out;
 }
-// Equal highs / lows: two or more swing points within 0.10 ATR that price has not yet traded through.
+// Equal highs / lows: two or more swing points within 0.10 ATR with nothing trading through between them.
+// `taken` is true once price has since traded beyond the level, so the stops there are gone.
 export function equalLevels(bars) {
   const a = atr(bars), out = [];
   for (const type of ['H', 'L']) {
@@ -151,7 +153,10 @@ export function equalLevels(bars) {
         if (through) break;
         if (Math.abs(pv[j].price - pv[i].price) <= tol) { g.push(pv[j]); used.add(j); }
       }
-      if (g.length >= 2) out.push({ type, idx: g.map(p => p.i), price: type === 'H' ? Math.max(...g.map(p => p.price)) : Math.min(...g.map(p => p.price)) });
+      if (g.length < 2) continue;
+      const price = type === 'H' ? Math.max(...g.map(p => p.price)) : Math.min(...g.map(p => p.price));
+      const taken = bars.slice(g[g.length - 1].i + 1).some(b => type === 'H' ? b.h > price + .1 * a[g[g.length - 1].i] : b.l < price - .1 * a[g[g.length - 1].i]);
+      out.push({ type, idx: g.map(p => p.i), price, taken });
     }
   }
   return out;

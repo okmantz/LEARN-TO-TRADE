@@ -3,7 +3,9 @@ import { h, icon, state, save, seg, toast, head, row, today } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
-import { toolbar, place } from './tools.js';
+import { place, toolbar, expander } from './tools.js';
+import { casesView, identifyView, decideView, RULE_TF, IDENTIFY } from './practice.js';
+import { CASES } from './cases.js';
 import { CONCEPTS, GROUPS, concept } from './concepts.js';
 import { GUIDES } from './guides.js';
 import { player } from './anim.js';
@@ -20,6 +22,7 @@ export function learnView(root, params) {
   if (params.kind === 'strategy' && GUIDES[params.id]) return guidePage(root, params.id, params.sub);
   const tab = params.kind === 'concepts' || params.kind === 'videos' ? params.kind : 'strategies';
   root.append(head('Learn', 'Read it, watch it, find it on a chart, then trade it.'),
+    h('a', { class: 'searchlink', href: '#/search' }, icon('search', 17), 'Search lessons, drills, terms and documents'),
     seg([['strategies', 'Strategies'], ['concepts', 'Concepts'], ['videos', 'Videos']], tab, v => (location.hash = `#/learn/${v}`)));
   if (tab === 'strategies') {
     root.append(h('p', { class: 'lead' }, 'Each guide shows how the parts fit together, then walks a real chart one rule at a time.'),
@@ -46,47 +49,6 @@ export function learnView(root, params) {
   }
 }
 
-// ---- a real chart: find it yourself, then reveal what the rules see ----
-function findOnChart(ex) {
-  let chart = null, answers = [], shown = false, run = 0;
-  const el = h('div', { class: 'chart example' }), cap = h('p', { class: 'sub' }), tools = h('div');
-  const reveal = h('button', { class: 'btn primary grow', onclick: () => { shown = !shown; chart.overlays = shown ? answers : []; chart.draw(); reveal.textContent = shown ? 'Hide the answer' : 'Reveal the answer'; } }, 'Reveal the answer');
-  async function load() {
-    const mine = ++run;
-    el.replaceChildren(h('div', { class: 'loading' }, 'Loading chart')); tools.replaceChildren(); chart?.destroy(); chart = null; shown = false; reveal.textContent = 'Reveal the answer';
-    const sym = 'NQ', { days } = await D.loadDaily(sym);
-    for (let t = 0; t < 40; t++) {
-      const day = days[40 + Math.floor(Math.random() * (days.length - 42))]; if (day.roll || day.n < 1000) continue;
-      const m1 = await D.loadWindow(sym, day.d, t > 8 ? 0 : ex.tf >= 30 ? 1 : 0), all = D.aggregate(m1, ex.tf);
-      const start = all.findIndex(b => D.tradingDay(b.t) === day.d), bars = all.slice(start + 8, start + 68); if (bars.length < 40) continue;
-      const ov = find(ex.kind, bars); if (!ov) continue;
-      if (mine !== run || !el.isConnected) return;
-      el.replaceChildren(); answers = ov;
-      chart = new Chart(el, { tz: state.settings.tz }); chart.setBars(bars, ex.tf * 60, { reset: true, fit: bars.length });
-      tools.replaceChildren(toolbar(chart));
-      cap.textContent = `NQ ${D.TFS.find(x => x[0] === ex.tf)[1]}, ${day.d}. Mark what you find with the tools, then reveal.`;
-      return;
-    }
-    cap.textContent = 'No clean example found this time. Try another chart.';
-  }
-  const node = h('div', {}, el, tools, h('div', { class: 'actions' }, reveal, h('button', { class: 'btn', onclick: () => load() }, 'New chart')), cap);
-  queueMicrotask(() => load().catch(e => (cap.textContent = e.message)));
-  return { el: node, destroy() { run++; chart?.destroy(); } };
-}
-function find(kind, bars) {
-  const box = (from, z, color, label, to) => ({ kind: 'box', from, to, bot: z.bot, top: z.top, color, label });
-  if (kind === 'swings' || kind === 'trend') {
-    const sw = E.swings(bars, kind === 'trend' ? 3 : 1); if (kind === 'trend' && E.trendFrom(sw) === 'range') return null;
-    return sw.map(s => ({ kind: 'mark', i: s.i, pos: s.type === 'H' ? 'above' : 'below', color: s.type === 'H' ? 'down' : 'up' }));
-  }
-  if (kind === 'structure') { const ev = E.structure(bars, 2); return ev.length < 3 ? null : ev.slice(-6).map(e => ({ kind: 'seg', from: e.from, to: e.k, price: e.price, color: e.type === 'sweep' ? 'accent' : e.dir, label: e.type === 'sweep' ? 'Sweep' : e.type, dash: e.type === 'sweep' })); }
-  if (kind === 'liquidity') { const lv = E.equalLevels(bars); return lv.length ? lv.slice(0, 3).map(x => ({ kind: 'seg', from: x.idx[0], price: x.price, color: 'accent', label: x.type === 'H' ? 'Equal highs' : 'Equal lows', dash: true })) : null; }
-  if (kind === 'fvg') { const g = E.fvgs(bars).filter(g => g.size >= .35); return g.length < 2 ? null : g.slice(0, 4).map(g => box(g.i - 1, g, g.dir, 'FVG', g.i + 1)); }
-  if (kind === 'ob') { const z = E.orderBlocks(bars).filter(z => z.d < 50); return z.length ? z.slice(0, 2).flatMap(z => [box(z.s, z, z.dir, z.dir === 'up' ? 'Bullish OB' : 'Bearish OB'), { kind: 'seg', from: z.levelFrom, to: z.d, price: z.level, color: 'ink', label: 'BOS' }, { kind: 'focus', i: z.d }]) : null; }
-  if (kind === 'sd') { const p = E.sdPatterns(bars).find(p => p.s > 5 && p.e < 45); return p ? [box(p.s, p, p.demand ? 'up' : 'down', `${p.code} ${p.demand ? 'demand' : 'supply'}`)] : null; }
-  return null;
-}
-
 function quiz(items, onPass) {
   const answered = new Set(); let right = 0;
   const out = h('p', { class: 'sub', 'aria-live': 'polite' });
@@ -103,7 +65,7 @@ function quiz(items, onPass) {
 function conceptPage(root, c, sub) {
   let cleanup = [];
   const body = h('div');
-  const tabs = [['read', 'Read'], ...(c.scene ? [['watch', 'Watch']] : []), ...(c.example || c.drills?.length ? [['find', 'Find it']] : []), ['quiz', 'Quiz']];
+  const tabs = [['read', 'Read'], ...(c.scene ? [['watch', 'Watch']] : []), ...(CASES[c.id] ? [['cases', 'Cases']] : []), ...(IDENTIFY[c.id] ? [['find', 'Find it']] : []), ...(c.drills?.length || c.setup ? [['drill', 'Drill']] : []), ['quiz', 'Quiz']];
   let tab = tabs.some(t => t[0] === sub) ? sub : 'read';
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
@@ -115,15 +77,24 @@ function conceptPage(root, c, sub) {
     } else if (tab === 'watch') {
       const p = player(c.scene); cleanup.push(p); body.append(p.el);
       if (c.yt) body.append(h('a', { class: 'btn wide', href: `https://youtu.be/${c.yt}`, target: '_blank', rel: 'noopener' }, icon('link', 16), 'Longer video on YouTube (needs a connection)'));
+    } else if (tab === 'cases') {
+      const v = casesView(c.id); cleanup.push(v); body.append(h('p', { class: 'sub' }, 'Including the near-misses that look right and are not.'), v.el);
     } else if (tab === 'find') {
-      if (c.example) { const f = findOnChart(c.example); cleanup.push(f); body.append(h('h2', { class: 'section' }, 'On a real chart'), f.el); }
-      if (c.drills?.length) body.append(h('h2', { class: 'section' }, 'Graded drills'), h('div', { class: 'list' }, c.drills.map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, d.level); })));
+      const v = identifyView(c.id, c.example?.tf); cleanup.push(v); body.append(v.el);
+    } else if (tab === 'drill') {
+      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded, 10 questions`); }), c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
     } else body.append(quiz(c.quiz, () => { prog(c.id).quiz = today(); save(); toast('Concept checked off'); }));
-    if (c.setup) body.append(h('a', { class: 'btn primary wide', href: `#/practice/trade/${c.setup}` }, `Trade it: ${SETUPS[c.setup].short} drill`));
+    // one obvious way on to the next stage of the lesson
+    const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
+    if (after) body.append(h('button', { class: 'btn wide', onclick: () => go(after[0]) }, `Next: ${after[1]}`, icon('next', 16)));
     if (c.strategy) body.append(h('a', { class: 'btn wide', href: `#/learn/strategy/${c.strategy}` }, `See the whole ${GUIDES[c.strategy].name} strategy`));
   };
   const i = CONCEPTS.indexOf(c), nx = CONCEPTS[i + 1];
-  root.append(head(c.title, c.short, '#/learn/concepts'), seg(tabs, tab, v => { tab = v; show(); }), body,
+  const bar = h('div', { class: 'tabs-wrap' });
+  const paintBar = () => bar.replaceChildren(seg(tabs, tab, v => { tab = v; show(); }));
+  const go = v => { tab = v; paintBar(); show(); window.scrollTo({ top: 0 }); };
+  paintBar();
+  root.append(head(c.title, c.short, '#/learn/concepts'), bar, body,
     nx ? h('div', { class: 'list nextup' }, row(`#/learn/concept/${nx.id}`, `Next: ${nx.title}`, nx.group)) : '');
   show();
   return () => cleanup.forEach(x => x.destroy());
@@ -131,7 +102,8 @@ function conceptPage(root, c, sub) {
 
 // ---- real walkthrough: reveal a valid setup one rule at a time ----
 function walkthrough(key) {
-  let chart = null, step = 0, q = null, run = 0;
+  let chart = null, step = 0, q = null, run = 0, leave = () => {};
+  const tools = h('div');
   const el = h('div', { class: 'chart example' }), text = h('div', { class: 'walk-text', 'aria-live': 'polite' }), tfs = h('div', { class: 'tfs' });
   const prev = h('button', { class: 'btn', onclick: () => { step--; paint(); } }, 'Back'), nextB = h('button', { class: 'btn primary grow', onclick: () => { step++; paint(); } }, 'Next rule');
   async function load() {
@@ -143,13 +115,12 @@ function walkthrough(key) {
     if (mine !== run || !el.isConnected) return;
     const mk = market(m1, cur, D.SYMBOLS[sym].tick), a = analyze(key, mk, macro || null);
     q = { sym, day, m1, cur, side: a.best.side, rules: a.best.rules, plan: a.best.plan, tf: SETUPS[key].tf, macro }; step = 0;
-    el.replaceChildren(); chart?.destroy();
-    chart = new Chart(el, { tz: state.settings.tz, decimals: sym === 'GC' ? 1 : 2 });
+    el.replaceChildren(); leave(); chart?.destroy();
+    chart = new Chart(el, { tz: state.settings.tz, decimals: sym === 'GC' ? 1 : 2, scrollPage: true });
+    tools.replaceChildren(toolbar(chart)); leave = expander(box, chart);
     tfs.replaceChildren(...SETUPS[key].tfs.map(v => h('button', { onclick: () => { q.tf = v; paint(true); } }, D.TFS.find(x => x[0] === v)[1])));
     paint();
   }
-  // the timeframe each rule is read on
-  const RULE_TF = { orb: { range: 5, break: 5, chase: 5, time: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1 }, dtr: { h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3 } };
   function paint(keepTf) {
     const n = q.rules.length; step = Math.max(0, Math.min(n, step));
     const r = q.rules[step];
@@ -157,7 +128,7 @@ function walkthrough(key) {
     if (!keepTf && !r) q.tf = SETUPS[key].tf;
     [...tfs.children].forEach((b, i) => b.classList.toggle('on', SETUPS[key].tfs[i] === q.tf));
     chart.bars = D.aggregate(q.m1, q.tf, Math.max(0, q.cur - Math.max(2500, q.tf * 200)), q.cur + 1); chart.tfSec = q.tf * 60;
-    chart.offset = 6; chart.yShift = 0; chart.yZoom = 1; chart.bw = Math.max(3.5, (chart.pw || 300) / 75);
+    chart.resetView(70);
     chart.overlays = place(chart, r ? r.ov : q.rules.flatMap(x => x.ov).filter(o => o.kind !== 'focus'));
     chart.lines = r ? [] : [{ price: q.plan.entry, color: '#6b7a99', label: 'Entry', fit: true }, { price: q.plan.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: q.plan.tp, color: '#23a07c', label: 'Target', fit: true }];
     chart.draw();
@@ -166,25 +137,29 @@ function walkthrough(key) {
       h('p', {}, r ? (r.detail || 'Met.') : `${q.plan.why} Entry ${q.plan.entry.toFixed(2)}, stop ${q.plan.sl.toFixed(2)}, target ${q.plan.tp.toFixed(2)}.`));
     prev.disabled = step === 0; nextB.disabled = step === n; nextB.textContent = step === n - 1 ? 'Show the plan' : 'Next rule';
   }
-  const node = h('div', {}, tfs, el, text, h('div', { class: 'actions' }, prev, nextB), h('button', { class: 'btn quiet wide', onclick: () => load() }, 'Another real example'));
+  const box = h('div', { class: 'lesson-chart' }, el, tools);
+  const node = h('div', {}, tfs, box, text, h('div', { class: 'actions' }, prev, nextB), h('button', { class: 'btn quiet wide', onclick: () => load() }, 'Another real example'));
   queueMicrotask(() => load().catch(e => text.replaceChildren(h('p', {}, e.message))));
-  return { el: node, destroy() { run++; chart?.destroy(); } };
+  return { el: node, destroy() { run++; leave(); chart?.destroy(); } };
 }
 
 function guidePage(root, key, sub) {
   const g = GUIDES[key];
   let cleanup = [];
   const body = h('div');
-  const tabs = [['map', 'The whole picture'], ['walk', 'Walkthrough'], ['rules', 'Rules']];
+  const tabs = [['map', 'Overview'], ['walk', 'Example'], ['decide', 'You decide'], ['rules', 'Rules']];
   let tab = tabs.some(t => t[0] === sub) ? sub : 'map';
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
     if (tab === 'map') {
       body.append(h('article', { class: 'prose', html: g.idea }), h('h2', { class: 'section' }, 'How the parts connect'),
         h('ol', { class: 'pipeline' }, g.steps.map(s => h('li', {}, h('div', { class: 'pipe-head' }, h('strong', {}, s.t), s.tf ? h('span', {}, s.tf) : ''),
-          h('p', { class: 'ask' }, s.ask), h('p', {}, s.do), h('p', { class: 'stopif' }, h('b', {}, 'Stop here if: '), s.no), h('a', { href: `#/learn/concept/${s.c}` }, `Lesson: ${concept(s.c).title}`)))),
+          h('p', { class: 'ask' }, s.ask), h('p', {}, s.do), h('p', { class: 'stopif' }, h('b', {}, 'Stop here if: '), s.no), s.link ? h('p', { class: 'link' }, s.link) : '', h('a', { href: `#/learn/concept/${s.c}` }, `Lesson: ${concept(s.c).title}`)))),
         h('h2', { class: 'section' }, 'Once you are in'), h('ul', { class: 'plain' }, g.manage.map(x => h('li', {}, x))),
         h('article', { class: 'prose', html: g.models }));
+    } else if (tab === 'decide') {
+      const v = decideView(g.setup); cleanup.push(v);
+      body.append(h('p', { class: 'sub' }, 'Run the whole checklist yourself on a real moment. Each rule is marked as you go, then you make the call. Some moments are valid, many are one rule short.'), v.el);
     } else if (tab === 'walk') {
       const w = walkthrough(g.setup), p = player(g.scene); cleanup.push(w, p);
       body.append(h('p', { class: 'sub' }, 'A real moment from the data where every rule the app checks was met. Step through them in order. This shows what a setup looks like, not that it wins.'), w.el,

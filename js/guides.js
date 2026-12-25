@@ -61,3 +61,12 @@ export const GUIDES = {
     scene: 'midpoint', setup: 'dtr', drills: ['dtrmid', 'dtr50', 'dtrbe', 'rules-dtr'], docs: ['dtr-handbook', 'dtr-textbook'],
   },
 };
+
+// how each step leans on the others, shown under the step on the strategy map
+const LINKS = {
+  mslsd: ['Everything else is filtered by this. A long zone only counts if the 4H says up.', 'Uses the bias: you only look for zones on your side, demand in an uptrend, supply in a downtrend.', 'Times your arrival at the zone. The stops run on the way in are what fuels the turn out of it.', 'Proves the zone is holding. Without it you are guessing that price will stop where you drew the box.', 'The tight 1m trigger is what makes the stop small enough for a 15m target to be worth 3R.'],
+  m15: ['The filter for every later step. A 1m trigger against the M15 trend is ignored.', 'A valid pattern outside the window is still a pass. Check this before hunting for areas.', 'Gives the trigger its meaning. A 1m break in the middle of nowhere happens all day.', 'Shows that price has actually turned at your area, back in the M15 direction.', 'The stop comes from the 1m swing that triggered; if the M15 room is not 3 times that, the whole chain is wasted.'],
+  orb: ['The only analysis there is. Every later step is measured from these two prices.', 'Turns the box into a direction. Until a close, you have no side.', 'A break is only useful near the edge, because your stop sits on the far side of the box.', 'Both numbers come straight from the range, so a wider range means a smaller size.'],
+  dtr: ['Chooses the only side you will look for. All candles below are judged as with it or against it.', 'Tells you whether the macro move is under way now, or whether you are still in the pullback.', 'Takes the direction and gives it a price. You watch here and nowhere else.', 'Shows that buyers or sellers have actually arrived at your location.', 'Gives a better price than chasing the displacement, plus a clear point where you are wrong.', 'Turns the entry into a complete plan: invalidation, target and the halfway rule.'],
+};
+for (const [k, list] of Object.entries(LINKS)) GUIDES[k].steps.forEach((s, i) => (s.link = list[i]));

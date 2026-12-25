@@ -19,6 +19,7 @@ const P = {
   more: 'M4 7h16M4 12h16M4 17h16', back: 'M15 5l-7 7 7 7', play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14', step: 'M6 5l10 7-10 7zM19 5v14',
   cursor: 'M6 3l12 10h-6l-2 7z', hline: 'M3 12h18', trend: 'M4 19L20 5', ray: 'M5 12h15M5 12a1 1 0 100 .1', rect: 'M4 6h16v12H4z', fib: 'M3 5h18M3 10h18M3 14h18M3 19h18',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12l5 5 9-11', x: 'M6 6l12 12M18 6L6 18',
+  brush: 'M4 20c3 0 3-4 6-4 2 0 2 2 5 1M14 13l6-8-2-2-6 7z', undo: 'M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2', color: 'M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h2a4 4 0 004-4c0-4-4-8-9-8zM7 11h.1M10 7h.1M15 7h.1',
   book: 'M6 3h12v18l-6-4-6 4z', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-7', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', end: 'M5 5l9 7-9 7zM18 5v14', link: 'M14 4h6v6M20 4l-9 9M19 14v6H4V5h6', fire: 'M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 2-5 1-9z', expand: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   next: 'M9 5l7 7-7 7', sound: 'M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11', user: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-4 4-6 8-6s7 2 8 6',
