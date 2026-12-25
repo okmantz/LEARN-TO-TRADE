@@ -35,6 +35,26 @@ has('sweep', b => E.structure(b, 1).some(e => e.type === 'sweep'), 'a sweep');
 has('liquidity', b => E.equalLevels(b).length > 0, 'equal levels');
 has('trend', b => E.trendFrom(E.swings(b, 2)) !== 'range' || E.trendFrom(E.swings(b, 1)) !== 'range', 'a trend');
 
+// "is it or isn't it" cases: each answer must be what the engine says
+const { CASES } = await imp('cases.js');
+for (const [id, list] of Object.entries(CASES)) list.forEach((x, n) => {
+  const b = x.candles.map(([o, h, l, c], i) => ({ t: i * 300, o, h, l, c, v: 1 })), last = b.length - 1, [kind, p1, p2] = x.check;
+  ok(b.every(k => k.h >= Math.max(k.o, k.c) && k.l <= Math.min(k.o, k.c)), `case ${id} ${n}: impossible candle`);
+  ok(x.options.includes(x.answer), `case ${id} ${n}: answer not offered`);
+  const yes = v => (v ? 'Yes' : 'No');
+  let got;
+  if (kind === 'pivot') got = yes(E.pivots(b, 1).some(p => p.i === p1 && p.type === p2));
+  else if (kind === 'fvg') got = yes(E.fvgs(b).some(g => g.i === p1));
+  else if (kind === 'event') { const e = E.structure(b, 1).filter(e => e.k === last); got = p1 === null ? (e.length ? 'something' : 'Nothing yet') : e.some(e => e.type === p1) ? x.answer : 'other'; }
+  else if (kind === 'isSweep') got = yes(E.structure(b, 1).some(e => e.k === last && e.type === 'sweep'));
+  else if (kind === 'eq') got = yes(E.equalLevels(b).some(g => g.type === 'H' && !g.taken));
+  else if (kind === 'ob') got = yes(E.orderBlocks(b).some(z => z.dir === 'up'));
+  else if (kind === 'broken') { const z = E.orderBlocks(b).find(z => z.dir === 'up'); got = z ? yes(z.broken !== null) : 'no zone'; }
+  else if (kind === 'discount') got = yes(b[last].c < (p1 + p2) / 2);
+  else if (kind === 'orb') got = yes(b[last].c > Math.max(...b.slice(0, 3).map(k => k.h)));
+  ok(got === x.answer, `case ${id} ${n}: engine says ${got}, case says ${x.answer}`);
+});
+
 // content links
 const ids = new Set(CONCEPTS.map(c => c.id)), drills = new Set(DRILLS.map(d => d.id));
 ok(ids.size === CONCEPTS.length, 'duplicate concept id');
