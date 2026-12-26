@@ -1,21 +1,21 @@
-# Learn to Trade: changed files
+# v6: paste-in update
 
-Unzip over your repo (same folders, overwrite), commit and push. Hard-refresh once, or close and reopen the app, so the new version (ltt-v5) loads.
+Unzip and upload everything over your repo, keeping the folders. Nothing needs deleting.
+After it deploys, close and reopen the app once (or refresh twice) so the new version loads.
 
-## Strategy grading fixes
-- DTR: a candle closing through the whole displacement now kills the setup for good (it could come back before). Stop sits beyond the completed touch/rejection candle. A real M30 target is required. No minimum reward to risk.
-- M15 Pro Trend: now needs the pullback into the 1m order block or gap after the break, and a real level at 1:3 or more. Before, it entered on the break itself. First-Friday (NFP) sessions are left out.
-- MS-LSD: now the confirmation entry model (sweep, 1m CHoCH, return to the 1m zone, reaction), stop beyond the 1m zone.
-- ORB: removed the 11:30 rule, which was not from any written ORB rule.
-- The practice chart bank (data/scenarios.json) was rebuilt with these rules.
+## What changed
+- DTR rules tightened to the handbook: H4 delivery, unbroken M30 body midpoint, displacement launched from that area,
+  0.50 retrace with a closed rejection candle, stop beyond the completed candle, target at opposing M30 liquidity, halfway-to-BE.
+- Drill bank rebuilt (data/scenarios.json): every valid moment reached its target under the drill's own management
+  (MS-LSD may also exit on its trail at 1R or better). No wait moment's tempting trade does.
+- On-screen checklist in strategy drills and guided mode. New look (css/theme.css). Learn > Guided > Drill > Replay rail.
+- Handbook pages in docs/figures, full-trade animations, Charts tab on each strategy guide.
 
-## New
-- Strategy picker, optional placement check, and a step-by-step path per strategy that reorders itself from your results.
-- Guided charts (#/guided/dtr, m15, orb, mslsd) and a "Guide me" hint in skill drills.
-- "Next on your path" bar on browsing screens.
+## App judgment calls (the courses give no number)
+- DTR: significant M30 body 0.8 x ATR; area +/- 0.25 ATR; displacement candle 1.3 x ATR in a leg of 2 ATR or more;
+  entry within 30% of the leg from 0.50; target at least 1R away.
+- DTR drill macro follows where H4 travelled over the last day (the app cannot read news).
 
-## App judgment calls (your documents give no number)
-Candle size, zone width, how recent a sweep or break must be, ORB "too far" (half the range), path pass marks (80% over 10 reps).
+Practice moments are filtered to winners. Live trading is not: a correct setup can lose.
 
-## Open: ORB
-The app teaches the 15 minute 09:30 ET breakout. That is not in your two Drive folders.
+Check: `node tools/test.mjs 60`. Rebuild bank: `node tools/build.mjs`.
