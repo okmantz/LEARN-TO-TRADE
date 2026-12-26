@@ -353,3 +353,35 @@ img.page.zoom{width:220%;max-width:none;cursor:zoom-out}
 .player{margin:8px 0}
 .player figcaption{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px}
 .player figcaption span{font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* personal path */
+.eyebrow{display:block;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:6px}
+.next-card{margin:18px 0 8px;padding:20px;border-radius:22px;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 16%,var(--surface)),var(--surface) 62%);box-shadow:0 18px 40px -24px rgba(0,0,0,.6)}
+.next-card h2{font-family:var(--display);font-weight:580;font-size:26px;line-height:1.15;margin-bottom:8px}
+.next-card>p{color:var(--muted);font-size:14px}
+.path-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.path-head .btn{margin-bottom:12px}
+.steps{margin:10px 0 24px}
+.step-row{position:relative;display:flex;align-items:center;gap:14px;padding:10px 4px;min-height:62px;border-radius:14px}
+.step-row:not(:last-child)::after{content:"";position:absolute;left:20px;top:49px;bottom:-12px;width:2px;background:var(--line)}
+.step-row.done:not(:last-child)::after{background:color-mix(in srgb,var(--up) 55%,var(--line))}
+.step-row .dot{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:600 13px Inter,sans-serif;z-index:1}
+.step-row.done .dot{border-color:var(--up);color:var(--up)}
+.step-row.now{background:var(--surface)}
+.step-row.now .dot{background:var(--accent);border-color:var(--accent);color:var(--on-accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 22%,transparent)}
+.step-row.flag .dot{border-color:var(--down);color:var(--down);background:var(--surface)}
+.step-row .sub{margin:1px 0 0}
+.pick{width:100%;text-align:left;cursor:pointer;padding:20px;border-radius:18px;transition:border-color .15s,transform .15s}
+.pick:hover{border-color:var(--accent);transform:translateY(-1px)}
+.pick.on{border-color:var(--accent)}
+.pick h3{font-family:var(--display);font-size:22px;font-weight:580;margin:0 0 4px}
+.pick p{color:var(--text);font-size:14px}.pick .sub{display:block;margin-top:8px}
+.coach{border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface));border-radius:4px 12px 12px 4px;padding:10px 14px;margin:8px 0;font-size:14px}
+.coach strong{display:block;font-size:12px;color:var(--accent);margin-bottom:2px}
+.coach .btn{margin-top:8px}
+.hint-btn{margin-bottom:6px}
+.pathbar{display:flex;align-items:center;gap:10px;margin:-8px 0 18px;padding:10px 14px;min-height:46px;border-radius:999px;background:var(--surface);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));font-size:13px}
+.pathbar span:first-child{color:var(--muted);white-space:nowrap}
+.pathbar strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hero .btn.wide{margin-top:14px}
+.hero-text .btn span{color:inherit;display:inline;font-size:inherit;margin:0}
