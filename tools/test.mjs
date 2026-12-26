@@ -134,6 +134,28 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     }
   }
 }
+// every skill drill must build a question that can be answered and is internally consistent
+{
+  const { useOptions } = await imp('drills.js'), { HINTS } = await imp('coach.js');
+  const reps = +(process.env.DRILL_REPS || 4);
+  for (const set of [null, { sym: 'GC', tf: '1' }, { sym: 'ES', tf: '60' }]) {
+    useOptions(set);
+    for (const d of DRILLS) {
+      if (!d.id.startsWith('rules-')) ok(HINTS[d.id], `drill ${d.id} has no hint`);
+      for (let r = 0; r < (set ? 1 : reps); r++) {
+        let q; try { q = await d.make(); } catch (e) { ok(false, `drill ${d.id} ${JSON.stringify(set)}: ${e.message}`); continue; }
+        const at = `drill ${d.id}`, n = q.bars?.length ?? 0, inside = i => Number.isInteger(i) && i >= 0 && i < n;
+        ok(q.prompt && q.explain && !/undefined|NaN/.test(q.prompt + q.explain), `${at} text: ${q.prompt} | ${q.explain}`);
+        if (q.kind === 'choice') { const v = q.options.map(o => o[0]); ok(v.includes(q.answer) && new Set(v).size === v.length && v.length >= 2, `${at} options ${v} answer ${q.answer}`); }
+        else if (q.kind === 'tapOne' || q.kind === 'tapMany') ok(q.targets.length && q.targets.every(inside) && !q.targets.some(i => (q.neutral || []).includes(i)), `${at} targets ${q.targets} of ${n}`);
+        else if (q.kind === 'tapPrice') ok(Number.isFinite(q.target) && q.tol > 0, `${at} price target`);
+        else if (q.kind === 'draw') ok(q.tool === 'hline' ? Number.isFinite(q.line) && q.tol > 0 : q.zone.top > q.zone.bot && inside(q.zone.from) && inside(q.zone.to), `${at} draw target`);
+        else ok(false, `${at} unknown kind`);
+      }
+    }
+  }
+  useOptions(null);
+}
 // the personal path: weak skills come first and mistakes send you back
 {
   const { state } = await imp('ui.js'), P = await imp('path.js');
