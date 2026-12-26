@@ -7,6 +7,8 @@ import * as E from './engine.js';
 import { Chart } from './chart.js';
 import { CARDS } from './content.js';
 import { HINTS } from './coach.js';
+import { dtrScenes, cut, areaOverlays, legGlow, fibOverlays } from './dtrscene.js';
+import { burst } from './fx.js';
 import { PATHS, pathKey, status, action } from './path.js';
 import { NEW_DRILLS } from './drills2.js';
 import { sceneArt, tile, ring, tone, groupHead, bigIcon } from './art.js';
@@ -41,6 +43,15 @@ export async function search(tfs, len, find, tries = 60) {
   }
   throw new Error('Could not build a question, try again');
 }
+// A real DTR sequence of the wanted kind, from a random market month.
+export async function dtrScene(kind) {
+  for (let t = 0; t < 40; t++) {
+    const s = await sample([3], 0), list = dtrScenes(s.m1).filter(x => x.kind === kind);
+    if (list.length) { const sc = pick(list); return { s, sc, meta: { tf: 3, label: `${s.sym} 3m`, sym: s.sym, m1: s.m1, decimals: s.sym === 'GC' ? 1 : 2 } }; }
+  }
+  throw new Error('Could not build a question, try again');
+}
+const macroWord = sc => (sc.side === 'long' ? 'bullish' : 'bearish');
 export const mark = (i, pos, color, label) => ({ kind: 'mark', i, pos, color, label });
 export const box = (from, to, bot, top, color, label) => ({ kind: 'box', from, to, bot, top, color, label });
 export const seg_ = (from, to, price, color, label, dash = true) => ({ kind: 'seg', from, to, price, color, label, dash });
@@ -158,20 +169,13 @@ export const DRILLS = [
       overlays: [{ kind: 'focus', i }], reveal: [seg_(i - 6, undefined, mid, 'accent', `Midpoint ${fx(mid)}`)],
       explain: 'DTR uses the body midpoint, (open + close) / 2. The wicks are not part of the calculation.' };
   }) },
-  { id: 'dtr50', group: 'DTR', name: 'M3 displacement 0.50', level: 'Intermediate', make: () => search([3], 40, bars => {
-    const a = E.atr(bars);
-    for (let i = 20; i < 34; i++) {
-      const b = bars[i]; if (Math.abs(b.c - b.o) < 2 * a[i - 1]) continue;
-      let s = i, e = i; const up = b.c > b.o, same = x => (x.c > x.o) === up;
-      while (s > i - 2 && same(bars[s - 1])) s--; while (e < i + 2 && same(bars[e + 1])) e++;
-      if ((s > 0 && same(bars[s - 1])) || same(bars[e + 1])) continue;
-      const leg = bars.slice(s, e + 1), o = leg[0].o, c = leg[leg.length - 1].c, level = (o + c) / 2;
-      return { bars: bars.slice(0, e + 2), kind: 'tapPrice', target: level, tol: Math.abs(c - o) * .08, prompt: 'Draw the fib on the boxed displacement, body extreme to body extreme. Tap the 0.50 level.',
-        overlays: [box(s, e, Math.min(...leg.map(x => x.l)), Math.max(...leg.map(x => x.h)), 'accent', 'Displacement')], reveal: [seg_(s, undefined, level, 'accent', `0.50  ${fx(level)}`)],
-        explain: `Measure from the body start (${fx(o)}) to the body end (${fx(c)}). The 0.50 is ${fx(level)}. Wait for the touch candle to close.` };
-    }
-    return null;
-  }) },
+  { id: 'dtr50', group: 'DTR', name: 'Draw the M3 fib', level: 'Intermediate', make: async () => {
+    const { sc, meta } = await dtrScene('valid'), w = cut(meta.m1, sc, sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)));
+    return { ...meta, bars: w.bars, kind: 'draw', tool: 'fib', fib: { o: sc.o, c: sc.c, level: sc.level },
+      prompt: `4H macro is ${macroWord(sc)}. Draw the fib on the glowing displacement: drag from the body where it starts to the body where it ends.`,
+      overlays: [...areaOverlays(sc), legGlow(w)], reveal: fibOverlays(w, sc),
+      explain: `Body extreme to body extreme: ${fx(sc.o, meta.decimals)} to ${fx(sc.c, meta.decimals)}, so the 0.50 is ${fx(sc.level, meta.decimals)}. Then wait for price to come back to it and for that candle to close.` };
+  } },
   { id: 'dtrbe', group: 'DTR', name: 'Halfway breakeven', level: 'Beginner', make: async () => {
     const long = Math.random() < .5, entry = 20000 + rnd(400) * .25 * 8, dist = (20 + rnd(60)) * 2, target = entry + (long ? dist : -dist), ans = (entry + target) / 2;
     const opts = shuffle([ans, entry + (ans - entry) * 1.5, entry + (ans - entry) * .5, entry + (ans - entry) * .764]).map(v => [fx(v), fx(v)]);
@@ -199,11 +203,14 @@ export const DRILLS = [
     const e = ch[0];
     return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the confirmed swing that was protecting the trend.' };
   }) },
-  { id: 'tap-displacement', group: 'Zones', name: 'Spot displacement', level: 'Beginner', make: () => search([3, 5, 15], 40, bars => {
-    const a = E.atr(bars), score = bars.map((b, i) => [i > 14 ? Math.abs(b.c - b.o) / a[i - 1] : 0, i]).sort((x, y) => y[0] - x[0]);
-    if (score[0][0] < 2.2 || score[0][0] < score[1][0] * 1.4) return null;
-    return { bars, kind: 'tapOne', targets: [score[0][1]], prompt: 'Tap the strongest displacement candle.', reveal: [{ kind: 'focus', i: score[0][1] }], explain: `Its body is ${score[0][0].toFixed(1)} times the average range of the candles before it, far larger than any other on the chart.` };
-  }) },
+  { id: 'tap-displacement', group: 'DTR', name: 'Spot the displacement', level: 'Beginner', make: async () => {
+    const { sc, meta } = await dtrScene('valid'), end = sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)), w = cut(meta.m1, sc, end), targets = [];
+    for (let i = w.s; i <= w.e; i++) { const b = w.bars[i]; if ((b.c - b.o) * (sc.side === 'long' ? 1 : -1) > 0) targets.push(i); }
+    return { ...meta, bars: w.bars, kind: 'tapOne', targets,
+      prompt: `4H macro is ${macroWord(sc)}. Price tapped the half point of the M30 area. Tap a candle in the ${macroWord(sc)} displacement that launched from it.`,
+      overlays: areaOverlays(sc), reveal: [legGlow(w), ...fibOverlays(w, sc)],
+      explain: `The displacement is the whole glowing leg, ${targets.length} candle${targets.length > 1 ? 's' : ''} moving with the macro, straight out of the M30 area. Any candle in it counts. It is ${fx(sc.size / sc.atr, 1)} times the average 3m candle range.` };
+  } },
   { id: 'draw-fvg', group: 'Mark up', name: 'Draw the fair value gap', level: 'Beginner', make: () => search([3, 5, 15], 36, bars => {
     const pts = x => x.top - x.bot, g = E.fvgs(bars).sort((x, y) => pts(y) - pts(x)); if (!g.length || g[0].size < .7 || (g[1] && pts(g[0]) < pts(g[1]) * 1.4)) return null;
     const z = g[0];
@@ -220,7 +227,7 @@ export const DRILLS = [
   }) },
   { id: 'draw-half', group: 'Mark up', name: 'Draw the 50% line', level: 'Beginner', make: () => search([15, 60], 48, bars => {
     const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h)), mid = (hi + lo) / 2;
-    return { bars, kind: 'draw', tool: 'hline', line: mid, tol: (hi - lo) * .04, prompt: 'Draw the equilibrium: the 50% level between the marked high and low.', overlays: [seg_(0, undefined, hi, 'ink', 'High'), seg_(0, undefined, lo, 'ink', 'Low')], reveal: [seg_(0, undefined, mid, 'accent', '50%')], explain: '(high + low) / 2. Above it is premium, below it discount.' };
+    return { bars, kind: 'draw', tool: 'hline', line: mid, tol: (hi - lo) * .045, prompt: 'Draw the equilibrium: the 50% level between the marked high and low.', overlays: [seg_(0, undefined, hi, 'ink', 'High'), seg_(0, undefined, lo, 'ink', 'Low')], reveal: [seg_(0, undefined, mid, 'accent', '50%')], explain: '(high + low) / 2. Above it is premium, below it discount.' };
   }) },
   { id: 'draw-or', group: 'Mark up', name: 'Draw the opening range', level: 'Beginner', make: async () => {
     for (let t = 0; t < 40; t++) {
@@ -276,6 +283,19 @@ export const MIXES = {
   mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['trend', 'ob', 'zonestate', 'draw-ob', 'draw-sd', 'liquidity', 'tap-sweep', 'tap-choch', 'premium', 'rules-mslsd'] },
 };
 const byId = id => DRILLS.find(d => d.id === id);
+// Close counts: the 0.50 must be near, and each end within a fifth of the leg (a wick is forgiven).
+export function gradeFib(p0, p1, q, chart) {
+  const { o, c, level } = q.fib, size = Math.abs(c - o), mine = [p0, p1].sort((a, b) => a - b), real = [o, c].sort((a, b) => a - b);
+  const wick = v => { let best = 0; for (const b of q.bars) if (Math.abs(b.o - v) < 1e-9 || Math.abs(b.c - v) < 1e-9) best = Math.max(best, Math.min(b.h - Math.max(b.o, b.c), size * .15), Math.min(Math.min(b.o, b.c) - b.l, size * .15)); return best; };
+  const off = Math.abs((p0 + p1) / 2 - level), ends = mine.map((v, i) => Math.abs(v - real[i]));
+  const ok = off <= size * .13 && ends.every((e, i) => e <= size * .2 + wick(real[i])), exact = off <= size * .04 && ends.every(e => e <= size * .07);
+  const d = chart?.decimals ?? q.decimals ?? 2;
+  const note = exact ? `Spot on. Your 0.50 was ${fx(off, d)} points from the level.`
+    : ok ? `Close enough: your 0.50 was ${fx(off, d)} points off. To sharpen it, put both ends on candle bodies, not wicks.`
+      : off <= size * .13 ? 'Your 0.50 landed close, but the ends do not match this leg. Start at the body where the leg begins and end at the body where it finishes.'
+        : `Your 0.50 was ${fx(off, d)} points off. Start at the body where the leg begins and end at the body where it finishes.`;
+  return { ok, exact, note };
+}
 const options = () => (state.settings.drill ||= { len: 10, sym: 'any', tf: 'auto', timer: 0, auto: false });
 
 export function placementView(root, key) {
@@ -388,7 +408,8 @@ function runner(root, queue, title, place = null, settings = null) {
       if (place) { const id = `${place.key}.${place.steps[n]}`; results[id] = (results[id] || 0) + (ok ? 1 : 0); }
       answered = true; n++; if (ok) { correct++; best = Math.max(best, ++streakNow); } else { streakNow = 0; missed.push({ drill, q }); }
       logRep(drill.id, ok); hint?.remove();
-      if (chart) { chart.placing = false; chart.setTool('cursor'); chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.lines = []; chart.draw(); }
+      if (chart) { chart.placing = false; chart.setTool('cursor'); chart.lines = []; chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.animate(); }
+      if (ok) burst(stage.querySelector('.chart') || feedback, streakNow >= 3 ? 1.7 : 1);
       feedback.hidden = false;
       feedback.className = `feedback ${ok ? 'good' : 'bad'}`;
       feedback.replaceChildren(h('strong', {}, ok ? (streakNow >= 3 ? `Correct, ${streakNow} in a row` : 'Correct') : 'Not quite'), note ? h('p', {}, note) : '', h('p', {}, q.explain));
@@ -400,7 +421,9 @@ function runner(root, queue, title, place = null, settings = null) {
     };
     if (chartEl) {
       chart = new Chart(chartEl, { decimals: q.decimals ?? 2, tz: state.settings.tz, hideDate: true });
-      chart.magnet = false; chart.pad = q.pad ?? .12; chart.overlays = [...base];
+      chart.magnet = false; chart.pad = q.pad ?? .18;
+      if (drill.group === 'DTR') { chart.fibSet = [0, .5, 1]; chart.bodySnap = true; } // DTR: 0 / 0.50 / 1, on candle bodies
+      chart.overlays = [...base];
       tools.replaceChildren(toolbar(chart));
       chart.setBars(q.bars, q.tf * 60, { reset: true, fit: q.bars.length });
       requestAnimationFrame(() => { if (chart && !answered) chart.setBars(q.bars, q.tf * 60, { fit: q.bars.length }); });
@@ -433,31 +456,47 @@ function runner(root, queue, title, place = null, settings = null) {
         finish(ok, extra, `Found ${hit} of ${q.targets.length}${wrong ? `, ${wrong} wrong` : ''}. Green is correct, gold was missed, red was wrong.`);
       } }, 'Check'));
     } else if (q.kind === 'tapOne') {
-      chart.onTap = ({ i, inRange }) => {
-        if (answered || !inRange) return;
-        const ok = q.targets.includes(i);
-        finish(ok, [mark(i, 'below', ok ? 'up' : 'down', 'you')]);
+      // Candles are narrower than a fingertip, so a tap only selects. Nudge if needed, then lock it in.
+      let sel = null;
+      const show_ = i => {
+        sel = Math.max(0, Math.min(q.bars.length - 1, i)); lock.disabled = prevB.disabled = nextB.disabled = false;
+        chart.overlays = [...base, { kind: 'pick', i: sel }]; chart.draw();
       };
+      const nudge = (d, name, label) => h('button', { class: 'btn nudge', disabled: true, 'aria-label': label, onclick: () => show_(sel + d) }, icon(name));
+      const prevB = nudge(-1, 'back', 'Select the candle to the left'), nextB = nudge(1, 'next', 'Select the candle to the right');
+      const lock = h('button', { class: 'btn primary grow', disabled: true, onclick: () => {
+        const ok = q.targets.includes(sel);
+        finish(ok, [mark(sel, 'below', ok ? 'up' : 'down', 'you')]);
+      } }, 'Lock it in');
+      chart.onTap = ({ i, inRange }) => { if (!answered && inRange) show_(i); };
+      actions.append(prevB, lock, nextB);
+    } else if (q.kind === 'draw' && q.tool === 'fib') {
+      chart.magnet = true; chart.drawings.length = 0; chart.setTool('fib');
+      actions.append(h('button', { class: 'btn', onclick: () => { chart.clearDrawings(); chart.setTool('fib'); } }, 'Redraw'), h('button', { class: 'btn primary grow', onclick: () => {
+        const d = [...chart.drawings].reverse().find(x => x.type === 'fib'); if (!d) return toast('Draw the fib first: drag from one end of the leg to the other');
+        const g = gradeFib(d.pts[0].p, d.pts[1].p, q, chart);
+        finish(g.ok, [], g.note);
+      } }, 'Check'));
     } else if (q.kind === 'draw') {
       chart.magnet = true; chart.drawings.length = 0; chart.setTool(q.tool);
       const check = h('button', { class: 'btn primary grow', onclick: () => {
         const d = [...chart.drawings].reverse().find(x => q.tool === 'hline' ? x.type === 'hline' || x.type === 'ray' : x.type === 'rect'); if (!d) return toast(q.tool === 'hline' ? 'Draw a horizontal line first' : 'Draw a box first');
         let ok, note;
-        if (q.tool === 'hline') { const err = Math.abs(d.pts[0].p - q.line); ok = err <= q.tol; note = `Your line was ${fx(err)} points from the level.`; }
+        if (q.tool === 'hline') { const err = Math.abs(d.pts[0].p - q.line); ok = err <= q.tol * 1.25; note = `Your line was ${fx(err)} points from the level.`; }
         else {
           const top = Math.max(d.pts[0].p, d.pts[1].p), bot = Math.min(d.pts[0].p, d.pts[1].p), z = q.zone;
           const overlap = Math.max(0, Math.min(top, z.top) - Math.max(bot, z.bot)) / (Math.max(top, z.top) - Math.min(bot, z.bot));
           const i = d.pts.map(p => chart.tToIdx(p.t)), left = Math.min(...i), right = Math.max(...i);
           const near = left <= z.to + 3 && right >= z.from - 1;
-          ok = overlap >= .6 && near;
-          note = !near ? 'Your box is over a different part of the chart.' : `Your box matches ${Math.round(overlap * 100)}% of the price range. 60% passes.`;
+          ok = overlap >= .5 && near;
+          note = !near ? 'Your box is over a different part of the chart.' : `Your box matches ${Math.round(overlap * 100)}% of the price range. 50% passes.`;
         }
         finish(ok, [], note);
       } }, 'Check');
       actions.append(h('button', { class: 'btn', onclick: () => { chart.clearDrawings(); chart.setTool(q.tool); } }, 'Redraw'), check);
     } else if (q.kind === 'tapPrice') {
       const check = h('button', { class: 'btn primary wide', disabled: true, onclick: () => {
-        const err = Math.abs(price - q.target), ok = err <= q.tol;
+        const err = Math.abs(price - q.target), ok = err <= q.tol * 1.35;
         finish(ok, [seg_(0, undefined, price, ok ? 'up' : 'down', 'you', false)], `You were ${fx(err)} points from the level.`);
       } }, 'Check');
       const place_ = p => { price = p; check.disabled = false; chart.lines = [{ price: p, color: '#7d8799', label: fx(p), drag: true }]; chart.draw(); };

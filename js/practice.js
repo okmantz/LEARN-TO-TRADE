@@ -152,7 +152,7 @@ export function identifyView(conceptId, tf = 15) {
       const t = data.targets, got = new Set(); total = t.length;
       if (task.mode === 'tap') {
         for (const i of picked) {
-          const tol = chart.bw < 10 ? [0, -1, 1] : [0];
+          const tol = chart.bw < 14 ? [0, -1, 1] : [0];
           const j = tol.map(d => t.findIndex((x, n) => x.i === i + d && !got.has(n))).find(n => n >= 0);
           if (j !== undefined) got.add(j); else if (!data.neutral.includes(i)) wrong++;
         }
@@ -204,7 +204,8 @@ export function decideView(key, { coach = false } = {}) {
     if (mine !== run || !view.box.isConnected) return;
     const a = analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), macro || null);
     q = { sym, day, m1, cur, t, macro, tick: D.SYMBOLS[sym].tick, side: a.best.side, rules: a.best.rules, plan: a.best.plan, valid: a.best.valid, tf: SETUPS[key].tf, answers: [] };
-    view.make({ decimals: sym === 'GC' ? 1 : 2, hideDate: true });
+    const made = view.make({ decimals: sym === 'GC' ? 1 : 2, hideDate: true });
+    if (key === 'dtr') { made.fibSet = [0, .5, 1]; made.bodySnap = true; }
     cl = checklistPanel(key); listBox.replaceChildren(cl.el);
     tfs.replaceChildren(...SETUPS[key].tfs.map(v => h('button', { 'data-tf': v, onclick: () => paint(v) }, tfName(v))));
     ask();

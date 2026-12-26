@@ -1,4 +1,4 @@
-// Trading journal: your own trades and days, plus everything practised in the app.
+// Trading journal: your own trades and days, plus everything practiced in the app.
 import { h, icon, state, save, toast, seg, head, today, mastery, sheet } from './ui.js';
 import { DRILLS } from './drills.js';
 import { SETUPS } from './setups.js';

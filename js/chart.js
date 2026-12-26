@@ -40,7 +40,7 @@ export class Chart {
     this.resize();
   }
   destroy() {
-    this.ro.disconnect(); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.fling); clearTimeout(this.holdTimer);
+    this.ro.disconnect(); cancelAnimationFrame(this.animRaf); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.fling); clearTimeout(this.holdTimer);
     this.unbind?.(); this.canvas.remove(); this.hintEl?.remove(); this.ctrlEl?.remove(); this.dead = true;
   }
   resize() {
@@ -156,7 +156,10 @@ export class Chart {
     const b = this.bars[i];
     if (this.magnet && b && this.tool !== 'brush') {
       let best = 9;
-      for (const v of [b.h, b.l, b.o, b.c]) { const d = Math.abs(this.y(v) - y) + (v === b.o || v === b.c ? 3 : 0); if (d < best) { best = d; p = v; } }
+      // DTR fibs go body to body, so that drawing pulls to opens and closes; everything else favors wicks
+      const body = this.bodySnap && this.tool === 'fib';
+      if (body) best = 14;
+      for (const v of [b.h, b.l, b.o, b.c]) { const end = v === b.o || v === b.c, d = Math.abs(this.y(v) - y) + (end === body ? 0 : body ? 7 : 3); if (d < best) { best = d; p = v; } }
     }
     return { t: this.tool === 'brush' ? this.fracT(x) : this.idxToT(i), p };
   }
@@ -429,20 +432,26 @@ export class Chart {
     }
     c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); this.placed = [];
     this.position(c, C);
-    for (const o of this.overlays) if (o.kind === 'box' || o.kind === 'band') this.overlay(c, o, C);
+    const under = o => o.kind === 'box' || o.kind === 'band' || o.kind === 'zone' || o.kind === 'glow' || o.kind === 'pick';
+    for (const o of this.overlays) if (under(o)) this.overlay(c, o, C);
     const body = Math.max(1, Math.floor(this.bw * .68));
     for (let i = this.a; i <= this.z; i++) {
       const b = this.bars[i], x = Math.round(this.x(i)), col = b.c >= b.o ? C.up : C.down;
       c.fillStyle = col; c.fillRect(x, this.y(b.h), 1, Math.max(1, this.y(b.l) - this.y(b.h)));
-      const t = this.y(Math.max(b.o, b.c)), bt = this.y(Math.min(b.o, b.c));
-      c.fillRect(x - Math.floor(body / 2), t, body, Math.max(1, bt - t));
+      const t = this.y(Math.max(b.o, b.c)), bt = this.y(Math.min(b.o, b.c)), bh = Math.max(1, bt - t), bx = x - Math.floor(body / 2);
+      if (body < 4) c.fillRect(bx, t, body, bh);
+      else {
+        // soft rounded bodies with a light top edge
+        c.beginPath(); c.roundRect(bx, t, body, bh, Math.min(2.5, body / 4, bh / 2)); c.fill();
+        if (bh > 5) { c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(bx + 1, t + 1, body - 2, 1); }
+      }
     }
     this.emas.forEach((series, n) => {
       c.strokeStyle = n ? C.e2 : C.e1; c.beginPath();
       for (let i = this.a; i <= this.z; i++) i === this.a ? c.moveTo(this.x(i), this.y(series[i])) : c.lineTo(this.x(i), this.y(series[i]));
       c.stroke();
     });
-    for (const o of this.overlays) if (o.kind !== 'box' && o.kind !== 'band') this.overlay(c, o, C);
+    for (const o of this.overlays) if (!under(o)) this.overlay(c, o, C);
     for (const d of this.drawings) this.drawing(c, d, C, d === this.selected);
     if (this.draft) this.drawing(c, this.draft, C, true);
     else if (this.pending) this.dot(c, this.pending.pts[0], C.accent);
@@ -485,11 +494,42 @@ export class Chart {
     c.fillStyle = bg; c.fillRect(this.pw + 1, y - 9, AXIS_W - 1, 18); c.fillStyle = fg; c.textAlign = 'left'; c.fillText(p.toFixed(this.decimals), this.pw + 6, y);
   }
   dot(c, pt, col) { c.fillStyle = col; c.beginPath(); c.arc(this.xOf(pt.t), this.y(pt.p), 5, 0, 7); c.fill(); }
+  // draw overlays in from left to right
+  animate(ms = 650) {
+    cancelAnimationFrame(this.animRaf);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.reveal = 1; return this.draw(); }
+    let start = null;
+    const step = now => { start ??= now; this.reveal = 1 - (1 - Math.min(1, (now - start) / ms)) ** 3; this.draw(); if (this.reveal < 1 && !this.dead) this.animRaf = requestAnimationFrame(step); };
+    this.reveal = 0; this.animRaf = requestAnimationFrame(step);
+  }
   overlay(c, o, C) {
     const col = o.color === 'up' ? C.up : o.color === 'down' ? C.down : o.color === 'ink' ? C.ink : C.accent;
+    const grow = this.reveal ?? 1;
     c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1;
     const X = i => this.x(i), Y = p => this.y(p);
-    if (o.kind === 'box') {
+    if (o.kind === 'zone') {
+      // the higher-timeframe area: a lit violet slab with its half point dashed through the middle
+      const x1 = X(o.from) - this.bw / 2, y1 = Y(o.top), hh = Math.max(2, Y(o.bot) - y1), g = c.createLinearGradient(0, y1, 0, y1 + hh);
+      g.addColorStop(0, 'rgba(178,128,255,.07)'); g.addColorStop(.5, 'rgba(178,128,255,.24)'); g.addColorStop(1, 'rgba(178,128,255,.07)');
+      c.fillStyle = g; c.fillRect(x1, y1, this.pw - x1, hh);
+      c.strokeStyle = 'rgba(178,128,255,.6)'; c.strokeRect(x1 + .5, y1 + .5, this.pw - x1, hh);
+      if (o.mid !== undefined) { c.setLineDash([6, 4]); c.strokeStyle = 'rgba(200,162,255,.95)'; c.beginPath(); c.moveTo(x1, Y(o.mid)); c.lineTo(this.pw, Y(o.mid)); c.stroke(); c.setLineDash([]); }
+      if (o.label) { c.fillStyle = '#b280ff'; c.textAlign = 'left'; c.fillText(o.label, Math.max(4, x1 + 4), Math.max(9, y1 - 8)); }
+    } else if (o.kind === 'glow') {
+      // a lit capsule around the whole leg, so there is no doubt which candles it is
+      const part = this.bars.slice(o.from, o.to + 1); if (!part.length) return;
+      const x1 = X(o.from) - this.bw / 2 - 3, x2 = X(o.to) + this.bw / 2 + 3, y1 = Y(Math.max(...part.map(b => b.h))) - 6, y2 = Y(Math.min(...part.map(b => b.l))) + 6;
+      const rgb = part[part.length - 1].c >= part[0].o ? '65,207,166' : '242,117,132', g = c.createLinearGradient(0, y1, 0, y2);
+      g.addColorStop(0, `rgba(${rgb},.1)`); g.addColorStop(.5, `rgba(${rgb},.26)`); g.addColorStop(1, `rgba(${rgb},.1)`);
+      c.save(); c.globalAlpha = grow; c.shadowColor = `rgb(${rgb})`; c.shadowBlur = 16; c.strokeStyle = `rgba(${rgb},.95)`; c.lineWidth = 1.5; c.fillStyle = g;
+      c.beginPath(); c.roundRect(x1, y1, x2 - x1, y2 - y1, 9); c.fill(); c.stroke(); c.restore();
+    } else if (o.kind === 'pick') {
+      if (!this.bars[o.i]) return;
+      const x = X(o.i), w = Math.max(9, this.bw + 2), g = c.createLinearGradient(0, 0, 0, this.ph);
+      g.addColorStop(0, 'rgba(169,188,255,.04)'); g.addColorStop(.5, 'rgba(169,188,255,.3)'); g.addColorStop(1, 'rgba(169,188,255,.04)');
+      c.fillStyle = g; c.fillRect(x - w / 2, 0, w, this.ph);
+      c.strokeStyle = C.accent; c.strokeRect(x - w / 2 + .5, Y(this.bars[o.i].h) - 4, w - 1, Y(this.bars[o.i].l) - Y(this.bars[o.i].h) + 8);
+    } else if (o.kind === 'box') {
       const x1 = X(o.from) - this.bw / 2, x2 = o.to === undefined ? this.pw : X(o.to) + this.bw / 2;
       c.globalAlpha = .16; c.fillRect(x1, Y(o.top), x2 - x1, Y(o.bot) - Y(o.top)); c.globalAlpha = .9; c.strokeRect(x1 + .5, Y(o.top) + .5, x2 - x1, Y(o.bot) - Y(o.top));
       if (o.label) { c.textAlign = 'left'; c.fillText(o.label, Math.max(4, x1 + 4), Math.max(9, Y(o.top) - 8)); }
@@ -497,7 +537,7 @@ export class Chart {
       c.globalAlpha = .08; c.fillRect(X(o.from) - this.bw / 2, 0, X(o.to) - X(o.from) + this.bw, this.ph); c.globalAlpha = .8;
       if (o.label) { c.textAlign = 'left'; c.fillText(o.label, X(o.from), this.ph - 8); }
     } else if (o.kind === 'seg') {
-      c.setLineDash(o.dash ? [4, 3] : []); c.beginPath(); c.moveTo(X(o.from), Y(o.price)); const x2 = o.to === undefined ? this.pw : X(o.to); c.lineTo(x2, Y(o.price)); c.stroke(); c.setLineDash([]);
+      c.setLineDash(o.dash ? [4, 3] : []); c.beginPath(); c.moveTo(X(o.from), Y(o.price)); const full = o.to === undefined ? this.pw : X(o.to), x2 = X(o.from) + (full - X(o.from)) * grow; c.lineTo(x2, Y(o.price)); c.stroke(); c.setLineDash([]);
       if (o.label) { c.textAlign = 'right'; this.label(c, o.label, x2 - 2, Y(o.price) - 8); }
     } else if (o.kind === 'mark') {
       if (!this.bars[o.i]) { c.globalAlpha = 1; return; }

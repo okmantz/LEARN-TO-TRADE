@@ -139,7 +139,7 @@ export function priorCloses(m1, cur, n = 20) {
 }
 
 // ---- strategies ----
-// The Classic ORB playbook: trend filter, range-candle colour, first 5m close outside by 11:00, 0.5R.
+// The Classic ORB playbook: trend filter, range-candle color, first 5m close outside by 11:00, 0.5R.
 function orb(mk, side) {
   const long = side === 'long', s = long ? 1 : -1, or = mk.range(570, 585), done = mk.min >= 584 && or;
   const rules = [rule('range', 'The 09:30 to 09:45 ET opening range is complete', done, done ? `High ${fx(or.h)}, low ${fx(or.l)}, width ${fx(or.h - or.l)}.` : 'The range is still forming or has not started.', [], 'orb')];
@@ -238,7 +238,7 @@ function m15model(mk, side) {
 }
 
 // The DTR macro is fundamental and cannot be read offline, so drills state one that agrees with
-// the higher timeframe delivery: where price has travelled over the last six closed H4 candles.
+// the higher timeframe delivery: where price has traveled over the last six closed H4 candles.
 export function macroOf(mk) {
   const h4 = mk.tf(240, 40);
   if (h4.length < 8) return null;
@@ -252,7 +252,7 @@ function dtr(mk, side) {
   const h4 = mk.tf(240, 40), h1 = h4[h4.length - 1], h2 = h4[h4.length - 2];
   const net = h4.length > 7 && (h1.c - h4[h4.length - 7].c) * s > 0;
   const now4 = h1 && (aligned(h1) || (h2 && aligned(h2) && (h1.c - h2.o) * s > 0));
-  const rules = [rule('h4', `H4 is delivering or resuming ${dir === 'up' ? 'up' : 'down'} with the macro`, net && now4, !net ? 'H4 has travelled against the macro over the last day: deep retracement, wait.' : !now4 ? 'The latest H4 candles are still retracing. Wait for resumption.' : 'H4 is travelling with the macro and has not broken back.', h1 ? [mark(h1.t, 'H4')] : [], 'dtr')];
+  const rules = [rule('h4', `H4 is delivering or resuming ${dir === 'up' ? 'up' : 'down'} with the macro`, net && now4, !net ? 'H4 has traveled against the macro over the last day: deep retracement, wait.' : !now4 ? 'The latest H4 candles are still retracing. Wait for resumption.' : 'H4 is travelling with the macro and has not broken back.', h1 ? [mark(h1.t, 'H4')] : [], 'dtr')];
   // 2. M30 location: body midpoint of a significant aligned candle that has not been closed through
   const m30 = mk.tf(30, 200), a30 = E.atr(m30), recent = mk.m1.slice(Math.max(0, mk.cur - 90), mk.cur + 1);
   let mid = null;
@@ -262,20 +262,23 @@ function dtr(mk, side) {
     const p = E.midpoint(b), w = .25 * a30[i];
     if (recent.some(x => x.t >= b.t + 1800 && x.l <= p + w && x.h >= p - w)) { mid = { p, t: b.t, w }; break; }
   }
-  const midOv = mid ? [mark(mid.t, 'M30'), zone(mid.t, mid.p - mid.w, mid.p + mid.w, 'M30 area', 'accent'), line(mid.t, mid.p, 'M30 midpoint', dir)] : [];
+  const midOv = mid ? [mark(mid.t, 'M30'), { kind: 'zone', t: mid.t, bot: mid.p - mid.w, top: mid.p + mid.w, mid: mid.p, label: 'M30 area' }] : [];
   rules.push(rule('mid', 'Price has reached the body midpoint of a significant aligned M30 candle', mid, mid ? `Midpoint ${fx(mid.p)} = (open + close) / 2.` : 'No aligned M30 midpoint has been reached in the last 90 minutes.', midOv, 'midpoint'));
   // 3. M3 displacement: one full directional leg, body extreme to body extreme
   const m3 = mk.tf(3, 90), a3 = E.atr(m3), n = m3.length - 1;
-  let d = null;
+  // Only a leg that still matters is shown: in your direction, recent, and price has not already run a
+  // full leg beyond it. Among those, one that launched from the M30 area wins.
+  const legs = [];
   for (let i = n - 1; i >= Math.max(3, n - 20); i--) if (aligned(m3[i]) && Math.abs(m3[i].c - m3[i].o) >= 1.3 * a3[i - 1]) {
-    let a = i, e = i; while (a > i - 6 && a > 0 && aligned(m3[a - 1])) a--; while (e < i + 6 && e < n - 1 && aligned(m3[e + 1])) e++;
-    const o = m3[a].o, c = m3[e].c;
-    if (Math.abs(c - o) < 2 * a3[i - 1]) continue;
-    d = { s: a, e, o, c, level: (o + c) / 2, atr: a3[i - 1] }; break;
+    const g = E.legAt(m3, i, a3[i - 1], n - 1);
+    if (g.size < 2 * a3[i - 1] || (mk.price - g.c) * s > g.size) continue;
+    legs.push({ ...g, atr: a3[i - 1] });
   }
-  const fromArea = d && mid && m3.slice(Math.max(0, d.s - 8), d.e + 1).some(b => long ? b.l <= mid.p + 2 * mid.w : b.h >= mid.p - 2 * mid.w);
+  const launched = g => mid && m3.slice(Math.max(0, g.s - 8), g.e + 1).some(b => long ? b.l <= mid.p + mid.w : b.h >= mid.p - mid.w);
+  const d = legs.find(launched) || legs[0] || null;
+  const fromArea = d && launched(d);
   const dov = d ? [zone(m3[d.s].t, Math.min(d.o, d.c), Math.max(d.o, d.c), 'Displacement', 'accent'), line(m3[d.s].t, d.o, '1.00 (leg start)'), line(m3[d.s].t, d.level, 'M3 0.50', 'accent'), line(m3[d.s].t, d.c, '0.00 (leg end)')] : [];
-  rules.push(rule('disp', `An M3 displacement ${dir} has launched from the M30 area`, d && fromArea, !d ? 'No strong leg in the macro direction. Overlapping, weak candles: wait.' : !fromArea ? 'There is a strong leg, but it did not start from your M30 location.' : `Body leg ${fx(d.o)} to ${fx(d.c)}.`, dov, 'displacement'));
+  rules.push(rule('disp', `An M3 displacement ${dir} has launched from the M30 area`, d && fromArea, !d ? 'No strong leg in the macro direction that still matters to current price: wait.' : !fromArea ? 'There is a strong leg, but it did not start from your M30 location.' : `Body leg ${fx(d.o)} to ${fx(d.c)}.`, dov, 'displacement'));
   // 4. retrace to 0.50 and a completed rejection candle, near the level (no chasing)
   let touched = false, broken = false, firstTouch = -1;
   if (d) for (let i = d.e + 1; i <= n; i++) {

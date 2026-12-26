@@ -29,7 +29,7 @@ export function stats(key) {
   return { n: a.length, graded: graded.length, read: pct(graded.filter(x => x.ok).length, graded.length), trades: trades.length, total, avgR: trades.length ? total / trades.length : null,
     win: pct(trades.filter(x => x.r > 0).length, trades.length), wait: pct(waits.filter(x => x.ok).length, waits.length), proc: graded.length ? Math.round(graded.reduce((s, x) => s + x.proc, 0) / graded.length) : null };
 }
-const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', colour: 'Range candle colour disagrees', break: 'No fresh close outside the range', chase: 'Chasing', tap: 'Entering before the pullback to the zone', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
+const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', colour: 'Range candle color disagrees', break: 'No fresh close outside the range', chase: 'Chasing', tap: 'Entering before the pullback to the zone', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
 export function topMistakes(n = 3) {
   const count = {};
   for (const x of state.tradeDrills.slice(-100)) for (const m of x.mistakes) count[m] = (count[m] || 0) + 1;
@@ -163,7 +163,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       h('div', { class: 'grow' }, h('div', { class: 'title' }, free() ? (moment ? 'Trade this chart' : `Free rep ${count}`) : `${cfg.short} drill ${count}`), h('div', { class: 'sub' }, sub)),
       free() ? '' : h('button', { class: 'btn small', onclick: rulesSheet }, 'Rules')), ctx, tfRow, chartEl);
     chart = new Chart(chartEl, { decimals: dec(), tz: state.settings.tz, hideDate: true, drawings: q.drawings });
-    if (q.key === 'dtr') chart.fibSet = [0, .5, 1]; // DTR textbook: 0 / 0.50 / 1 only
+    if (q.key === 'dtr') { chart.fibSet = [0, .5, 1]; chart.bodySnap = true; } // DTR textbook: 0 / 0.50 / 1 only
     if (cfg) { q.list = checklistPanel(q.key); wrap.insertBefore(q.list.el, chartEl); }
     wrap.append(toolbar(chart, [h('button', { type: 'button', class: 'tool', 'aria-label': 'Show previous day and session levels', 'aria-pressed': 'false', onclick: e => { q.hint = !q.hint; e.currentTarget.classList.toggle('on', q.hint); e.currentTarget.setAttribute('aria-pressed', String(q.hint)); show(); } }, icon('eye', 19), h('span', {}, 'Levels')),
       h('button', { type: 'button', class: 'tool', 'aria-label': 'Show market structure: swings, BOS and CHoCH', 'aria-pressed': 'false', onclick: e => { q.struct = !q.struct; e.currentTarget.classList.toggle('on', q.struct); e.currentTarget.setAttribute('aria-pressed', String(q.struct)); show(); } }, icon('layers', 19), h('span', {}, 'Structure'))]), panel);
@@ -188,7 +188,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     const centreT = preserve && chart.bars.length ? chart.idxToT(chart.idx(chart.pw / 2)) : null;
     chart.bars = bars(to); chart.tfSec = q.tf * 60;
     if (reset) chart.resetView(64);
-    else if (centreT !== null) { // timeframe switch keeps the same moment centred (H4 -> M30 -> M3)
+    else if (centreT !== null) { // timeframe switch keeps the same moment centered (H4 -> M30 -> M3)
       const i = chart.tToIdx(centreT);
       chart.offset = i - (chart.bars.length - 1) + (chart.pw / 2) / chart.bw;
       chart.clampView();
@@ -356,7 +356,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
   function showReview({ pick, ok, proc, res, shown, model, notes }) {
     wrap.classList.add('reviewing');
     let o = outcome(res, pick);
-    // right setup, but your own stop, target or entry missed out: show both, clearly labelled
+    // right setup, but your own stop, target or entry missed out: show both, clearly labeled
     if (ok && q.setup && pick !== 'wait' && !(res && res.r > 0)) {
       notes.unshift(`Your own orders: ${res && res.result !== 'unfilled' ? r2(res.r) : 'never filled'}. The setup was right; fix the order placement. Tap "Show the model trade" to compare.`);
       o = { title: 'Setup won · your orders did not', cls: 'up', big: r2(q.setup.r), small: 'Result of the model entry, stop and target.' };

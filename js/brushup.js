@@ -1,5 +1,5 @@
 // 60-second brush-up cards: recap, checklist, traps, worked example, source.
-// Textbook governs; desk/Owen account rules are labelled as such, never as textbook.
+// Textbook governs; desk/Owen account rules are labeled as such, never as textbook.
 export const BRUSHUP = {
   dtr: {
     recap: 'Macro picks the side (not H4). H4 = phase: delivering, retracing, resuming. M30 = location: body midpoint (open+close)/2, wicks excluded, of a significant macro-aligned candle. Arrival at the midpoint is not an entry. M3 = execution: displacement leg, fib body-extreme to body-extreme, only 0 / 0.50 / 1, retrace to 0.50, completed rejection close, enter next candle. Stop beyond the completed candle extreme. Target pre-marked opposing liquidity. Halfway to target, stop to entry.',
@@ -24,7 +24,7 @@ export const BRUSHUP = {
   },
   orb: {
     recap: 'Before 9:30: yesterday\u2019s close above its 20-day average means longs only, below means shorts only. At 9:45: mark the 9:30\u20139:45 range; the candle must be green to buy, red to sell. The first 5m close outside, by 11:00, is the entry. Stop 1 tick beyond the other side, target 0.5R, flat at 4:00, one trade a day.',
-    checklist: ['Trend filter gives my side', 'Range candle colour matches', 'First 5m close outside is on my side, by 11:00', 'No more than half a range past the edge', 'Size fits: otherwise Skip'],
+    checklist: ['Trend filter gives my side', 'Range candle color matches', 'First 5m close outside is on my side, by 11:00', 'No more than half a range past the edge', 'Size fits: otherwise Skip'],
     traps: ['A wick outside the range', 'The second breakout after a wrong-side first one', 'Entering late', 'Moving the stop or closing early'],
     example: 'NQ, 27 Oct 2025: range 25,796.25 to 25,859.25, green. First close above is the 10:00 candle at 25,867.25. Buy, stop 25,796.00, target 25,903.00.',
     source: 'Classic ORB Playbook.',

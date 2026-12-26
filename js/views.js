@@ -15,6 +15,10 @@ import { pathKey, status } from './path.js';
 import { nextCard, stepList } from './journey.js';
 import { sceneArt, tile, tone, bigIcon, groupHead } from './art.js';
 
+const sniperCard = () => h('a', { class: 'sniper-card', href: '#/practice/sniper' },
+  h('h3', {}, 'DTR Sniper'), h('p', {}, 'A real setup plays candle by candle. Pull the trigger at the right moment, or stand aside.'),
+  h('span', { class: 'reticle' }, icon('target', 58)));
+
 export function home(root) {
   const d = state.days[today()] || { drill: 0, ok: 0, replay: 0 }, goal = state.profile.goal || 20;
   const s = stats(), key = pathKey(), st = key && status(key);
@@ -35,6 +39,7 @@ export function home(root) {
         h('div', { class: 'hero-calls', 'aria-hidden': 'true' }, h('span', { class: 'sell' }, 'Sell'), h('span', {}, 'Wait'), h('span', { class: 'buy' }, 'Buy')),
         h('div', { class: 'hero-text' }, h('strong', {}, `Trade a ${GUIDES[key].name} chart`), h('span', {}, s.graded ? `${s.read}% correct reads over ${s.graded} chart${s.graded === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))));
   }
+  if (!key || key === 'dtr') root.append(sniperCard());
   root.append(h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
     h('h2', { class: 'section' }, 'Jump to'), h('div', { class: 'tile-grid quick' },
       tile({ href: '#/drill/daily', toneName: 'Liquidity', art: bigIcon('fire'), title: 'Daily reps', sub: dailyPlan().map(x => x.name).join(', ') }),
@@ -64,6 +69,7 @@ export function practice(root, params) {
   root.append(head('Practice', 'Go in order for each strategy: learn, guided, drill, replay.'),
     h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, extra: flowRail(k), current: pathKey() === k, status: status(k) }))),
     h('h2', { class: 'section' }, 'Other reps'),
+    sniperCard(),
     choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here', 'Market structure', 'chart'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills and mixed sets`, 'Liquidity', 'target'),
     choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026', 'Strategy tools', 'play'));

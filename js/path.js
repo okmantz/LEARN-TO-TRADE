@@ -33,7 +33,7 @@ export const PATHS = {
     swings, trend(['trend']), breaks(['trigger']), liquidity(['poi']), zones(['poi', 'tap']), gaps([]),
     { ...risk(), rules: ['room'] }, rulesStep('m15'), ...finish('m15')],
   orb: [
-    skill('range', 'Draw the opening range', 'Every price in this strategy is measured from this box.', ['Highest high and lowest low from 09:30 to 09:45 ET: three 5m candles.', 'Its colour must match your side: green to buy, red to sell.'], concept('orb'), ['draw-or', 'orb-side'], ['range', 'colour'], ['range', 'colour']),
+    skill('range', 'Draw the opening range', 'Every price in this strategy is measured from this box.', ['Highest high and lowest low from 09:30 to 09:45 ET: three 5m candles.', 'Its color must match your side: green to buy, red to sell.'], concept('orb'), ['draw-or', 'orb-side'], ['range', 'colour'], ['range', 'colour']),
     skill('break', 'Spot the real breakout', 'Only a close outside counts, and only the first one.', ['Yesterday\u2019s close against its 20-day average gives the only side.', 'Take the first 5m close outside, by 11:00. A wick is nothing.', 'If the first close is the other way, stand down.'], concept('orb'), ['orb'], ['trend', 'break', 'chase'], ['trend', 'break', 'chase', 'entry']),
     { ...risk(), drills: ['size', 'rmath', 'orb-plan'], rules: [] }, rulesStep('orb'), ...finish('orb')],
   mslsd: [
@@ -110,10 +110,10 @@ export function action(key, s) {
   if (s.kind === 'guided') return ['Start a guided chart', `#/guided/${key}`];
   if (s.kind === 'solo') return ['Trade a chart', `#/practice/trade/${key}`];
   if (s.kind === 'replay') return ['Open a replay session', `#/replay/strategy/${key}`];
-  if (!s.drills.length) return ['Practise it on guided charts', `#/guided/${key}`];
+  if (!s.drills.length) return ['Practice it on guided charts', `#/guided/${key}`];
   // untouched: read first. Otherwise the weakest drill in the step.
   const ids = s.drills, seen = ids.some(id => state.skills[id]?.n);
   if (!seen && !state.path?.read?.[s.learn]) return ['Learn it first', s.learn];
   const score = id => { const l = state.skills[id]?.last; return l?.length ? l.reduce((a, b) => a + b, 0) / l.length : -1; };
-  return ['Practise now', `#/drill/${[...ids].sort((a, b) => score(a) - score(b))[0]}`];
+  return ['Practice now', `#/drill/${[...ids].sort((a, b) => score(a) - score(b))[0]}`];
 }

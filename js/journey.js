@@ -52,7 +52,7 @@ export function stepView(root, { key, id }) {
   const drills = (s.drills || []).map(d => DRILLS.find(x => x.id === d)).filter(Boolean);
   root.append(head(s.title, s.why, '#/'),
     h('div', { class: 'card' }, h('span', { class: 'eyebrow' }, `${GUIDES[key].name}, step ${s.i + 1} of ${st.total}`), h('h3', {}, 'How to do it'), h('ol', { class: 'plain' }, s.how.map(t => h('li', {}, t))),
-      h('div', { class: 'progress' }, h('i', { style: `width:${s.done ? 100 : Math.round(s.pr.ratio * 100)}%` })), h('p', { class: 'sub' }, s.done ? 'Passed. Practise again whenever you like.' : goal(s)),
+      h('div', { class: 'progress' }, h('i', { style: `width:${s.done ? 100 : Math.round(s.pr.ratio * 100)}%` })), h('p', { class: 'sub' }, s.done ? 'Passed. Practice again whenever you like.' : goal(s)),
       h('a', { class: 'btn primary wide', href }, label)),
     s.kind === 'skill' ? h('div', {}, h('h2', { class: 'section' }, 'In this order'), h('div', { class: 'list' },
       s.learn ? row(s.learn, '1. Learn it', 'Short lesson with a chart') : '',

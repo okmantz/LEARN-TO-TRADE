@@ -3,8 +3,9 @@
 import * as D from './data.js';
 import * as E from './engine.js';
 import { priorCloses, pt } from './setups.js';
-import { sample, search, mark, box, seg_, swingsIn, eventsIn, rnd, pick, shuffle, fx } from './drills.js';
+import { dtrScene, sample, search, mark, box, seg_, swingsIn, eventsIn, rnd, pick, shuffle, fx } from './drills.js';
 import { state } from './ui.js';
+import { cut, areaOverlays, legGlow } from './dtrscene.js';
 
 const none = () => { throw new Error('Could not build a question, try again'); };
 const choice = (label, prompt, right, options, explain) => ({ kind: 'choice', label, prompt, answer: right, options: options.map(v => [v, v]), explain });
@@ -34,26 +35,13 @@ async function openingRange(after) {
   return none();
 }
 
-function legDrill(want) {
-  return search([3], 46, bars => {
-    const a = E.atr(bars);
-    for (let i = 18; i < 30; i++) {
-      const b = bars[i]; if (Math.abs(b.c - b.o) < 2 * a[i - 1]) continue;
-      const up = b.c > b.o, same = x => (x.c > x.o) === up, sign = up ? 1 : -1;
-      let s = i, e = i; while (s > i - 2 && same(bars[s - 1])) s--; while (e < i + 2 && same(bars[e + 1])) e++;
-      if (same(bars[s - 1]) || same(bars[e + 1])) continue;
-      const leg = bars.slice(s, e + 1), o = leg[0].o, c = leg[leg.length - 1].c, size = Math.abs(c - o), after = bars.slice(e + 1, e + 11);
-      if (after.length < 8) continue;
-      const past = Math.max(...after.map(x => (o - x.c) * sign)), back = Math.max(...after.map(x => (c - (up ? x.l : x.h)) * sign)) / size;
-      const got = past > .15 * a[i] ? 'invalid' : past < -.15 * a[i] && back >= .35 ? 'valid' : null;
-      if (got !== want) continue;
-      return { bars: bars.slice(0, e + 1 + after.length), kind: 'choice', prompt: `The boxed M3 leg is your ${up ? 'bullish' : 'bearish'} displacement. After the retracement, is it still valid?`,
-        overlays: [box(s, e, lows(leg), highs(leg), 'accent'), seg_(s, undefined, o, 'ink', 'Leg start')],
-        options: [['valid', 'Still valid'], ['invalid', 'Invalid: closed through']], answer: got, reveal: [seg_(s, undefined, (o + c) / 2, 'accent', '0.50')],
-        explain: got === 'valid' ? 'No candle closed beyond the start of the leg. A retracement, even a deep one, does not cancel it.' : 'A candle closed beyond the start of the whole displacement. The setup is dead until a new leg forms.' };
-    }
-    return null;
-  }, 160);
+async function legDrill(want) {
+  const { sc, meta } = await dtrScene(want);
+  const w = cut(meta.m1, sc, want === 'valid' ? sc.confirm : sc.invalid + 1), up = sc.side === 'long';
+  return { ...meta, bars: w.bars, kind: 'choice', prompt: `4H macro is ${up ? 'bullish' : 'bearish'}. The glowing M3 leg launched from your M30 area and price came back to it. Is the setup still valid?`,
+    overlays: [...areaOverlays(sc), legGlow(w), seg_(w.s, undefined, sc.o, 'ink', 'Leg start')],
+    options: [['valid', 'Still valid'], ['invalid', 'Invalid: closed through']], answer: want, reveal: [seg_(w.s, undefined, sc.level, 'accent', '0.50'), ...(want === 'invalid' ? [{ kind: 'focus', i: w.invalid }] : [])],
+    explain: want === 'valid' ? 'No candle closed beyond the start of the leg. Price retraced to the 0.50 and a candle closed back with the macro.' : 'A candle closed beyond the start of the whole displacement. The setup is dead until a new leg forms.' };
 }
 
 const d = (id, group, name, level, make) => ({ id, group, name, level, make });
@@ -151,9 +139,9 @@ export const NEW_DRILLS = [
       const got = travel < 0 ? 'against' : aligned(h1) || two ? 'go' : 'retrace';
       if (got !== want) continue;
       return { bars, kind: 'choice', prompt: `Your macro is ${long ? 'bullish' : 'bearish'}. What is H4 doing at the right edge?`,
-        options: [['go', 'Delivering or resuming with the macro'], ['retrace', 'Still retracing: wait'], ['against', 'Travelled against the macro: wait']], answer: got,
+        options: [['go', 'Delivering or resuming with the macro'], ['retrace', 'Still retracing: wait'], ['against', 'Traveled against the macro: wait']], answer: got,
         reveal: [{ kind: 'focus', i: n - 6, label: '6 candles ago' }, { kind: 'focus', i: n }],
-        explain: got === 'go' ? 'Net movement over the last six candles agrees with the macro, and the latest candles are delivering that way.' : got === 'retrace' ? 'The bigger movement still agrees with the macro, but the latest candles are pulling back. Wait for resumption.' : 'Over the last six H4 candles price has travelled against your macro. That is a deep retracement, so wait.' };
+        explain: got === 'go' ? 'Net movement over the last six candles agrees with the macro, and the latest candles are delivering that way.' : got === 'retrace' ? 'The bigger movement still agrees with the macro, but the latest candles are pulling back. Wait for resumption.' : 'Over the last six H4 candles price has traveled against your macro. That is a deep retracement, so wait.' };
      }
      return null;
     }, 160);
@@ -166,12 +154,12 @@ export const NEW_DRILLS = [
       const s = { ...s0, m1: await D.loadWindow(s0.sym, s0.day.d, 1) };   // the 20-day average needs the month before
       const i = s.m1.findIndex(b => b.t >= or[2].t), closes = priorCloses(s.m1, i);
       if (closes.length !== 20) return null;
-      const avg = closes.reduce((a, b) => a + b, 0) / 20, y = closes[19], colour = Math.sign(or[2].c - or[0].o), trend = Math.sign(y - avg);
+      const avg = closes.reduce((a, b) => a + b, 0) / 20, y = closes[19], color = Math.sign(or[2].c - or[0].o), trend = Math.sign(y - avg);
       if (Math.abs(y - avg) < .001 * y || Math.abs(or[2].c - or[0].o) < (hi - lo) * .12) return null;
-      const got = trend > 0 && colour > 0 ? 'long' : trend < 0 && colour < 0 ? 'short' : 'none';
+      const got = trend > 0 && color > 0 ? 'long' : trend < 0 && color < 0 ? 'short' : 'none';
       const out = { ...meta(s), bars: bars.slice(0, 21), kind: 'choice', prompt: `Yesterday closed ${fx(y)}. Its 20-day average is ${fx(avg)}. The 09:30 to 09:45 ET range is boxed. What may you trade today?`,
         overlays: [box(18, 20, lo, hi, 'accent', 'Opening range')], options: [['long', 'Longs only'], ['short', 'Shorts only'], ['none', 'No trade today']], answer: got, reveal: [],
-        explain: `The trend filter allows ${trend > 0 ? 'longs' : 'shorts'} (close ${trend > 0 ? 'above' : 'below'} average). The range candle is ${colour > 0 ? 'green' : 'red'}. ${got === 'none' ? 'They disagree, so there is no trade.' : 'They agree.'}` };
+        explain: `The trend filter allows ${trend > 0 ? 'longs' : 'shorts'} (close ${trend > 0 ? 'above' : 'below'} average). The range candle is ${color > 0 ? 'green' : 'red'}. ${got === 'none' ? 'They disagree, so there is no trade.' : 'They agree.'}` };
       if (got === want) return out;
       spare = out; return null;
     }).catch(e => { if (spare) return spare; throw e; });
@@ -205,7 +193,7 @@ export const NEW_DRILLS = [
   d('ticks', 'Risk', 'Ticks into dollars', 'Beginner', async () => {
     const sym = pick(['NQ', 'ES', 'GC']), spec = D.SYMBOLS[sym], size = pick(['micro', 'mini']), c = spec[size], n = pick([4, 8, 12, 20, 40, 60]), q = pick([1, 2, 3, 5]);
     const cash = v => `$${(Math.round(v * 100) / 100).toLocaleString('en-US')}`, val = n * spec.tick * c.point * q, right = cash(val);
-    return choice('Risk math', `Price moves ${n} ticks in your favour with ${q} ${c.code}. One tick is ${spec.tick} points and ${c.code} is $${c.point} per point. What is the gross profit?`, right,
+    return choice('Risk math', `Price moves ${n} ticks in your favor with ${q} ${c.code}. One tick is ${spec.tick} points and ${c.code} is $${c.point} per point. What is the gross profit?`, right,
       shuffle([right, cash(val * 10), cash(val / 2), cash(val * 2)]), `${n} ticks x ${spec.tick} = ${fx(n * spec.tick)} points. ${fx(n * spec.tick)} x $${c.point} x ${q} = ${right}.`);
   }),
 ];

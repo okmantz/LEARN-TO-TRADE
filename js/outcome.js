@@ -39,7 +39,7 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
       if ((breakeven || manage === 'dtr') && !be && reached) { be = true; stop = entry; }
       if (manage === 'm15' && !be && beTrigger != null && (long ? b.h >= beTrigger : b.l <= beTrigger)) { be = true; stop = entry; }
       if (manage === 'mslsd' && i - at >= 10 && i % 5 === 4) {
-        // a new confirmed 5m swing in favour: 1st noted, 2nd -> breakeven, later -> trail behind it
+        // a new confirmed 5m swing in favor: 1st noted, 2nd -> breakeven, later -> trail behind it
         const w = m1.slice(i - 9, i + 1), mid = w.slice(0, 5), right = w.slice(5);
         const piv = long ? Math.min(...mid.map(x => x.l)) : Math.max(...mid.map(x => x.h));
         const confirmed = long ? Math.min(...right.map(x => x.l)) > piv && piv > entry - risk : Math.max(...right.map(x => x.h)) < piv && piv < entry + risk;

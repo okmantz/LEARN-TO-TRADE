@@ -47,7 +47,7 @@ export const CARDS = {
     ['A close exactly on the range edge', 'does not count', 'counts as a break', 'counts if the candle is green', 'counts before 10:00'],
     ['The first 5m close outside is against your filters. The day is', 'over for this strategy', 'still open for the second break', 'a reverse trade', 'a double size day'],
     ['When must you be flat?', '4:00 pm ET', '11:00 ET', 'Midnight', 'Whenever it turns red'],
-    ['Which candle gives the colour filter?', 'The 09:30 to 09:45 candle', 'The first 1m candle', 'Yesterday\u2019s daily candle', 'The breakout candle'],
+    ['Which candle gives the color filter?', 'The 09:30 to 09:45 candle', 'The first 1m candle', 'Yesterday\u2019s daily candle', 'The breakout candle'],
     ['After entry you should', 'leave the stop and target alone', 'trail every candle', 'add on pullbacks', 'take half off early'],
   ] },
   mslsd: { name: 'MS-LSD', q: [

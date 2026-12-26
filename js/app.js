@@ -6,6 +6,7 @@ import { journalView } from './journal.js';
 import { profileView, applyTheme } from './profile.js';
 import { drillsView } from './drills.js';
 import { replayView } from './replay.js';
+import { sniperView } from './sniper.js';
 import { tradeHub, tradeRun } from './tradedrill.js';
 import { download } from './offline.js';
 import { startView, stepView, guidedView } from './journey.js';
@@ -17,6 +18,7 @@ function parse() {
   if (name === 'learn') return { view: learnView, tab: 'learn', params: { kind: a, id: b, sub: c } };
   if (name === 'practice') {
     if (a === 'trade') return b ? { view: (m) => tradeRun(m, b), tab: 'practice', full: true, params: {} } : { view: tradeHub, tab: 'practice', params: {} };
+    if (a === 'sniper') return { view: sniperView, tab: 'practice', full: true, params: {} };
     if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
     return { view: V.practice, tab: 'practice', params: {} };
   }

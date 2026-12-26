@@ -27,6 +27,16 @@ export function pivots(bars, n = 1) {
   }
   return out;
 }
+// A displacement leg through candle `i`: consecutive candles in its direction (up to six each side),
+// allowing one tiny counter candle inside the move. DTR measures it body extreme to body extreme.
+export function legAt(bars, i, atr, last = bars.length - 1) {
+  const up = bars[i].c > bars[i].o, same = k => k >= 0 && k <= last && (bars[k].c > bars[k].o) === up && bars[k].c !== bars[k].o;
+  const tiny = k => k >= 0 && k <= last && Math.abs(bars[k].c - bars[k].o) <= .2 * atr;
+  let s = i, e = i, gap = 1;
+  while (i - s < 6) { if (same(s - 1)) s--; else if (gap && tiny(s - 1) && same(s - 2)) { s -= 2; gap--; } else break; }
+  while (e - i < 6) { if (same(e + 1)) e++; else if (gap && tiny(e + 1) && same(e + 2)) { e += 2; gap--; } else break; }
+  return { s, e, up, o: bars[s].o, c: bars[e].c, size: Math.abs(bars[e].c - bars[s].o), level: (bars[s].o + bars[e].c) / 2 };
+}
 // ---- Market structure, ported from Owen's SMC Engine indicator (f_engine) ----
 // A swing high is confirmed once 3 candles in a row fail to exceed it (a 3-candle pullback); lows mirror it.
 // Highs and lows therefore alternate. The opposite extreme is carried forward from the current one, so the

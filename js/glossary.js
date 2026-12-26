@@ -30,6 +30,6 @@ export const GLOSSARY = [
   ['Sweep', 'stop hunt, liquidity grab', 'A wick beyond a level with a close back on the original side.', 'sweep'],
   ['Take profit', 'TP, target', 'The order that closes a trade at your planned profit.', 'orders'],
   ['Tick', '', 'The smallest price step a contract can move.', 'candles'],
-  ['Trailing stop', '', 'A stop moved in your favour as new swings form.', 'manage'],
+  ['Trailing stop', '', 'A stop moved in your favor as new swings form.', 'manage'],
   ['Wick and body', 'shadow', 'The body runs from open to close. Wicks show the high and low.', 'candles'],
 ];
