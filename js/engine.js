@@ -27,17 +27,52 @@ export function pivots(bars, n = 1) {
   }
   return out;
 }
-// Alternating swing sequence: consecutive same-side pivots keep only the extreme.
-export function swings(bars, n = 1) {
-  const out = [];
-  for (const p of pivots(bars, n)) {
-    const last = out[out.length - 1];
-    if (last && last.type === p.type) {
-      if (p.type === 'H' ? p.price > last.price : p.price < last.price) out[out.length - 1] = p;
-    } else out.push(p);
+// ---- Market structure, ported from Owen's SMC Engine indicator (f_engine) ----
+// A swing high is confirmed once 3 candles in a row fail to exceed it (a 3-candle pullback); lows mirror it.
+// Highs and lows therefore alternate. The opposite extreme is carried forward from the current one, so the
+// next swing is always the true furthest wick. Only a CLOSE beyond an unbroken confirmed swing breaks it:
+// with the bias it is a BOS, against it a CHoCH. A wick beyond that closes back is a sweep.
+const smcMemo = new WeakMap();
+export function smc(bars) {
+  const hit = smcMemo.get(bars); if (hit && hit.n === bars.length && hit.end === bars[bars.length - 1]) return hit.out;
+  const swings = [], events = [];
+  let cH, cHi = 0, cL, cLi = 0, mode = 1, pbH = 0, pbL = 0, prevH = null, prevL = null, hi = null, lo = null, bias = 0, streak = 0;
+  for (let k = 0; k < bars.length; k++) {
+    const b = bars[k];
+    if (!k) { cH = b.h; cL = b.l; }
+    for (const [lv, up] of [[hi, true], [lo, false]]) {
+      if (!lv || lv.used) continue;
+      const dir = up ? 'up' : 'down', s = up ? 1 : -1;
+      if (up ? b.c > lv.price : b.c < lv.price) {
+        const choch = bias !== s;
+        events.push({ k, from: lv.i, price: lv.price, dir, type: choch ? 'CHoCH' : 'BOS' });
+        bias = s; streak = choch ? 0 : streak + 1; lv.used = true;
+      } else if ((up ? b.h > lv.price : b.l < lv.price) && !lv.swept) { lv.swept = true; events.push({ k, from: lv.i, price: lv.price, dir, type: 'sweep' }); }
+    }
+    if (mode === 1) {
+      if (b.h > cH) { cH = b.h; cHi = k; pbH = 0; cL = b.l; cLi = k; }
+      else { pbH++; if (b.l < cL) { cL = b.l; cLi = k; } }
+      if (pbH >= 3) {
+        swings.push({ i: cHi, type: 'H', price: cH, label: prevH === null ? 'H' : cH > prevH ? 'HH' : 'LH', at: k });
+        prevH = cH; hi = { i: cHi, price: cH }; mode = -1; pbL = 0;
+      }
+    } else {
+      if (b.l < cL) { cL = b.l; cLi = k; pbL = 0; cH = b.h; cHi = k; }
+      else { pbL++; if (b.h > cH) { cH = b.h; cHi = k; } }
+      if (pbL >= 3) {
+        swings.push({ i: cLi, type: 'L', price: cL, label: prevL === null ? 'L' : cL < prevL ? 'LL' : 'HL', at: k });
+        prevL = cL; lo = { i: cLi, price: cL }; mode = 1; pbH = 0;
+      }
+    }
   }
+  const out = { bias, streak, events, swings, high: hi, low: lo, candidate: mode === 1 ? { type: 'H', i: cHi, price: cH } : { type: 'L', i: cLi, price: cL } };
+  if (bars.length) smcMemo.set(bars, { n: bars.length, end: bars[bars.length - 1], out });
   return out;
 }
+export const phase = streak => (streak === 0 ? 'change of character' : streak === 1 ? 'trend confirmation' : 'trending');
+export const swings = bars => smc(bars).swings;
+// The latest confirmed swing of one type that had already been confirmed before candle `k`.
+export const swingBefore = (bars, type, k) => smc(bars).swings.filter(s => s.type === type && s.at < k).pop();
 export function trendFrom(sw) {
   const H = sw.filter(s => s.type === 'H').slice(-2), L = sw.filter(s => s.type === 'L').slice(-2);
   if (H.length < 2 || L.length < 2) return 'range';
@@ -45,26 +80,9 @@ export function trendFrom(sw) {
   if (H[1].price < H[0].price && L[1].price < L[0].price) return 'down';
   return 'range';
 }
-export const trend = (bars, n = 2) => trendFrom(swings(bars, n));
-// BOS / CHoCH / sweep events. A swing becomes usable only after its right-side candles have closed.
-export function structure(bars, n = 1) {
-  const pv = pivots(bars, n), ev = []; let j = 0, hi = null, lo = null, dir = null;
-  for (let k = 0; k < bars.length; k++) {
-    while (j < pv.length && pv[j].i + n < k) { const p = pv[j++]; if (p.type === 'H') hi = { ...p }; else lo = { ...p }; }
-    const b = bars[k];
-    for (const side of ['H', 'L']) {
-      const s = side === 'H' ? hi : lo; if (!s) continue;
-      const beyond = side === 'H' ? b.h > s.price : b.l < s.price;
-      const closed = side === 'H' ? b.c > s.price : b.c < s.price;
-      const d = side === 'H' ? 'up' : 'down';
-      if (closed) {
-        ev.push({ k, from: s.i, price: s.price, dir: d, type: dir && dir !== d ? 'CHoCH' : 'BOS' }); dir = d;
-        if (side === 'H') hi = null; else lo = null;
-      } else if (beyond && !s.swept) { s.swept = true; ev.push({ k, from: s.i, price: s.price, dir: d, type: 'sweep' }); }
-    }
-  }
-  return ev;
-}
+export const trend = bars => { const b = smc(bars).bias; return b > 0 ? 'up' : b < 0 ? 'down' : 'range'; };
+// BOS / CHoCH / sweep events from the same engine.
+export const structure = bars => smc(bars).events;
 // Three-candle fair value gaps. i is the middle candle.
 export function fvgs(bars) {
   const a = atr(bars), out = [];
@@ -81,9 +99,9 @@ export function fvgs(bars) {
   }
   return out;
 }
-// Order block: compression cluster -> displacement (range >=1.5 ATR, body at least half of it) that leaves an FVG and closes beyond a registered swing.
+// Order block: compression cluster -> displacement (range >=1.5 ATR, body at least half of it) that leaves an FVG and closes beyond a confirmed swing (SMC structure).
 export function orderBlocks(bars) {
-  const a = atr(bars), pv = pivots(bars, 1), out = [];
+  const a = atr(bars), out = [];
   for (let d = 2; d < bars.length - 1; d++) {
     const D = bars[d];
     // large range and mostly body: a long-wick candle is rejection, not displacement
@@ -91,11 +109,16 @@ export function orderBlocks(bars) {
     const dir = D.c > D.o ? 'up' : 'down';
     const c1 = bars[d - 1], c3 = bars[d + 1];
     if (dir === 'up' ? !(c1.h < c3.l) : !(c1.l > c3.h)) continue;
-    const sw = pv.filter(p => p.type === (dir === 'up' ? 'H' : 'L') && p.i < d - 1).pop();
+    // the latest confirmed swing this move is the first to close beyond (that close is the BOS or CHoCH)
+    let sw = null, broke;
+    const list = smc(bars).swings;
+    for (let j = list.length - 1; j >= 0 && !sw; j--) {
+      const p = list[j]; if (p.type !== (dir === 'up' ? 'H' : 'L') || p.at >= d) continue;
+      const k = [d, d + 1].find(k => dir === 'up' ? bars[k].c > p.price : bars[k].c < p.price);
+      if (k === undefined || bars.slice(p.i + 1, d).some(b => dir === 'up' ? b.c > p.price : b.c < p.price)) continue;
+      sw = p; broke = k;
+    }
     if (!sw) continue;
-    const broke = [d, d + 1].find(k => dir === 'up' ? bars[k].c > sw.price : bars[k].c < sw.price);
-    const already = bars.slice(sw.i + 1, d).some(b => dir === 'up' ? b.c > sw.price : b.c < sw.price);
-    if (broke === undefined || already) continue;
     let s = d - 1;
     while (s - 1 >= 0 && d - (s - 1) <= 5) {
       const p = bars[s - 1], q = bars[s];

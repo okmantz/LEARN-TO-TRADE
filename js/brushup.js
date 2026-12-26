@@ -23,11 +23,11 @@ export const BRUSHUP = {
     source: 'MS-LSD Playbook pp.2, 7, 9–11; Entry Models (sweep non-negotiable, Asian ban). BE timing: playbook 1st 5m swing vs Entry Models 2nd — app uses the 2nd, then trails.',
   },
   orb: {
-    recap: 'Box 09:30–09:45 ET. First 5m candle to CLOSE outside the box sets the side; wicks do not count. Enter on that close, near the edge. Stop on the other side of the range, target 2R, leave it alone. If it broke the other way first, flipping is not the setup. Honest label: ORB is not in Owen\u2019s textbooks; bundled-data expectancy is thin to flat. Use it to train execution, not as a proven edge.',
-    checklist: ['Range complete (after 09:45 ET)', 'First 5m close outside, this candle, this side', 'Still within half a range of the edge', 'One micro fits your risk with the full-range stop'],
-    traps: ['Trading inside the forming range', 'Chasing several candles late', 'Flipping sides on a choppy day', 'Moving the stop to breakeven early (rule: leave it)'],
-    example: 'Range 100–110. First 5m close at 111: buy, stop 99, target 111 + 2×12 = 135. A wick to 112 that closes at 109 is nothing.',
-    source: 'Market convention, not Owen\u2019s sources. The half-range chase limit is an app default. The course EA is a different, 5 minute version with a cap of 3 trades a day.',
+    recap: 'Before 9:30: yesterday\u2019s close above its 20-day average means longs only, below means shorts only. At 9:45: mark the 9:30\u20139:45 range; the candle must be green to buy, red to sell. The first 5m close outside, by 11:00, is the entry. Stop 1 tick beyond the other side, target 0.5R, flat at 4:00, one trade a day.',
+    checklist: ['Trend filter gives my side', 'Range candle colour matches', 'First 5m close outside is on my side, by 11:00', 'No more than half a range past the edge', 'Size fits: otherwise Skip'],
+    traps: ['A wick outside the range', 'The second breakout after a wrong-side first one', 'Entering late', 'Moving the stop or closing early'],
+    example: 'NQ, 27 Oct 2025: range 25,796.25 to 25,859.25, green. First close above is the 10:00 candle at 25,867.25. Buy, stop 25,796.00, target 25,903.00.',
+    source: 'Classic ORB Playbook.',
   },
   sweep: {
     recap: 'An obvious untouched level (PDH/PDL, session high/low, swing) is run by a wick and the candle closes back on the original side, rejecting. A close beyond the level is a break, not a sweep. Do not fight a clear 1H trend. Stop beyond the sweep wick, target 2R.',

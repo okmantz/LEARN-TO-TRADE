@@ -9,7 +9,7 @@ export const COACH = {
     room: 'Mark the opposing M30 swing. Is there still somewhere realistic for price to go?',
   },
   m15: {
-    trend: 'On M15, compare the last two swing highs and the last two swing lows.',
+    trend: 'On M15, find the last close through a confirmed swing. Above a high is bullish, below a low is bearish.',
     window: 'Check the time at the top. The window is 02:00 to 10:00 New York.',
     poi: 'Turn on Levels. Was a session or prior-day level just swept? If not, is price on a fresh M5 order block or zone?',
     trigger: 'On 1m, find a candle that CLOSED beyond a swing in the M15 direction.',
@@ -18,11 +18,13 @@ export const COACH = {
   },
   orb: {
     range: 'Are the three 5m candles from 09:30 to 09:45 all complete?',
-    break: 'Did THIS candle close outside the box, and is it the first close outside on either side?',
+    trend: 'Compare yesterday\u2019s close with the average of the last 20 daily closes. Which side is it on?',
+    colour: 'Did the 09:30 to 09:45 candle close above its open (green) or below it (red)?',
+    break: 'Did THIS candle close outside the box, first on either side, no later than 11:00?',
     chase: 'Compare the distance past the edge with the height of the box. More than half is late.',
   },
   mslsd: {
-    trend: 'On 4H, are the swings making higher highs and lows, or lower ones?',
+    trend: 'On 4H, was the last close through a swing above a high or below a low?',
     zone: 'On 15m, find the order block before a move that broke structure. Is this price\u2019s first visit?',
     sweep: 'On 5m, did a wick run a minor swing and close back? A close through does not count.',
     choch: 'On 1m, has a candle closed beyond the last opposing swing, after that sweep?',
@@ -32,9 +34,9 @@ export const COACH = {
   },
 };
 export const HINTS = {
-  highs: 'Check each peak: is the candle on the left lower AND the candle on the right lower?',
-  lows: 'Check each dip: is the low on the left higher AND the low on the right higher?',
-  trend: 'Only compare the last two major highs and the last two major lows.',
+  highs: 'After each peak, did three candles in a row fail to go above it?',
+  lows: 'After each dip, did three candles in a row fail to go below it?',
+  trend: 'Find the last candle that CLOSED through a swing. Which side did it break?',
   bos: 'First ask: did it close beyond the line? If not, it is a sweep. If it did, was that with or against the trend?',
   liquidity: 'Scan for two or more turns at almost exactly the same price.',
   fvg: 'For each big candle, check whether the wicks either side of it overlap. No overlap means a gap.',

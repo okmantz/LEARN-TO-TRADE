@@ -11,6 +11,8 @@ import { GUIDES } from './guides.js';
 import { player } from './anim.js';
 import { figures } from './figures.js';
 import { flowRail } from './flow.js';
+import { strategyCard } from './cards.js';
+import { CORE, pathKey, status } from './path.js';
 import { DRILLS } from './drills.js';
 import { CARDS, VIDEOS } from './content.js';
 import { SETUPS, market, analyze, analyzeSide } from './setups.js';
@@ -28,8 +30,7 @@ export function learnView(root, params) {
     seg([['strategies', 'Strategies'], ['concepts', 'Concepts'], ['videos', 'Videos']], tab, v => (location.hash = `#/learn/${v}`)));
   if (tab === 'strategies') {
     root.append(h('p', { class: 'lead' }, 'Each guide shows how the parts fit together, then walks a real chart one rule at a time.'),
-      h('div', { class: 'strategies' }, Object.entries(GUIDES).map(([k, g]) => h('a', { class: 'card strategy', href: `#/learn/strategy/${k}` },
-        h('h3', {}, g.name), h('p', {}, g.tagline), h('div', { class: 'flow' }, g.steps.map(s => h('span', {}, s.t)))))),
+      h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, current: pathKey() === k, status: status(k) }))),
       h('h2', { class: 'section' }, 'Reference'), h('div', { class: 'list' }, row('#/library', 'Course library', 'Playbooks, guides and research, readable offline')));
   } else if (tab === 'concepts') {
     const q = h('input', { type: 'search', placeholder: 'Search concepts, for example FVG', 'aria-label': 'Search concepts', oninput: () => render() }), list = h('div');
@@ -156,7 +157,7 @@ function guidePage(root, key, sub) {
     if (tab === 'charts') {
       const p = player(g.scene); cleanup.push(p); body.append(h('h2', { class: 'section' }, 'Watch the whole trade'), p.el);
       if (g.scene2) { const p2 = player(g.scene2); cleanup.push(p2); body.append(p2.el); }
-      body.append(h('h2', { class: 'section' }, 'From your handbooks'), h('p', { class: 'sub' }, 'Tap any page to enlarge it.'), figures(key === 'orb' ? 'guide-orb' : 'guide-' + key));
+      if (key !== 'orb') body.append(h('h2', { class: 'section' }, 'From your handbooks'), h('p', { class: 'sub' }, 'Tap any page to enlarge it.'), figures('guide-' + key));
     } else if (tab === 'map') {
       body.append(h('article', { class: 'prose', html: g.idea }), h('h2', { class: 'section' }, 'How the parts connect'),
         h('ol', { class: 'pipeline' }, g.steps.map(s => h('li', {}, h('div', { class: 'pipe-head' }, h('strong', {}, s.t), s.tf ? h('span', {}, s.tf) : ''),

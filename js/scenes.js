@@ -9,9 +9,9 @@ const band = (from, to, label) => ({ kind: 'band', from, to, label, color: 'acce
 const S = (n, say, ov = []) => ({ n, say, ov });
 
 const swingsC = k('100,102,99,101 101,104,100,103 103,108,102,106 106,107,103,104 104,105,101,102 102,103,97,99 99,102,98,101 101,105,100,104 104,111,103,109 109,110,105,106 106,107,102,103 103,104,100,101 101,106,101,105');
-const trendC = k('100,103,99,102 102,108,101,107 107,110,105,106 106,107,102,103 103,105,101,104 104,112,103,111 111,116,110,115 115,117,112,113 113,114,108,109 109,111,107,110 110,119,109,118 118,123,117,122 122,124,118,119 119,120,115,116 116,118,114,117 117,126,116,125');
-const bosC = k('100,104,99,103 103,110,102,108 108,109,104,105 105,106,101,102 102,105,101,104 104,109,103,108 108,112,107,109 109,110,106,107 107,109,105,108 108,116,107,115 115,118,113,117');
-const chochC = k('100,104,99,103 103,110,102,108 108,109,103,105 105,116,104,114 114,118,112,113 113,114,109,110 110,115,109.8,114 114,121,113,119 119,120,115,116 116,117,111,112 112,113,103,105 105,108,102,106');
+const trendC = k('100,102,99,101 101,106,100,105 105,110,104,108 108,108.5,105,106 106,106.5,103,104 104,105,101,102 102,107,101.5,106 106,112,105,111 111,115,110,114 114,118,113,116 116,117,112,113 113,114,110,111 111,112,108,109 109,115,108.5,114 114,121,113,119 119,124,118,123 123,127,122,125 125,126,121,122 122,123,119,120 120,121,117,118 118,122,117.5,121 121,129,120,128 128,131,127,130');
+const bosC = k('100,102,99,101 101,106,100,105 105,110,104,108 108,108.5,105,106 106,106.5,103,104 104,105,101,102 102,107,101.5,106 106,112,105,111 111,115,110,114 114,118,113,116 116,117,112,113 113,114,110,111 111,112,108,109 109,119.5,108.5,116 116,122,115,121 121,124,120,123');
+const chochC = k('100,102,99,101 101,106,100,105 105,110,104,108 108,108.5,105,106 106,106.5,103,104 104,105,101,102 102,107,101.5,106 106,112,105,111 111,115,110,114 114,118,113,116 116,117,112,113 113,114,110,111 111,112,108,109 109,115,108.5,114 114,121,113,119 119,124,118,123 123,124,117,118 118,119,112,113 113,114,107,107.5 107.5,110,105,106');
 const sweepC = k('110,111,106,107 107,108,100,104 104,109,103,108 108,112,107,110 110,111,105,106 106,107,102,103 103,104,97,102 102,110,101,109 109,115,108,114');
 const liqC = k('100,104,99,103 103,110,102,106 106,107,101,102 102,106,101,105 105,109.9,104,107 107,108,103,104 104,108,103,107 107,113,106,108 108,109,100,101 101,102,95,96');
 const fvgC = k('100,103,99,102 102,104,101,103 103,116,102,115 115,119,110,118 118,120,115,116 116,117,108,110 110,113,107,112 112,122,111,121');
@@ -57,22 +57,22 @@ export const SCENES = {
     S(4, 'On MNQ, 13 points x $2 = $26 per contract. With $260 of risk, trade 10 contracts.', [seg(1, 95, 'Stop 95', 'down')]),
     S(4, 'A 1:2 target is 26 points above entry: 134. That is +2R. A stop is -1R.', [seg(3, 134, 'Target +2R', 'up'), seg(1, 95, 'Stop -1R', 'down'), seg(3, 108, 'Entry', 'accent')])] },
   swings: { title: 'Finding swing points', tf: '15m', candles: swingsC, steps: [
-    S(3, 'Price is rising. Is the third candle a swing high? We cannot know yet: nothing has closed to its right.', [focus(2, '?')]),
-    S(4, 'The next candle closed with a lower high. The third candle is now higher than both neighbours: a swing high.', [mark(2, 'above', 'SH', 'down')]),
-    S(7, 'Here the low is strictly lower than the lows on both sides: a swing low.', [mark(2, 'above', 'SH', 'down'), mark(5, 'below', 'SL', 'up')]),
-    S(13, 'Swing points alternate: high, low, high, low. Structure is read from this sequence.', [mark(2, 'above', 'SH', 'down'), mark(5, 'below', 'SL', 'up'), mark(8, 'above', 'SH', 'down'), mark(11, 'below', 'SL', 'up')])] },
+    S(3, 'Price is rising. Is the third candle a swing high? We cannot know yet.', [focus(2, '?')]),
+    S(6, 'Three candles in a row failed to go above it. That pullback confirms the swing high.', [mark(2, 'above', 'H', 'down')]),
+    S(9, 'From there the lowest wick is tracked. Three candles that fail to go below it confirm the swing low.', [mark(2, 'above', 'H', 'down'), mark(5, 'below', 'L', 'up')]),
+    S(13, 'Highs and lows always alternate, and each new one is compared with the last of its kind: HH, LH, HL or LL.', [mark(2, 'above', 'H', 'down'), mark(5, 'below', 'L', 'up'), mark(8, 'above', 'HH', 'up')])] },
   trend: { title: 'Higher highs, higher lows', tf: '15m', candles: trendC, steps: [
-    S(5, 'First swing high and first swing low.', [mark(2, 'above', 'H'), mark(4, 'below', 'L')]),
-    S(10, 'The next high is higher (HH) and the next low is higher (HL). That is an uptrend.', [mark(2, 'above', 'H'), mark(4, 'below', 'L'), mark(7, 'above', 'HH', 'up'), mark(9, 'below', 'HL', 'up')]),
-    S(16, 'It repeats. While this holds, look for longs from the higher lows.', [mark(2, 'above', 'H'), mark(4, 'below', 'L'), mark(7, 'above', 'HH', 'up'), mark(9, 'below', 'HL', 'up'), mark(12, 'above', 'HH', 'up'), mark(14, 'below', 'HL', 'up')])] },
+    S(9, 'A swing high, a three candle pullback, a swing low. Then a close above the high turns structure bullish.', [mark(2, 'above', 'H'), mark(5, 'below', 'L'), seg(2, 110, 'CHoCH', 'up', 7)]),
+    S(16, 'The next high is higher (HH), the low holds higher (HL), and price closes through again: BOS.', [mark(2, 'above', 'H'), mark(5, 'below', 'L'), mark(9, 'above', 'HH', 'up'), mark(12, 'below', 'HL', 'up'), seg(9, 118, 'BOS', 'up', 14)]),
+    S(23, 'It repeats. While closes keep breaking highs, look for longs from the higher lows.', [mark(9, 'above', 'HH', 'up'), mark(12, 'below', 'HL', 'up'), mark(16, 'above', 'HH', 'up'), mark(19, 'below', 'HL', 'up'), seg(16, 127, 'BOS', 'up', 21)])] },
   bos: { title: 'Break of structure', tf: '15m', candles: bosC, steps: [
-    S(6, 'A swing high at 110. It is the level to beat.', [seg(1, 110, 'Swing high')]),
-    S(7, 'This candle wicks to 112 but closes at 109. That is not a break.', [seg(1, 110, 'Swing high'), focus(6, 'wick only')]),
-    S(11, 'Now a candle closes at 115, above every prior high. Break of structure: the trend continues.', [seg(1, 112, 'Broken on the close', 'up', 9), focus(9, 'BOS')])] },
+    S(13, 'Structure is bullish and a swing high at 118 is confirmed. It is the level to beat.', [seg(9, 118, 'Swing high')]),
+    S(14, 'This candle wicks to 119.5 but closes at 116. That is a sweep, not a break.', [seg(9, 118, 'Swing high'), focus(13, 'wick only')]),
+    S(16, 'Now a candle closes at 121, above the level. Break of structure: the trend continues.', [seg(9, 118, 'Broken on the close', 'up', 14), focus(14, 'BOS')])] },
   choch: { title: 'Change of character', tf: '15m', candles: chochC, steps: [
-    S(8, 'An uptrend: higher highs and higher lows. The last higher low is 109.', [seg(5, 109, 'Last higher low'), mark(7, 'above', 'HH', 'up'), mark(5, 'below', 'HL', 'up')]),
-    S(10, 'Price pulls back toward it. Nothing has changed yet.', [seg(5, 109, 'Last higher low')]),
-    S(11, 'This candle closes at 105, below the higher low. Change of character: first warning of a turn.', [seg(5, 109, 'Closed through', 'down', 10), focus(10, 'CHoCH')])] },
+    S(16, 'An uptrend: higher highs and higher lows. The last confirmed higher low is 108.', [seg(12, 108, 'Last higher low'), mark(9, 'above', 'HH', 'up'), mark(12, 'below', 'HL', 'up')]),
+    S(18, 'Price pulls back toward it. Nothing has changed yet.', [seg(12, 108, 'Last higher low')]),
+    S(20, 'This candle closes at 107.5, below the higher low. Change of character: the first warning of a turn.', [seg(12, 108, 'Closed through', 'down', 18), focus(18, 'CHoCH')])] },
   sweep: { title: 'A liquidity sweep', tf: '5m', candles: sweepC, steps: [
     S(5, 'A clear swing low at 100. Sell stops are likely resting under it.', [seg(1, 100, 'Liquidity', 'accent')]),
     S(7, 'Price drops to 97, triggering those stops, then closes back at 102. A sweep, not a break.', [seg(1, 100, 'Swept', 'accent'), focus(6, 'sweep')]),
@@ -117,11 +117,11 @@ export const SCENES = {
     S(11, 'Then London reverses and sweeps the Asia low before New York.', [band(5, 8, 'London'), seg(0, 98, 'Asia low'), focus(9, 'sweep')]),
     S(13, 'New York drives the other way. Knowing which levels are already taken tells you what is left.', [band(10, 12, 'New York'), seg(0, 98, 'Taken'), seg(5, 108, 'London high')])] },
   orb: { title: 'Opening range breakout', tf: '5m', candles: orbC, steps: [
-    S(3, 'The first three 5m candles, 09:30 to 09:45, form the opening range.', [box(0, 99, 106, 'Opening range', 'accent', 2)]),
+    S(3, 'The first three 5m candles, 09:30 to 09:45, form the opening range. Together they closed green, so only a long is possible.', [box(0, 99, 106, 'Opening range', 'accent', 2)]),
     S(5, 'Price moves inside the range. No trade.', [box(0, 99, 106, 'Opening range', 'accent')]),
     S(6, 'This candle wicks to 107 but closes at 105, inside. Still no trade.', [box(0, 99, 106, 'Range', 'accent'), focus(5, 'wick only')]),
-    S(7, 'A close at 107.5, above 106. That is the breakout: long, stop below 99.', [box(0, 99, 106, 'Range', 'accent'), focus(6, 'close'), seg(6, 98.75, 'Stop', 'down')]),
-    S(10, 'Risk is 8.75 points, so a 2R target is 125. Set both before the outcome is known.', [box(0, 99, 106, 'Range', 'accent'), seg(6, 107.5, 'Entry', 'accent'), seg(6, 98.75, 'Stop', 'down'), seg(6, 125, 'Target 2R', 'up')])] },
+    S(7, 'The first close outside is at 107.5, above 106. With yesterday above its 20-day average, this is the entry: stop below 99.', [box(0, 99, 106, 'Range', 'accent'), focus(6, 'close'), seg(6, 98.75, 'Stop', 'down')]),
+    S(10, 'Risk is 8.75 points, so the 0.5R target is 111.9. Set both together, then hands off.', [box(0, 99, 106, 'Range', 'accent'), seg(6, 107.5, 'Entry', 'accent'), seg(6, 98.75, 'Stop', 'down'), seg(6, 111.9, 'Target 0.5R', 'up')])] },
   midpoint: { title: 'DTR: midpoint and 0.50', tf: '30m and 3m', candles: midC, steps: [
     S(3, 'A large bullish M30 candle, open 100, close 120. It agrees with a bullish macro.', [focus(2, 'M30')]),
     S(3, 'Body midpoint: (100 + 120) / 2 = 110. This is the area to watch.', [seg(2, 110, 'Midpoint 110', 'up')]),

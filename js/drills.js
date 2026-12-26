@@ -29,7 +29,7 @@ async function search(tfs, len, find, tries = 60) {
   for (let t = 0; t < tries; t++) {
     if (t % 8 === 0) s = await sample(tfs, len);
     const max = s.bars.length - len - 1; if (max < 1) continue;
-    const a = rnd(max), q = find(s.bars.slice(a, a + len), s);
+    const a = rnd(max), q = find(s.bars.slice(a, a + len), s, a);
     if (q) return { tf: s.tf, label: s.label, sym: s.sym, decimals: s.sym === 'GC' ? 1 : 2, m1: s.m1, ...q };
   }
   throw new Error('Could not build a question, try again');
@@ -38,46 +38,45 @@ const mark = (i, pos, color, label) => ({ kind: 'mark', i, pos, color, label });
 const box = (from, to, bot, top, color, label) => ({ kind: 'box', from, to, bot, top, color, label });
 const seg_ = (from, to, price, color, label, dash = true) => ({ kind: 'seg', from, to, price, color, label, dash });
 
+// Swings, breaks and sweeps are read by the SMC engine over the whole loaded history, then cut to the window shown.
+const swingsIn = (all, a, len) => all.filter(p => p.i >= a && p.i < a + len && p.at < a + len).map(p => ({ ...p, i: p.i - a }));
+const eventsIn = (all, a, len) => all.filter(e => e.k >= a && e.k < a + len).map(e => ({ ...e, k: e.k - a, from: e.from - a }));
+const biasBefore = (all, k) => { const e = all.filter(x => x.k < k && x.type !== 'sweep').pop(); return e ? e.dir : null; };
+const EVENT_WHY = { BOS: 'It closed beyond a confirmed swing in the direction structure was already going: continuation.', CHoCH: 'It closed beyond a confirmed swing against the direction structure was going: the first sign of a change in control.', sweep: 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' };
 function swingDrill(type) {
-  return () => search([5, 15, 60], 40, bars => {
-    const t = E.pivots(bars, 1).filter(p => p.type === type).map(p => p.i);
-    if (t.length < 4 || t.length > 11) return null;
+  return () => search([5, 15, 60], 44, (bars, s, a) => {
+    const sw = swingsIn(E.smc(s.bars).swings, a, bars.length), t = sw.filter(p => p.type === type);
+    if (t.length < 3 || t.length > 7) return null;
     const pos = type === 'H' ? 'above' : 'below';
-    return { bars, kind: 'tapMany', targets: t, pos, prompt: `Tap every swing ${type === 'H' ? 'high' : 'low'}.`,
-      explain: `A swing ${type === 'H' ? 'high is a candle whose high is strictly above' : 'low is a candle whose low is strictly below'} the candle on each side. Equal prices do not count, and the newest candle cannot be a swing until the next one closes.` };
+    return { bars, kind: 'tapMany', targets: t.map(p => p.i), pos, prompt: `Tap every confirmed swing ${type === 'H' ? 'high' : 'low'}.`,
+      reveal: sw.map(p => mark(p.i, p.type === 'H' ? 'above' : 'below', 'ink', p.label)),
+      explain: `A swing ${type === 'H' ? 'high' : 'low'} is confirmed once three candles in a row fail to go ${type === 'H' ? 'above' : 'below'} it. Highs and lows alternate, and one-candle wiggles are ignored.` };
   });
 }
 export const DRILLS = [
   { id: 'highs', group: 'Structure', name: 'Swing highs', level: 'Beginner', make: swingDrill('H') },
   { id: 'lows', group: 'Structure', name: 'Swing lows', level: 'Beginner', make: swingDrill('L') },
   { id: 'trend', group: 'Structure', name: 'Read the trend', level: 'Beginner', make: () => {
-    const want = pick(['up', 'down', 'range']);
-    return search([5, 15, 60], 60, bars => {
-      const sw = E.swings(bars, 3); if (sw.length < 5 || E.trendFrom(sw) !== want) return null;
-      const H = sw.filter(s => s.type === 'H').slice(-2), L = sw.filter(s => s.type === 'L').slice(-2);
-      return { bars, kind: 'choice', prompt: 'Using the last two major highs and lows, what is the structure?', options: [['up', 'Uptrend'], ['down', 'Downtrend'], ['range', 'No clear trend']], answer: want,
-        reveal: [...H.map((s, n) => mark(s.i, 'above', 'ink', n ? (H[1].price > H[0].price ? 'HH' : 'LH') : 'H')), ...L.map((s, n) => mark(s.i, 'below', 'ink', n ? (L[1].price > L[0].price ? 'HL' : 'LL') : 'L'))],
-        explain: 'Higher highs with higher lows is an uptrend. Lower highs with lower lows is a downtrend. A mix is not a trend. Major swings here use three candles on each side.' };
+    const want = pick(['up', 'down']);
+    return search([5, 15, 60], 70, (bars, s, a) => {
+      const st = E.smc(s.bars), sw = swingsIn(st.swings, a, bars.length), end = a + bars.length;
+      const ev = st.events.filter(e => e.k < end && e.type !== 'sweep').pop();
+      if (!ev || ev.dir !== want || ev.from < a || sw.length < 4) return null;
+      return { bars, kind: 'choice', prompt: 'Which way is market structure pointing at the right edge?', options: [['up', 'Bullish'], ['down', 'Bearish']], answer: want,
+        reveal: [...sw.map(p => mark(p.i, p.type === 'H' ? 'above' : 'below', 'ink', p.label)), seg_(ev.from - a, ev.k - a, ev.price, ev.dir, ev.type)],
+        explain: `Direction comes from the last CLOSE through a confirmed swing: here a ${ev.type} ${want === 'up' ? 'above a swing high' : 'below a swing low'}. Wicks and small pullbacks do not change it.` };
     });
   } },
   { id: 'bos', group: 'Structure', name: 'BOS, CHoCH or sweep', level: 'Intermediate', make: () => {
     const want = pick(['BOS', 'CHoCH', 'sweep']);
-    return search([5, 15, 60], 70, bars => {
-      for (let k = 35; k < bars.length; k++) {
-        const sw = E.swings(bars.slice(0, k), 2), t = E.trendFrom(sw); if (t === 'range') continue;
-        const H = sw.filter(s => s.type === 'H').pop(), L = sw.filter(s => s.type === 'L').pop();
-        const b = bars[k], up = b.h > H.price, dn = b.l < L.price; if (up === dn) continue;
-        const s = up ? H : L;
-        if (bars.slice(s.i + 1, k).some(x => up ? x.h > s.price : x.l < s.price)) continue; // only the first trade through counts
-        const closed = up ? b.c > s.price : b.c < s.price;
-        const kind = !closed ? 'sweep' : (up === (t === 'up') ? 'BOS' : 'CHoCH');
-        if (kind !== want) continue;
-        return { bars: bars.slice(0, k + 1), kind: 'choice', prompt: `Structure was in ${t === 'up' ? 'an uptrend' : 'a downtrend'}. What did the last candle do at the marked swing ${up ? 'high' : 'low'}?`,
-          overlays: [seg_(s.i, undefined, s.price, 'ink', `Swing ${up ? 'high' : 'low'}`), { kind: 'focus', i: k }],
-          options: [['BOS', 'Break of structure'], ['CHoCH', 'Change of character'], ['sweep', 'Liquidity sweep']], answer: kind,
-          explain: kind === 'sweep' ? 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' : kind === 'BOS' ? 'It closed beyond the swing in the direction of the existing trend: continuation.' : 'It closed beyond the swing against the existing trend: the first sign of a change in control.' };
-      }
-      return null;
+    return search([5, 15, 60], 70, (bars, s, a) => {
+      const all = E.smc(s.bars).events, e = eventsIn(all, a, bars.length).find(x => x.type === want && x.k >= 35 && x.from >= 0);
+      if (!e) return null;
+      const bias = biasBefore(all, e.k + a); if (!bias || all.filter(x => x.k === e.k + a).length !== 1) return null;
+      const up = e.dir === 'up';
+      return { bars: bars.slice(0, e.k + 1), kind: 'choice', prompt: `Structure was ${bias === 'up' ? 'bullish' : 'bearish'}. What did the last candle do at the marked swing ${up ? 'high' : 'low'}?`,
+        overlays: [seg_(e.from, undefined, e.price, 'ink', `Swing ${up ? 'high' : 'low'}`), { kind: 'focus', i: e.k }],
+        options: [['BOS', 'Break of structure'], ['CHoCH', 'Change of character'], ['sweep', 'Liquidity sweep']], answer: want, explain: EVENT_WHY[want] };
     });
   } },
   { id: 'liquidity', group: 'Liquidity', name: 'Equal highs and lows', level: 'Intermediate', make: () => search([5, 15], 48, bars => {
@@ -162,21 +161,21 @@ export const DRILLS = [
       const s = await sample([5], 0, ['NQ', 'ES']), day = s.bars.filter(b => D.tradingDay(b.t) === s.day.d);
       const i0 = day.findIndex(b => D.etMin(b.t) === 570); if (i0 < 20 || day.length < i0 + 30) continue;
       const bars = day.slice(i0 - 18, i0 + 27), or = bars.slice(18, 21), hi = Math.max(...or.map(b => b.h)), lo = Math.min(...or.map(b => b.l));
-      const k = bars.findIndex((b, i) => i > 20 && (b.c > hi || b.c < lo)); if (k < 0 || k > 40) continue;
+      const k = bars.findIndex((b, i) => i > 20 && (b.c > hi || b.c < lo)); if (k < 0 || k > 35) continue; // closes by 11:00
       return { tf: 5, label: s.label, sym: s.sym, m1: s.m1, bars, kind: 'tapOne', targets: [k], prompt: 'The 09:30 to 09:45 ET range is boxed. Tap the first candle that confirms a breakout.',
         overlays: [box(18, 20, lo, hi, 'accent', 'Opening range'), seg_(20, undefined, hi, 'ink', 'OR high'), seg_(20, undefined, lo, 'ink', 'OR low')],
         reveal: [{ kind: 'focus', i: k }], explain: 'A breakout needs a candle close outside the range. Wicks through the level do not count.' };
     }
     throw new Error('Could not build a question, try again');
   } },
-  { id: 'tap-sweep', group: 'Liquidity', name: 'Spot the sweep', level: 'Intermediate', make: () => search([5, 15], 44, bars => {
-    const ev = E.structure(bars, 2).filter(e => e.type === 'sweep' && e.k > 15); if (ev.length !== 1) return null;
-    return { bars, kind: 'tapOne', targets: [ev[0].k], prompt: 'Tap the candle that swept a swing point: traded through it and closed back.', reveal: [seg_(ev[0].from, ev[0].k, ev[0].price, 'accent', 'Swept'), { kind: 'focus', i: ev[0].k }], explain: 'A sweep trades beyond the level and closes back on the original side. Find the level first, then the wick.' };
+  { id: 'tap-sweep', group: 'Liquidity', name: 'Spot the sweep', level: 'Intermediate', make: () => search([5, 15], 44, (bars, s, a) => {
+    const ev = eventsIn(E.smc(s.bars).events, a, bars.length).filter(e => e.type === 'sweep' && e.k > 15); if (ev.length !== 1 || ev[0].from < 0) return null;
+    return { bars, kind: 'tapOne', targets: [ev[0].k], prompt: 'Tap the candle that swept a confirmed swing: traded through it and closed back.', reveal: [seg_(ev[0].from, ev[0].k, ev[0].price, 'accent', 'Swept'), { kind: 'focus', i: ev[0].k }], explain: 'A sweep trades beyond the level and closes back on the original side. Find the level first, then the wick.' };
   }) },
-  { id: 'tap-choch', group: 'Structure', name: 'Spot the change of character', level: 'Intermediate', make: () => search([5, 15, 60], 50, bars => {
-    const ev = E.structure(bars, 2).filter(e => e.k > 20), ch = ev.filter(e => e.type === 'CHoCH'); if (ch.length !== 1) return null;
-    const e = ch[0]; if (E.trendFrom(E.swings(bars.slice(0, e.k), 2)) !== (e.dir === 'up' ? 'down' : 'up')) return null;
-    return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the swing that was protecting the trend.' };
+  { id: 'tap-choch', group: 'Structure', name: 'Spot the change of character', level: 'Intermediate', make: () => search([5, 15, 60], 50, (bars, s, a) => {
+    const all = E.smc(s.bars).events, ch = eventsIn(all, a, bars.length).filter(e => e.k > 20 && e.type === 'CHoCH'); if (ch.length !== 1 || ch[0].from < 0 || !biasBefore(all, ch[0].k + a)) return null;
+    const e = ch[0];
+    return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the confirmed swing that was protecting the trend.' };
   }) },
   { id: 'tap-displacement', group: 'Zones', name: 'Spot displacement', level: 'Beginner', make: () => search([3, 5, 15], 40, bars => {
     const a = E.atr(bars), score = bars.map((b, i) => [i > 14 ? Math.abs(b.c - b.o) / a[i - 1] : 0, i]).sort((x, y) => y[0] - x[0]);

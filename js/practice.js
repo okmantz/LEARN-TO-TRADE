@@ -65,24 +65,26 @@ export function casesView(id) {
 
 // ---- graded identification on real charts ----
 const boxOv = (from, to, z, color, label) => ({ kind: 'box', from, to, bot: z.bot, top: z.top, color, label });
-const events = (bars, type) => E.structure(bars, 2).filter(e => e.type === type);
 const eventTask = (type, name) => ({
   mode: 'tap', ask: `Tap every candle that printed a ${name}.`,
-  build(bars) {
-    const all = events(bars, type), t = all.filter(e => e.k > 14); if (!t.length || t.length > 4) return null;
+  build(bars, hist, a) {
+    const all = E.smc(hist).events.filter(e => e.type === type && e.k >= a && e.k < a + bars.length).map(e => ({ ...e, k: e.k - a, from: Math.max(0, e.from - a) }));
+    const t = all.filter(e => e.k > 14); if (!t.length || t.length > 4) return null;
     return { targets: t.map(e => ({ i: e.k, ov: [{ kind: 'seg', from: e.from, to: e.k, price: e.price, color: type === 'sweep' ? 'accent' : e.dir, label: type === 'sweep' ? 'Swept' : type, dash: type === 'sweep' }] })), neutral: all.filter(e => e.k <= 14).map(e => e.k) };
   },
-  explain: type === 'sweep' ? 'A sweep trades beyond a swing and closes back on the original side.' : type === 'BOS' ? 'A break of structure is the first close beyond a swing, in the direction structure was already going. Swings here use two candles each side.' : 'A change of character is the first close beyond a swing against the direction structure was going. Swings here use two candles each side.',
+  explain: type === 'sweep' ? 'A sweep trades beyond a confirmed swing and closes back on the original side.' : type === 'BOS' ? 'A break of structure is the first close beyond a confirmed swing, in the direction structure was already going. A swing needs a three candle pullback.' : 'A change of character is the first close beyond a confirmed swing against the direction structure was going. A swing needs a three candle pullback.',
 });
+const swingsIn = (hist, a, len) => E.smc(hist).swings.filter(p => p.i >= a && p.i < a + len && p.at < a + len).map(p => ({ ...p, i: p.i - a }));
 const TASKS = {
   swings: () => { const type = rnd(2) ? 'H' : 'L', word = type === 'H' ? 'high' : 'low'; return {
-    mode: 'tap', n: 40, ask: `Tap every swing ${word}.`,
-    build(bars) { const p = E.pivots(bars, 1).filter(x => x.type === type); return p.length < 4 || p.length > 12 ? null : { targets: p.map(x => ({ i: x.i, ov: [{ kind: 'mark', i: x.i, pos: type === 'H' ? 'above' : 'below', color: 'ink' }] })), neutral: [] }; },
-    explain: `A swing ${word} is strictly ${type === 'H' ? 'higher' : 'lower'} than the candle on each side.` }; },
+    mode: 'tap', n: 44, ask: `Tap every confirmed swing ${word}.`,
+    build(bars, hist, a) { const p = swingsIn(hist, a, bars.length).filter(x => x.type === type); return p.length < 3 || p.length > 8 ? null : { targets: p.map(x => ({ i: x.i, ov: [{ kind: 'mark', i: x.i, pos: type === 'H' ? 'above' : 'below', color: 'ink', label: x.label }] })), neutral: [] }; },
+    explain: `A swing ${word} is confirmed once three candles in a row fail to go ${type === 'H' ? 'above' : 'below'} it.` }; },
   trend: () => ({
-    mode: 'choice', n: 60, ask: 'Using the major swings, which way is this chart trending?', options: [['up', 'Uptrend'], ['down', 'Downtrend'], ['range', 'No clear trend']],
-    build(bars) { const sw = E.swings(bars, 3); if (sw.length < 5) return null; return { answer: E.trendFrom(sw), ov: sw.slice(-6).map(s => ({ kind: 'mark', i: s.i, pos: s.type === 'H' ? 'above' : 'below', color: 'ink', label: s.type })) }; },
-    explain: 'Compare the last two major highs and the last two major lows. Both rising is up, both falling is down, anything mixed is not a trend.' }),
+    mode: 'choice', n: 70, ask: 'Which way is market structure pointing?', options: [['up', 'Bullish'], ['down', 'Bearish']],
+    build(bars, hist, a) { const sw = swingsIn(hist, a, bars.length), ev = E.smc(hist).events.filter(e => e.k < a + bars.length && e.type !== 'sweep').pop();
+      if (!ev || ev.from < a || sw.length < 4) return null; return { answer: ev.dir, ov: [...sw.map(s => ({ kind: 'mark', i: s.i, pos: s.type === 'H' ? 'above' : 'below', color: 'ink', label: s.label })), { kind: 'seg', from: ev.from - a, to: ev.k - a, price: ev.price, color: ev.dir, label: ev.type }] }; },
+    explain: 'The direction of the last close through a confirmed swing sets the bias. Above a swing high is bullish, below a swing low is bearish.' }),
   BOS: () => eventTask('BOS', 'break of structure'),
   CHoCH: () => eventTask('CHoCH', 'change of character'),
   sweep: () => eventTask('sweep', 'liquidity sweep'),
@@ -122,7 +124,7 @@ export function identifyView(conceptId, tf = 15) {
       const all = D.aggregate(await D.loadWindow(sym, day.d, interval >= 30 ? 1 : 0), interval);
       const first = all.findIndex(b => D.tradingDay(b.t) === day.d); if (first < 0) continue;
       const from = Math.max(0, first + rnd(20)), slice = all.slice(from, from + len); if (slice.length < len) continue;
-      const found = task.build(slice); if (!found) continue;
+      const found = task.build(slice, all, from); if (!found) continue;
       if (mine !== run || !view.box.isConnected) return;
       data = found; bars = slice;
       const chart = view.make({ decimals: sym === 'GC' ? 1 : 2, magnet: task.mode !== 'box' });
@@ -188,7 +190,7 @@ export function identifyView(conceptId, tf = 15) {
 
 // ---- run a strategy's checklist yourself on a real chart ----
 // the timeframe each rule is read on
-export const RULE_TF = { orb: { range: 5, break: 5, chase: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, tap: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1, tap: 1, room: 15 }, dtr: { h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3, room: 30 } };
+export const RULE_TF = { orb: { range: 5, trend: 1440, colour: 15, break: 5, chase: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, tap: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1, tap: 1, room: 15 }, dtr: { h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3, room: 30 } };
 
 export function decideView(key, { coach = false } = {}) {
   const view = lessonChart(), tfs = h('div', { class: 'tfs' }), panel = h('div', { 'aria-live': 'polite' }), cap = h('p', { class: 'sub' });

@@ -6,7 +6,7 @@ import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
 import { toolbar, place } from './tools.js';
-import { SETUPS, market, analyze, analyzeSide, keyLevels, pt } from './setups.js';
+import { SETUPS, market, analyze, analyzeSide, keyLevels, priorCloses, pt } from './setups.js';
 import { simulate, playModel, beTriggerFor } from './outcome.js';
 import { checklistPanel } from './checklist.js';
 import { BRUSHUP, brushupHtml } from './brushup.js';
@@ -29,7 +29,7 @@ export function stats(key) {
   return { n: a.length, graded: graded.length, read: pct(graded.filter(x => x.ok).length, graded.length), trades: trades.length, total, avgR: trades.length ? total / trades.length : null,
     win: pct(trades.filter(x => x.r > 0).length, trades.length), wait: pct(waits.filter(x => x.ok).length, waits.length), proc: graded.length ? Math.round(graded.reduce((s, x) => s + x.proc, 0) / graded.length) : null };
 }
-const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', break: 'No fresh close outside the range', chase: 'Chasing', tap: 'Entering before the pullback to the zone', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
+const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', colour: 'Range candle colour disagrees', break: 'No fresh close outside the range', chase: 'Chasing', tap: 'Entering before the pullback to the zone', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
 export function topMistakes(n = 3) {
   const count = {};
   for (const x of state.tradeDrills.slice(-100)) for (const m of x.mistakes) count[m] = (count[m] || 0) + 1;
@@ -165,7 +165,8 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     chart = new Chart(chartEl, { decimals: dec(), tz: state.settings.tz, hideDate: true, drawings: q.drawings });
     if (q.key === 'dtr') chart.fibSet = [0, .5, 1]; // DTR textbook: 0 / 0.50 / 1 only
     if (cfg) { q.list = checklistPanel(q.key); wrap.insertBefore(q.list.el, chartEl); }
-    wrap.append(toolbar(chart, [h('button', { type: 'button', class: 'tool', 'aria-label': 'Show previous day and session levels', 'aria-pressed': 'false', onclick: e => { q.hint = !q.hint; e.currentTarget.classList.toggle('on', q.hint); e.currentTarget.setAttribute('aria-pressed', String(q.hint)); show(); } }, icon('eye', 19), h('span', {}, 'Levels'))]), panel);
+    wrap.append(toolbar(chart, [h('button', { type: 'button', class: 'tool', 'aria-label': 'Show previous day and session levels', 'aria-pressed': 'false', onclick: e => { q.hint = !q.hint; e.currentTarget.classList.toggle('on', q.hint); e.currentTarget.setAttribute('aria-pressed', String(q.hint)); show(); } }, icon('eye', 19), h('span', {}, 'Levels')),
+      h('button', { type: 'button', class: 'tool', 'aria-label': 'Show market structure: swings, BOS and CHoCH', 'aria-pressed': 'false', onclick: e => { q.struct = !q.struct; e.currentTarget.classList.toggle('on', q.struct); e.currentTarget.setAttribute('aria-pressed', String(q.struct)); show(); } }, icon('layers', 19), h('span', {}, 'Structure'))]), panel);
     chart.onTap = ({ price }) => {
       if (q.done || !q.pick) return;
       const p = E.roundTick(price, q.tick), long = q.pick === 'long';
@@ -195,10 +196,15 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     const ov = [];
     if (q.hint) { const t = q.m1[market(q.m1, q.from, q.tick).start].t; for (const l of keyLevels(market(q.m1, q.cur, q.tick))) ov.push({ kind: 'seg', t, price: l.price, label: l.name, color: 'ink', dash: true }); }
     ov.push(...(q.overlay || []), ...(q.marks || []).filter(m => m.at <= to));
+    if (q.struct) { const st = E.smc(chart.bars);
+      for (const e of st.events.filter(e => e.type !== 'sweep').slice(-4)) ov.push({ kind: 'seg', from: e.from, to: e.k, price: e.price, color: e.dir, label: e.type });
+      for (const p of st.swings.slice(-10)) ov.push({ kind: 'mark', i: p.i, pos: p.type === 'H' ? 'above' : 'below', color: 'ink', label: p.label }); }
     chart.overlays = place(chart, ov);
     for (const l of chart.lines) if (l.key === 'entry') l.from = chart.tToIdx(q.m1[q.from].t);
     const b = q.m1[q.cur];
     ctx.replaceChildren(h('strong', {}, `${q.sym}, ${chart.fmtTime.call({ tz: chart.tz, hideDate: true, tfSec: 60 }, b.t + 60, true)}`), q.macro ? ` Assume your macro is ${q.macro === 'long' ? 'bullish' : 'bearish'}.` : q.done ? '' : ' The last candle has just closed.');
+    // the ORB trend filter needs daily closes, which the intraday chart cannot show
+    if (q.key === 'orb') { const c = priorCloses(q.m1, q.cur); if (c.length === 20) ctx.append(` Yesterday closed ${fmt(c[19])}; its 20-day average is ${fmt(c.reduce((a, b) => a + b, 0) / 20)}.`); }
     chart.draw();
   }
   function lines() {
@@ -230,11 +236,11 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     panel.replaceChildren(
       h('p', { class: 'step' }, step),
       risk ? h('div', { class: 'ledger' }, ledger('Risk', `${fmt(risk)} pts`), ledger('Reward to risk', q.tp === null ? 'not set' : `1:${(Math.abs(q.tp - q.entry) / risk).toFixed(1)}`), ledger(`${spec.code} size`, `${Math.floor(max / (risk * spec.point))} max`)) : '',
-      risk ? h('div', { class: 'chips' }, [1, 1.5, 2, 3].map(n => h('button', { onclick: () => { q.tp = E.roundTick(q.entry + (long ? 1 : -1) * risk * n, q.tick); lines(); paintDock(); } }, `Target 1:${n}`))) : '',
+      risk ? h('div', { class: 'chips' }, (q.key === 'orb' ? [0.5, 1, 2] : [1, 1.5, 2, 3]).map(n => h('button', { onclick: () => { q.tp = E.roundTick(q.entry + (long ? 1 : -1) * risk * n, q.tick); lines(); paintDock(); } }, `Target 1:${n}`))) : '',
       q.tp !== null && q.key === 'dtr' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: q.be, onchange: e => (q.be = e.target.checked) }), h('span', {}, 'DTR halfway rule: move stop to entry halfway to target')) : '',
       q.tp !== null && q.key === 'm15' ? h('p', { class: 'note' }, 'Management simulated: 50% off halfway to target, stop to entry after the entry swing breaks.') : '',
       q.tp !== null && q.key === 'mslsd' ? h('p', { class: 'note' }, 'Management simulated: breakeven after the 2nd new 5m swing, then trail behind each new swing.') : '',
-      q.tp !== null && q.key === 'orb' ? h('p', { class: 'note' }, 'Management: leave stop and target alone.') : '',
+      q.tp !== null && q.key === 'orb' ? h('p', { class: 'note' }, 'Playbook target is 0.5R. Leave stop and target alone; flat at 16:00.') : '',
       q.tp !== null ? h('div', {}, h('p', { class: 'sub' }, 'Confidence in this read (1 guessing, 5 textbook)'),
         h('div', { class: 'chips' }, [1, 2, 3, 4, 5].map(n => h('button', { class: (q.confidence || 3) === n ? 'on' : '', onclick: () => { q.confidence = n; paintDock(); } }, String(n))))) : '',
       h('div', { class: 'order sticky' }, h('button', { class: 'btn', onclick: () => { q.pick = null; q.sl = q.tp = q.entry = null; lines(); paintDock(); } }, 'Cancel'),

@@ -5,7 +5,7 @@ import { aggregate, etMin, tradingDay, dayNum, bucketKey } from './data.js';
 import * as E from './engine.js';
 
 export const SETUPS = {
-  orb: { name: 'Opening Range Breakout', short: 'ORB', tfs: [15, 5, 1], tf: 5, minRR: 2 },
+  orb: { name: 'Classic Opening Range Breakout', short: 'ORB', tfs: [1440, 15, 5], tf: 5, minRR: 0.5 },
   mslsd: { name: 'MS-LSD', short: 'MS-LSD', tfs: [240, 15, 5, 1], tf: 1, minRR: 3 },
   m15: { name: 'M15 Pro Trend', short: 'M15 Pro Trend', tfs: [15, 5, 1], tf: 1, minRR: 3 },
   dtr: { name: 'Dynamic Trading Range', short: 'DTR', tfs: [240, 30, 3], tf: 3, minRR: 0 },
@@ -71,13 +71,31 @@ const mark = (t, label) => ({ kind: 'focus', t, label });
 const rule = (id, label, pass, detail = '', ov = [], concept = '') => ({ id, label, pass: !!pass, detail, ov, concept });
 const fx = x => x.toFixed(2);
 
-function trendRule(mk, min, n, dir, label, concept = 'trend') {
-  const bars = mk.tf(min, 120), sw = E.swings(bars, n), t = E.trendFrom(sw);
-  const word = t === 'range' ? 'not trending' : t === 'up' ? 'in an uptrend' : 'in a downtrend';
-  const ov = sw.slice(-4).map(s => mark(bars[s.i].t, s.type));
-  return rule('trend', label, t === dir, `It is ${word}.`, ov, concept);
+// Direction comes from the SMC engine: the side of the last close through a confirmed swing.
+function trendRule(mk, min, count, dir, label, name, concept = 'trend') {
+  const bars = mk.tf(min, count), st = E.smc(bars), want = dir === 'up' ? 1 : -1;
+  const ov = st.swings.slice(-6).map(x => ({ kind: 'mark', t: bars[x.i].t, pos: x.type === 'H' ? 'above' : 'below', color: 'ink', label: x.label }));
+  const ev = last(st.events.filter(e => e.type !== 'sweep'));
+  if (ev) ov.push(line(bars[ev.from].t, ev.price, `${name} ${ev.type}`, ev.dir));
+  const word = st.bias > 0 ? 'bullish' : st.bias < 0 ? 'bearish' : 'undecided';
+  return rule('trend', label, st.bias === want, st.bias ? `${name} is ${word}: ${E.phase(st.streak)} phase.` : `No close through a confirmed ${name} swing yet.`, ov, concept);
 }
-const events = (bars, n, sinceT) => E.structure(bars, n).filter(e => bars[e.k].t >= sinceT).map(e => ({ ...e, t: bars[e.k].t, fromT: bars[e.from].t }));
+const events = (bars, sinceT) => E.smc(bars).events.filter(e => bars[e.k].t >= sinceT).map(e => ({ ...e, t: bars[e.k].t, fromT: bars[e.from].t }));
+// First trade through each confirmed swing low (long) or high (short): a sweep if that candle closed back.
+function sweeps(bars, long, sinceT) {
+  const out = [];
+  for (const p of E.smc(bars).swings) {
+    if (p.type !== (long ? 'L' : 'H')) continue;
+    for (let i = p.at + 1; i < bars.length; i++) {
+      const b = bars[i]; if (long ? b.l >= p.price : b.h <= p.price) continue;
+      if (b.t >= sinceT && (long ? b.c > p.price : b.c < p.price)) out.push({ t: b.t, fromT: bars[p.i].t, price: p.price });
+      break;
+    }
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+// Confirmed swing levels of one type that price has not traded through since.
+const untaken = (bars, type) => E.smc(bars).swings.filter(p => p.type === type && !bars.slice(p.i + 1).some(b => (type === 'H' ? b.h > p.price : b.l < p.price)));
 
 // Where the turn started: the last opposing candle at the extreme before a 1m break (the 1m order
 // block), or a 1m gap left by the impulse. `k` is the index of the breaking candle in `bars`.
@@ -107,27 +125,51 @@ function tapOf(bars, k, z, long) {
   return turned ? { pass: true, why: 'Price tapped the zone and the candle closed back your way.' } : { pass: false, why: 'Price is in the zone, but no reaction candle has closed yet.' };
 }
 
+// Regular-session (09:30 to 16:00 ET) closes of the days before this one, for the ORB trend filter.
+const rthCache = new WeakMap();
+export function priorCloses(m1, cur, n = 20) {
+  let days = rthCache.get(m1);
+  if (!days) {
+    days = [];
+    for (const b of m1) { const m = etMin(b.t); if (m < 570 || m >= 960) continue; const d = dayNum(b.t), z = days[days.length - 1]; if (z && z.d === d) z.c = b.c; else days.push({ d, c: b.c }); }
+    rthCache.set(m1, days);
+  }
+  const today = dayNum(m1[cur].t);
+  return days.filter(x => x.d < today).slice(-n).map(x => x.c);
+}
+
 // ---- strategies ----
+// The Classic ORB playbook: trend filter, range-candle colour, first 5m close outside by 11:00, 0.5R.
 function orb(mk, side) {
-  const long = side === 'long', or = mk.range(570, 585), done = mk.min >= 584 && or;
-  const rules = [rule('range', 'The 09:30 to 09:45 ET opening range is complete', done, done ? `Range ${fx(or.l)} to ${fx(or.h)}.` : 'The range is still forming or has not started.', [], 'orb')];
+  const long = side === 'long', s = long ? 1 : -1, or = mk.range(570, 585), done = mk.min >= 584 && or;
+  const rules = [rule('range', 'The 09:30 to 09:45 ET opening range is complete', done, done ? `High ${fx(or.h)}, low ${fx(or.l)}, width ${fx(or.h - or.l)}.` : 'The range is still forming or has not started.', [], 'orb')];
   if (!done) return { rules, plan: null };
   const m1 = mk.m1, t0 = m1[or.a].t, box = zone(t0, or.l, or.h, 'Opening range', 'accent');
+  rules[0].ov = [box];
+  const closes = priorCloses(m1, mk.cur), enough = closes.length === 20;
+  const sma = enough ? closes.reduce((a, b) => a + b, 0) / 20 : 0, y = closes[closes.length - 1];
+  const tov = enough ? [line(m1[0].t, sma, '20-day average', 'accent'), line(m1[0].t, y, 'Yesterday close', 'ink')] : [];
+  rules.push(rule('trend', `Yesterday closed ${long ? 'above' : 'below'} its 20-day average`, enough && (y - sma) * s > 0, !enough ? 'Not enough history loaded for a 20-day average.' : `Yesterday ${fx(y)}, average ${fx(sma)}: ${y > sma ? 'longs only' : y < sma ? 'shorts only' : 'no trade'} today.`, tov, 'trend'));
+  const open = m1[or.a].o, close = m1[or.z].c;
+  rules.push(rule('colour', `The 15-minute range candle is ${long ? 'green' : 'red'}`, (close - open) * s > 0, close === open ? 'It opened and closed at the same price: no trade.' : `It is ${close > open ? 'green' : 'red'}: opened ${fx(open)}, closed ${fx(close)}.`, [box], 'orb'));
   const edge = long ? or.h : or.l;
   const after = mk.tf(5, 120).filter(b => b.t >= t0 + 900);
-  const first = after.findIndex(b => long ? b.c > or.h : b.c < or.l);
   const firstAny = after.findIndex(b => b.c > or.h || b.c < or.l);
-  const flipped = firstAny >= 0 && firstAny !== first;
-  rules[0].ov = [box];
-  rules.push(rule('break', 'A 5m candle has just closed outside the range, for the first time', !flipped && first >= 0 && first >= after.length - 1, flipped ? 'The range already broke the other way first. Flipping sides is not the setup.' : first < 0 ? 'No 5m close outside the range on this side. A wick does not count.' : first >= after.length - 1 ? 'This candle is the first close outside.' : `The first close outside was ${after.length - 1 - first} candles ago. That entry has gone.`, [box, ...(first >= 0 ? [mark(after[first].t, 'Break')] : [])], 'orb'));
-  rules.push(rule('chase', 'Price is not stretched: within half a range of the edge', Math.abs(mk.price - edge) <= (or.h - or.l) * .5, 'A late entry makes the stop wide and the 2R target far. Half a range is the app\'s line for "too far".', [box], 'risk'));
+  const mine = firstAny >= 0 && (long ? after[firstAny].c > or.h : after[firstAny].c < or.l);
+  const fresh = firstAny >= 0 && firstAny === after.length - 1, inTime = firstAny >= 0 && etMin(after[firstAny].t) + 5 <= 660;
+  rules.push(rule('break', 'The first 5m close outside the range is on your side, just now, by 11:00', mine && fresh && inTime,
+    firstAny < 0 ? (mk.min + 1 >= 660 ? 'No 5m close outside the range by 11:00. Done for the day.' : 'No 5m candle has closed outside the range yet. A wick does not count.')
+      : !mine ? 'The first close outside was on the other side. Done for the day.' : !inTime ? 'The break came after 11:00. Too late.' : !fresh ? `The first close outside was ${after.length - 1 - firstAny} candles ago. Do not enter late.` : 'This candle is the first close outside.',
+    [box, ...(firstAny >= 0 ? [mark(after[firstAny].t, 'Break')] : [])], 'orb'));
+  const past = Math.abs((fresh && mine ? after[firstAny].c : mk.price) - edge), limit = (or.h - or.l) / 2;
+  rules.push(rule('chase', 'It closed no more than half a range past the edge', past <= limit, `${fx(past)} points past the edge. The limit is ${fx(limit)}.`, [box], 'risk'));
   const sl = long ? or.l - mk.tick : or.h + mk.tick;
-  return { rules, plan: { sl, rr: 2, why: 'Stop on the other side of the range, target twice the risk.' } };
+  return { rules, plan: { sl, rr: 0.5, why: 'Stop one tick beyond the other side of the range. Target half the stop distance (0.5R). Flat at 16:00.' } };
 }
 
 function mslsd(mk, side) {
-  const long = side === 'long', dir = long ? 'up' : 'down', m15 = mk.tf(15, 160), m5 = mk.tf(5, 160), a15 = last(E.atr(m15));
-  const rules = [trendRule(mk, 240, 1, dir, `The 4H structure is ${long ? 'bullish' : 'bearish'}`)];
+  const long = side === 'long', dir = long ? 'up' : 'down', m15 = mk.tf(15, 300), m5 = mk.tf(5, 300), a15 = last(E.atr(m15));
+  const rules = [trendRule(mk, 240, 200, dir, `The 4H structure is ${long ? 'bullish' : 'bearish'}`, '4H')];
   // a 15m order block that was fresh until the current visit
   const visit = mk.now - 90 * 60;
   const zs = E.orderBlocks(m15).filter(z => z.dir === dir && z.broken === null && (z.tapped === null || m15[z.tapped].t >= visit));
@@ -136,11 +178,11 @@ function mslsd(mk, side) {
   rules.push(rule('zone', `Price has returned to an unmitigated 15m ${long ? 'demand' : 'supply'} order block`, z, z ? `Zone ${fx(z.bot)} to ${fx(z.top)}, first visit.` : 'No fresh 15m order block was tapped in the last 90 minutes.', zov, 'ob'));
   // Textbook: internal liquidity must be SWEPT (wick through + close back), not merely broken.
   // A BOS/CHoCH through the swing is a break, not a sweep, and does not pass this rule.
-  const sw = events(m5, 1, mk.now - 120 * 60).filter(e => e.type === 'sweep' && e.dir === (long ? 'down' : 'up'));
-  const s = last(sw);
+  // Every confirmed 5m swing is internal liquidity until price first trades through it.
+  const s = last(sweeps(m5, long, mk.now - 120 * 60));
   rules.push(rule('sweep', `Internal liquidity was swept: a 5m swing ${long ? 'low' : 'high'} was run and reclaimed`, s, s ? `${fx(s.price)} was run and the candle closed back.` : 'No 5m sweep (wick through and close back) in the last two hours. A close through is a break, not a sweep.', s ? [line(s.fromT, s.price, 'Internal liquidity', 'accent')] : [], 'sweep'));
-  const m1 = mk.m1.slice(Math.max(0, mk.cur - 300), mk.cur + 1);
-  const ch = last(events(m1, 2, mk.now - 25 * 60).filter(e => e.dir === dir && e.type === 'CHoCH'));
+  const m1 = mk.m1.slice(Math.max(0, mk.cur - 600), mk.cur + 1);
+  const ch = last(events(m1, mk.now - 25 * 60).filter(e => e.dir === dir && e.type === 'CHoCH'));
   const sequenced = ch && s && s.t <= ch.t;
   rules.push(rule('choch', `A 1m change of character ${long ? 'up' : 'down'} printed after the sweep`, sequenced, !ch ? 'No 1m CHoCH in your direction in the last 25 minutes. Wait for it.' : !s ? 'A CHoCH before any sweep is the liquidity trap: wait for the sweep first.' : sequenced ? `1m closed beyond ${fx(ch.price)}, after the sweep.` : 'The CHoCH printed before the sweep. Sequence matters: sweep, then turn.', ch ? [line(ch.fromT, ch.price, 'CHoCH', dir), mark(ch.t, 'CHoCH')] : [], 'choch'));
   const o = ch ? originZone(m1, ch.k, long) : null;
@@ -151,7 +193,7 @@ function mslsd(mk, side) {
   rules.push(rule('asia', 'Not inside the Asian session', !(mk.min >= -240 && mk.min < 0), 'The playbook skips Asian session setups.', [], 'sessions'));
   const risk = Math.abs(mk.price - sl);
   // "previous 15m swing high/low": the most recent confirmed one still ahead of price
-  const target = last(E.swings(m15.slice(-90), 2).filter(p => p.type === (long ? 'H' : 'L') && (long ? p.price > mk.price : p.price < mk.price)))?.price;
+  const target = last(E.swings(m15).filter(p => p.type === (long ? 'H' : 'L') && (long ? p.price > mk.price : p.price < mk.price)))?.price;
   const room = target === undefined ? null : Math.abs(target - mk.price) / risk;
   rules.push(rule('room', 'The previous 15m swing leaves at least 1:3', room !== null && room >= 3, room === null ? 'There is no 15m swing ahead to aim at.' : `The 15m swing at ${fx(target)} is ${room.toFixed(1)}R away.`, target !== undefined ? [line(m15[0].t, target, 'Target liquidity', 'accent')] : [], 'liquidity'));
   const rr = room === null ? 3 : Math.round(Math.min(8, Math.max(3, room)) * 10) / 10;
@@ -159,33 +201,37 @@ function mslsd(mk, side) {
 }
 
 function m15model(mk, side) {
-  const long = side === 'long', dir = long ? 'up' : 'down', m5 = mk.tf(5, 160), m1 = mk.m1.slice(Math.max(0, mk.cur - 240), mk.cur + 1);
-  const rules = [trendRule(mk, 15, 2, dir, `The M15 trend is ${long ? 'up' : 'down'}`)];
+  const long = side === 'long', dir = long ? 'up' : 'down', m5 = mk.tf(5, 300), m1 = mk.m1.slice(Math.max(0, mk.cur - 600), mk.cur + 1);
+  const rules = [trendRule(mk, 15, 500, dir, `The M15 trend is ${long ? 'up' : 'down'}`, 'M15')];
   rules.push(rule('window', 'Inside the 02:00 to 10:00 ET execution window', mk.min >= 120 && mk.min < 600, '', [], 'sessions'));
-  const recent = mk.m1.slice(Math.max(0, mk.cur - 45), mk.cur + 1), ext = long ? Math.min(...recent.map(b => b.l)) : Math.max(...recent.map(b => b.h));
-  const swept = keyLevels(mk).filter(l => l.side === (long ? 'low' : 'high')).find(l => long ? ext < l.price && mk.price > l.price : ext > l.price && mk.price < l.price);
+  const from = Math.max(0, mk.cur - 45), recent = mk.m1.slice(from, mk.cur + 1);
+  let at = 0; for (let i = 1; i < recent.length; i++) if (long ? recent[i].l <= recent[at].l : recent[i].h >= recent[at].h) at = i;
+  const ext = long ? recent[at].l : recent[at].h, extT = recent[at].t;
+  // a session sweep is the FIRST run of that level, inside the last 45 minutes, with price back on the right side
+  const taken = l => { const end = l.from ?? mk.start; for (let i = end; i < from; i++) if (long ? mk.m1[i].l < l.price : mk.m1[i].h > l.price) return true; return false; };
+  const swept = keyLevels(mk).filter(l => l.side === (long ? 'low' : 'high')).find(l => (long ? ext < l.price && mk.price > l.price : ext > l.price && mk.price < l.price) && !taken(l));
   const since = mk.now - 45 * 60;
-  // Playbook AOI = Strong POI (OB/S&D with BOS + impulse) or session sweep ONLY.
-  // Engine order blocks already require displacement + FVG + BOS; they must also be FRESH:
-  // a previously tapped (mitigated) block is Weak/No POI and does not pass. An FVG alone is
-  // an entry zone/confluence, never the POI.
-  const ob = E.orderBlocks(m5).filter(z => z.dir === dir && z.broken === null && m5[z.d].t < since && (z.tapped === null || m5[z.tapped].t >= since)).reverse().find(z => long ? ext <= z.top && ext >= z.bot : ext >= z.bot && ext <= z.top);
+  // Playbook AOI = Strong POI (OB or S&D zone with a BOS and impulse candle) or a session liquidity sweep.
+  // A tapped block is Weak / No POI, and an FVG alone is an entry zone, never the POI.
+  const ob = E.orderBlocks(m5).filter(z => z.dir === dir && z.broken === null && m5[z.d].t < since && (z.tapped === null || m5[z.tapped].t >= since)).reverse().find(z => ext <= z.top && ext >= z.bot);
   const sd = !ob && E.sdPatterns(m5).filter(p => p.demand === long && m5[p.e].t < since).reverse().find(p => {
-    if (!(long ? ext <= p.top && ext >= p.bot : ext >= p.bot && ext <= p.top)) return false;
+    if (!(ext <= p.top && ext >= p.bot)) return false;
+    const sw = E.swingBefore(m5, long ? 'H' : 'L', p.e + 1); // strong only if the leg out closed through structure
+    if (!sw || !m5.slice(p.e + 1, p.e + 7).some(b => (long ? b.c > sw.price : b.c < sw.price))) return false;
     for (let k = p.e + 3; k < m5.length - 9; k++) if (long ? m5[k].l <= p.top : m5[k].h >= p.bot) return false; // visited before = mitigated
     return true;
   });
   const ov = swept ? [line(mk.m1[mk.start].t, swept.price, swept.name, 'accent')] : ob ? [zone(m5[ob.s].t, ob.bot, ob.top, 'Strong POI (M5 OB)', dir)] : sd ? [zone(m5[sd.s].t, sd.bot, sd.top, `Strong POI (S&D ${sd.code})`, dir)] : [];
   rules.push(rule('poi', 'Price reacted from a Strong POI or swept session liquidity', swept || ob || sd, swept ? `${swept.name} was swept and reclaimed.` : ob ? 'First tap of a fresh M5 order block with BOS and impulse: Strong POI.' : sd ? `First return to an S&D ${sd.code} zone: Strong POI.` : 'No Strong POI and no session sweep. A filled gap, a tapped block or a broad cluster is Weak/No POI: leave it.', ov, swept ? 'sweep' : 'ob'));
-  const ev = last(events(m1, 2, mk.now - 25 * 60).filter(e => e.dir === dir && e.type !== 'sweep'));
-  rules.push(rule('trigger', `A 1m CHoCH or BOS ${long ? 'up' : 'down'} has printed`, ev, ev ? `1m ${ev.type} through ${fx(ev.price)}.` : 'No 1m close through structure in your direction in the last 25 minutes.', ev ? [line(ev.fromT, ev.price, ev.type, dir), mark(ev.t, ev.type)] : [], 'bos'));
+  const ev = last(events(m1, Math.max(mk.now - 25 * 60, extT)).filter(e => e.dir === dir && e.type !== 'sweep'));
+  rules.push(rule('trigger', `A 1m CHoCH or BOS ${long ? 'up' : 'down'} has printed from the area`, ev, ev ? `1m ${ev.type} through ${fx(ev.price)}.` : 'No 1m close through structure in your direction since price reached the area.', ev ? [line(ev.fromT, ev.price, ev.type, dir), mark(ev.t, ev.type)] : [], 'bos'));
   const o = ev ? originZone(m1, ev.k, long) : null;
   let tap = { pass: false, why: 'There is no entry zone until the 1m breaks structure.' }, z = null;
   if (o) for (const cand of [...o.gaps.reverse(), o.ob]) { const r = tapOf(m1, ev.k, cand, long); if (!z || r.pass) { z = cand; tap = r; } if (r.pass) break; }
   rules.push(rule('tap', 'Price has pulled back into the 1m order block or gap and reacted', tap.pass, tap.why, z ? [zone(m1[z.s].t, z.bot, z.top, z.label, dir)] : [], 'fvg'));
   const sl = o ? (long ? o.extreme - mk.tick * 2 : o.extreme + mk.tick * 2) : (long ? Math.min(...m1.slice(-30).map(b => b.l)) - mk.tick * 2 : Math.max(...m1.slice(-30).map(b => b.h)) + mk.tick * 2);
-  const risk = Math.abs(mk.price - sl), m15 = mk.tf(15, 120);
-  const ahead = [...E.swings(m15.slice(-90), 2).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).slice(-4), ...keyLevels(mk).filter(l => l.side === (long ? 'high' : 'low')).map(l => l.price)]
+  const risk = Math.abs(mk.price - sl), m15 = mk.tf(15, 500);
+  const ahead = [...untaken(m15, long ? 'H' : 'L').map(p => p.price), ...keyLevels(mk).filter(l => l.side === (long ? 'high' : 'low')).map(l => l.price)]
     .filter(p => (long ? p - mk.price : mk.price - p) >= 3 * risk).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
   rules.push(rule('room', 'A real liquidity level gives at least 1:3', ahead !== undefined, ahead === undefined ? 'No recent M15 swing or session level sits 3R or more ahead.' : `${fx(ahead)} is ${(Math.abs(ahead - mk.price) / risk).toFixed(1)}R away.`, ahead === undefined ? [] : [line(m15[0].t, ahead, 'Target liquidity', 'accent')], 'liquidity'));
   return { rules, plan: { sl, rr: 3, why: 'Stop beyond the structural swing you entered from, target at least 3R.' } };
@@ -208,7 +254,7 @@ function dtr(mk, side) {
   const now4 = h1 && (aligned(h1) || (h2 && aligned(h2) && (h1.c - h2.o) * s > 0));
   const rules = [rule('h4', `H4 is delivering or resuming ${dir === 'up' ? 'up' : 'down'} with the macro`, net && now4, !net ? 'H4 has travelled against the macro over the last day: deep retracement, wait.' : !now4 ? 'The latest H4 candles are still retracing. Wait for resumption.' : 'H4 is travelling with the macro and has not broken back.', h1 ? [mark(h1.t, 'H4')] : [], 'dtr')];
   // 2. M30 location: body midpoint of a significant aligned candle that has not been closed through
-  const m30 = mk.tf(30, 120), a30 = E.atr(m30), recent = mk.m1.slice(Math.max(0, mk.cur - 90), mk.cur + 1);
+  const m30 = mk.tf(30, 200), a30 = E.atr(m30), recent = mk.m1.slice(Math.max(0, mk.cur - 90), mk.cur + 1);
   let mid = null;
   for (let i = m30.length - 2; i >= Math.max(1, m30.length - 32); i--) {
     const b = m30[i]; if (!aligned(b) || Math.abs(b.c - b.o) < .8 * a30[i - 1]) continue;
@@ -246,7 +292,7 @@ function dtr(mk, side) {
   const ref = d && firstTouch >= 0 ? m3.slice(Math.max(firstTouch, n - 2)) : [c];
   const sl = long ? Math.min(...ref.map(b => b.l)) - mk.tick * 2 : Math.max(...ref.map(b => b.h)) + mk.tick * 2;
   const risk = Math.abs(mk.price - sl);
-  const liq = E.swings(m30, 2).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - mk.price) * s >= risk).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
+  const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - mk.price) * s >= risk).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
   const rr = liq === undefined ? 0 : Math.abs(liq - mk.price) / risk;
   rules.push(rule('room', 'Opposing M30 liquidity leaves real room to target', liq !== undefined, liq === undefined ? 'No opposing M30 swing is at least 1R ahead. Limited room: reassess.' : `The M30 swing at ${fx(liq)} is ${rr.toFixed(1)}R away.`, liq === undefined ? [] : [line(m30[0].t, liq, 'Target liquidity', 'accent')], 'liquidity'));
   const tp = liq === undefined ? undefined : rr > 5 ? mk.price + s * 5 * risk : liq - s * mk.tick;
@@ -255,7 +301,7 @@ function dtr(mk, side) {
 
 function sweep(mk, side) {
   const long = side === 'long', m5 = mk.tf(5, 120), b = last(m5);
-  const sw = E.pivots(m5.slice(0, -1), 3).filter(p => p.type === (long ? 'L' : 'H') && p.i < m5.length - 6);
+  const sw = E.swings(m5.slice(0, -1)).filter(p => p.type === (long ? 'L' : 'H') && p.i < m5.length - 6);
   const levels = [...keyLevels(mk).filter(l => l.side === (long ? 'low' : 'high')).map(l => ({ ...l, t: mk.m1[mk.start].t })), ...sw.slice(-4).map(p => ({ name: long ? 'Swing low' : 'Swing high', price: p.price, t: m5[p.i].t, i: p.i }))];
   const hit = levels.find(l => (long ? b.l < l.price : b.h > l.price) && !m5.slice((l.i ?? m5.length - 25) + 1, -1).some(x => long ? x.c < l.price : x.c > l.price) && !m5.slice((l.i ?? m5.length - 13) + 1, -1).some(x => long ? x.l < l.price : x.h > l.price));
   const ov = hit ? [line(hit.t, hit.price, hit.name, 'accent'), mark(b.t, 'Sweep')] : [];
@@ -265,7 +311,7 @@ function sweep(mk, side) {
     rule('back', 'It closed back on the other side of the level', back, hit && !back ? 'It closed beyond the level. That is a break, not a sweep.' : '', ov, 'sweep'),
     rule('body', `The candle closed ${long ? 'up' : 'down'}, rejecting the level`, long ? b.c > b.o && b.c - b.l > (b.h - b.l) * .6 : b.c < b.o && b.h - b.c > (b.h - b.l) * .6, 'The close should be in the rejecting part of the candle.', ov, 'sweep'),
   ];
-  const t = E.trend(mk.tf(60, 120), 2);
+  const t = E.trend(mk.tf(60, 200));
   rules.push(rule('htf', 'Not fighting a clear 1H trend', t !== (long ? 'down' : 'up'), t === 'range' ? '1H is not trending.' : `1H is in a ${t}trend.`, [], 'trend'));
   const sl = long ? b.l - mk.tick * 2 : b.h + mk.tick * 2;
   return { rules, plan: { sl, rr: 2, why: 'Stop beyond the sweep wick, target twice the risk.' } };
@@ -273,7 +319,7 @@ function sweep(mk, side) {
 
 function retest(mk, side, kind) {
   const long = side === 'long', dir = long ? 'up' : 'down', m5 = mk.tf(5, 160), b = last(m5), n = m5.length - 1;
-  const rules = [trendRule(mk, 15, 2, dir, `The 15m trend is ${long ? 'up' : 'down'}`)];
+  const rules = [trendRule(mk, 15, 300, dir, `The 15m trend is ${long ? 'up' : 'down'}`, '15m')];
   let z = null;
   const touches = (k, bot, top) => long ? m5[k].l <= top : m5[k].h >= bot;
   const fresh = (from, bot, top) => { for (let k = from; k < n - 1; k++) if (touches(k, bot, top)) return false; return true; };
@@ -299,7 +345,7 @@ const FN = { orb, mslsd, m15: m15model, dtr, sweep, fvg: (mk, s) => retest(mk, s
 export function analyzeSide(key, mk, side, entryPrice = null) {
   const r = FN[key](mk, side);
   const failed = r.rules.filter(x => !x.pass).length;
-  const complete = key !== 'orb' || !!r.plan;
+  const complete = key !== 'orb' || (!!r.plan && priorCloses(mk.m1, mk.cur).length === 20);
   let plan = null;
   if (r.plan) {
     const entry = entryPrice ?? mk.price, risk = Math.abs(entry - r.plan.sl);

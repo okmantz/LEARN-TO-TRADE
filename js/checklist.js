@@ -23,9 +23,10 @@ export const CHECKLISTS = {
     ['Risk', [['room', 'A real level gives at least 1:3', ''], [null, 'Stop beyond the entry swing, size checked', 'Half off halfway; breakeven after the swing breaks.']]],
   ],
   orb: [
-    ['Range', [['range', '09:30 to 09:45 ET box is complete', '']]],
-    ['Break', [['break', 'First 5m close outside, this candle', 'Wicks do not count.'], ['chase', 'Within half a range of the edge', '']]],
-    ['Risk', [[null, 'Stop on the far side of the range', ''], [null, 'Target 2R, then leave it alone', '']]],
+    ['Before 9:45', [['trend', 'Yesterday\u2019s close vs its 20-day average gives my side', 'Above: longs only. Below: shorts only.'], [null, 'Full session, not a roll day or holiday', 'Short days were left out of the test.']]],
+    ['At 9:45', [['range', '9:30 to 9:45 ET range is marked', 'High, low and width.'], ['colour', 'The range candle colour matches my side', 'Green to buy, red to sell.']]],
+    ['Trigger', [['break', 'First 5m close outside is on my side, by 11:00', 'Wicks do not count.'], ['chase', 'Closed no more than half a range past the edge', '']]],
+    ['Risk', [[null, 'Stop 1 tick beyond the far side of the range', ''], [null, 'Target 0.5R, then hands off until 16:00', 'One trade a day.']]],
   ],
   sweep: [
     ['Setup', [['level', 'An obvious, untouched level was run', ''], ['back', 'Closed back on the other side', ''], ['body', 'Rejecting close', ''], ['htf', 'Not against a clear 1H trend', '']]],

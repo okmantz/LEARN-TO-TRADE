@@ -1,6 +1,7 @@
 // Home, practice hub and library.
 import { CORE } from './path.js';
 import { flowRail } from './flow.js';
+import { strategyCard, glyph } from './cards.js';
 import { h, icon, state, today, streak, head, row, avatar } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
@@ -23,11 +24,10 @@ export function home(root) {
   root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`)), h('a', { href: '#/you', 'aria-label': 'Your profile' }, avatar(48))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
   if (!st) {
-    root.append(h('div', { class: 'hero' }, chartEl, h('div', { class: 'hero-text' }, h('strong', {}, 'Learn one strategy, step by step'),
-      h('span', {}, 'Pick DTR, M15 Pro Trend, ORB or MS-LSD. The app builds your path and moves you on as your scores show you are ready.'),
-      h('a', { class: 'btn primary wide', href: '#/start' }, 'Pick your strategy'))));
+    root.append(h('h2', { class: 'section' }, 'Pick your strategy'), h('p', { class: 'sub' }, 'Learn one at a time. The app builds your path and moves you on as your scores show you are ready.'),
+      h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: '#/start' }))));
   } else {
-    root.append(nextCard(st), flowRail(key),
+    root.append(h('div', { class: `themed sc-${key}` }, nextCard(st)), flowRail(key),
       h('div', { class: 'path-head' }, h('h2', { class: 'section' }, `Your ${GUIDES[key].name} path`), h('a', { class: 'btn small', href: '#/start' }, 'Switch')),
       h('p', { class: 'sub' }, `${st.done} of ${st.total} steps done. Tap any step to look ahead.`), stepList(st),
       h('a', { class: 'hero', href: `#/practice/trade/${key}` }, chartEl,
@@ -48,6 +48,7 @@ export function home(root) {
     const { days } = await D.loadDaily('NQ'), day = days[days.length - 2 - Math.floor(Math.random() * 40)];
     const all = D.aggregate(await D.loadWindow('NQ', day.d, 0), 5), i = all.findIndex(b => D.tradingDay(b.t) === day.d && D.etMin(b.t) === 630);
     if (dead || i < 50 || !chartEl.isConnected) return;
+    if (!chartEl.isConnected) return;
     chart = new Chart(chartEl, { static: true, axisTime: false, decimals: 0, tz: state.settings.tz });
     chart.setBars(all.slice(i - 44, i), 300, { reset: true, fit: 44 });
   })().catch(() => chartEl.classList.add('blank'));
@@ -58,7 +59,7 @@ export function practice(root, params) {
   const s = stats();
   const choice = (href, title, text, meta) => h('a', { class: 'card choice-card', href }, h('h3', {}, title), h('p', {}, text), h('span', { class: 'sub' }, meta));
   root.append(head('Practice', 'Go in order for each strategy: learn, guided, drill, replay.'),
-    ...CORE.map(k => h('section', { class: 'card strat-hub' }, h('h3', {}, GUIDES[k].name), h('p', {}, GUIDES[k].tagline), flowRail(k))),
+    h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, extra: flowRail(k), current: pathKey() === k, status: status(k) }))),
     h('h2', { class: 'section' }, 'Other reps'),
     choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills`),

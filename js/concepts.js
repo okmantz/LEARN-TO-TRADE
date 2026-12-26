@@ -63,23 +63,23 @@ C('sessions', 'Foundations', 'Sessions and time of day', 'Asia, London and New Y
 
 C('swings', 'Market structure', 'Swing highs and swing lows', 'The turning points everything else is built from.',
   { scene: 'swings', drills: ['highs', 'lows'], example: { kind: 'swings', tf: 15 }, yt: '6VaSD6_a4kw' }, {
-  what: `<p>A <b>swing high</b> is a candle whose high is strictly higher than the high of the candle before it and the candle after it. A <b>swing low</b> has a strictly lower low than both neighbours. This is the 3-candle rule.</p>`,
-  why: `<p>Trend, break of structure, liquidity and order blocks are all defined by swings. If two traders mark swings differently, they disagree about everything that follows.</p>`,
-  find: ['Pick a candle and compare its high with the one on each side.', 'Strictly higher than both: swing high. A tie does not count.', 'Wait for the right-hand candle to close. Until then it is only a candidate.', 'If two swing highs print with no swing low between them, keep the higher one. Do the same with lows.', 'For major swings, require two or three candles on each side.'],
+  what: `<p>A <b>swing high</b> is confirmed once <b>three candles in a row fail to go above it</b>. A <b>swing low</b> is confirmed once three candles fail to go below it. Highs and lows alternate. This is the rule used by the course SMC indicator.</p>`,
+  why: `<p>Trend, break of structure and liquidity are all defined by swings. Counting a real pullback, not every one-candle wiggle, is what keeps two traders marking the same points.</p>`,
+  find: ['Track the highest wick of the current move up.', 'Count the candles after it that fail to go higher. A new high restarts the count.', 'At three, mark the swing high.', 'Now track the lowest wick since that high, and count three the same way for the swing low.', 'Label each one against the last of its kind: HH or LH, HL or LL.'],
   trade: `<p>Swing points are where stops sit (under lows, over highs) and where structure is measured from. They are not entries by themselves.</p>`,
-  mistakes: ['Marking a swing on a candle that is still forming.', 'Counting equal highs as a swing.', 'Marking every tiny wiggle on a low timeframe when the decision is made on a higher one.'],
-  faq: [['One candle each side, or more?', 'One is the strict definition used in the rule set. More candles on each side filters for bigger turns. The trend drill uses three to find major swings.']],
-  quiz: [['A swing high needs', 'a strictly higher high than both neighbours', 'a green candle', 'a long lower wick'], ['A swing is confirmed', 'after the next candle closes', 'while the candle forms', 'at the daily close']] }),
+  mistakes: ['Marking a swing before the three candle pullback is complete.', 'Marking every one-candle wiggle.', 'Marking two swing highs in a row. Keep the higher one.'],
+  faq: [['Why three candles?', 'It filters noise. It is the setting in the SMC indicator this app follows, so your TradingView chart and the drills agree.'], ['Do the three candles need to be red?', 'No. They only need to fail to make a new extreme.']],
+  quiz: [['A swing high is confirmed', 'after three candles fail to go above it', 'while the candle forms', 'at the daily close'], ['Two swing highs with no swing low between them', 'cannot happen: highs and lows alternate', 'means a strong trend', 'makes both major']] }),
 
-C('trend', 'Market structure', 'Trend: HH, HL, LH, LL', 'Name the direction from the last two highs and lows.',
+C('trend', 'Market structure', 'Trend: HH, HL, LH, LL', 'Structure is set by the last close through a swing.',
   { scene: 'trend', drills: ['trend'], example: { kind: 'trend', tf: 15 }, yt: '6VaSD6_a4kw' }, {
-  what: `<ul><li><b>Uptrend:</b> higher highs (HH) and higher lows (HL).</li><li><b>Downtrend:</b> lower highs (LH) and lower lows (LL).</li><li><b>Range:</b> anything else. Highs and lows disagree, or structure keeps failing to break.</li></ul>`,
+  what: `<ul><li><b>Bullish:</b> the last close through a swing was above a swing high. You see higher highs (HH) and higher lows (HL).</li><li><b>Bearish:</b> the last close through a swing was below a swing low. You see lower highs (LH) and lower lows (LL).</li></ul><p>The phase builds in steps: <b>change of character</b> (the first break), <b>trend confirmation</b> (one BOS after it), then <b>trending</b>.</p>`,
   why: `<p>Every strategy here starts by choosing a side. A good entry pattern against the higher-timeframe trend is usually just a pullback inside it.</p>`,
-  find: ['Go to the higher timeframe your strategy names.', 'Mark the major swing highs and lows.', 'Compare the last two highs: higher or lower?', 'Compare the last two lows: higher or lower?', 'Both higher is up, both lower is down, mixed is no trend.'],
-  trade: `<p>In an uptrend look for longs from higher lows. In a downtrend look for shorts from lower highs. In a range, either stand aside or trade from the edges with a method built for ranges.</p>`,
-  mistakes: ['Forcing a trend onto a range.', 'Flipping bias because the entry timeframe turned.', 'Calling a trend from one big candle.'],
-  faq: [['When does an uptrend end?', 'The first warning is a close below the last higher low: a change of character. A new downtrend is confirmed by a further break of structure downward.']],
-  quiz: [['Higher highs and higher lows is', 'bullish', 'bearish', 'a range'], ['Higher high but lower low is', 'not a clear trend', 'an uptrend', 'a downtrend']] }),
+  find: ['Go to the timeframe your strategy names.', 'Mark confirmed swings with the three candle pullback rule.', 'Find the last candle that closed beyond one of them.', 'Above a high is bullish, below a low is bearish.', 'Count the breaks since the CHoCH to know the phase.'],
+  trade: `<p>In bullish structure look for longs from higher lows. In bearish structure look for shorts from lower highs. A fresh CHoCH with no BOS yet is the least proven.</p>`,
+  mistakes: ['Flipping bias because the entry timeframe turned.', 'Calling a trend change from a wick.', 'Calling a trend from one big candle.'],
+  faq: [['When does an uptrend end?', 'At a close below the last higher low: a change of character. The new downtrend is confirmed by a further break of structure downward.']],
+  quiz: [['Structure turns bullish when', 'a candle closes above a confirmed swing high', 'a wick passes a swing high', 'two green candles print'], ['One CHoCH followed by one BOS is', 'trend confirmation', 'a range', 'a sweep']] }),
 
 C('bos', 'Market structure', 'Break of structure (BOS)', 'A close beyond a swing, in the direction of the trend.',
   { scene: 'bos', drills: ['bos', 'tap-choch'], setup: 'm15', example: { kind: 'structure', tf: 15 }, yt: '6VaSD6_a4kw' }, {
@@ -207,8 +207,8 @@ C('orb', 'Strategy tools', 'The opening range', 'The high and low of 09:30 to 09
   { scene: 'orb', drills: ['orb', 'draw-or'], setup: 'orb', strategy: 'orb' }, {
   what: `<p>The <b>opening range</b> is the highest and lowest price of the first 15 minutes of the New York cash session.</p>`,
   why: `<p>The open is when the most participants act at once. A close outside the range says one side has taken control of that first auction, at least for now.</p>`,
-  find: ['At 09:30 ET start watching.', 'At 09:45 box the high and low of those 15 minutes.', 'Wait for a candle to close outside the box.', 'Wicks outside do not count.'],
-  trade: `<p>Enter on the confirmed close, stop on the other side of the range, target 2R. See the ORB strategy page for the full plan and what the data says about its edge.</p>`,
+  find: ['At 09:30 ET start watching.', 'At 09:45 box the high and low of those 15 minutes.', 'Wait for a 5m candle to close outside the box.', 'Wicks outside do not count.'],
+  trade: `<p>The Classic ORB adds two filters (the 20-day trend and the colour of the range candle), enters on the first 5m close outside, stops beyond the other side and targets 0.5R. See the ORB strategy page.</p>`,
   mistakes: ['Trading inside the range while it forms.', 'Entering on a wick.', 'Chasing a break that happened several candles ago.'],
   faq: [['Why 15 minutes?', 'It is the version this course uses. 5 and 30 minute ranges also exist. Pick one and do not switch day to day.']],
   quiz: [['A breakout needs', 'a close outside the range', 'a wick outside', 'a gap'], ['The range is', '09:30 to 09:45 ET', 'the previous day', 'the Asian session']] }),

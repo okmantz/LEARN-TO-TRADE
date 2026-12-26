@@ -39,6 +39,7 @@ function render() {
   cleanup?.(); cleanup = null;
   document.querySelectorAll('.sheet-wrap').forEach(e => e.remove());
   const main = $('#view'); main.replaceChildren();
+  main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // one short fade between screens
   document.body.classList.toggle('full', !!r.full);
   cleanup = r.view(main, r.params) || null;
   // never lost: every browsing screen says what comes next and links to it

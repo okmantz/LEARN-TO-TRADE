@@ -75,12 +75,12 @@ async function createSession(cfg) {
 // Picks days where the strategy has something to work with later that session. Nothing about it is shown.
 function hasSetup(s) {
   const { m1, cur, end, cfg } = s;
-  if (cfg.strategy === 'm15') return E.trend(D.aggregate(m1, 15, Math.max(0, cur - 3000), cur + 1).slice(-120), 2) !== 'range';
+  if (cfg.strategy === 'm15') return E.trend(D.aggregate(m1, 15, Math.max(0, cur - 3000), cur + 1)) !== 'range';
   if (cfg.strategy === 'dtr') { const x = D.aggregate(m1, 240, Math.max(0, cur - 6000), cur + 1).slice(-3); return x.length === 3 && (x[0].c > x[0].o) === (x[1].c > x[1].o) && Math.abs(x[1].c - x[1].o) > (x[1].h - x[1].l) * .5; }
   if (cfg.strategy === 'mslsd') {
     // Past only: a 4H trend exists to trade with. (Previously this scanned future bars for a
     // PDH/PDL sweep to pick the session — lookahead in selection, now removed.)
-    return E.trend(D.aggregate(m1, 240, Math.max(0, cur - 20000), cur + 1).slice(-80), 1) !== 'range';
+    return E.trend(D.aggregate(m1, 240, Math.max(0, cur - 20000), cur + 1)) !== 'range';
   }
   return true;
 }
@@ -114,7 +114,9 @@ function runSession(root, s) {
   }
   function overlays() {
     const out = [], on = s.show, n = bars.length, from = Math.max(0, n - 250), win = bars.slice(from), { m1, cur, dayStart } = s;
-    if (on.structure) for (const e of E.structure(win, 2).slice(-5)) out.push({ kind: 'seg', from: from + e.from, to: from + e.k, price: e.price, color: e.type === 'sweep' ? 'accent' : e.dir, label: e.type === 'sweep' ? 'Sweep' : e.type, dash: e.type === 'sweep' });
+    if (on.structure) { const st = E.smc(bars);
+      for (const e of st.events.slice(-5)) out.push({ kind: 'seg', from: e.from, to: e.k, price: e.price, color: e.type === 'sweep' ? 'accent' : e.dir, label: e.type === 'sweep' ? 'Sweep' : e.type, dash: e.type === 'sweep' });
+      for (const p of st.swings.slice(-8)) out.push({ kind: 'mark', i: p.i, pos: p.type === 'H' ? 'above' : 'below', color: 'ink', label: p.label }); }
     if (on.fvg) for (const g of E.fvgs(win).filter(g => g.filled === null && g.size >= .25).slice(-6)) out.push({ kind: 'box', from: from + g.i - 1, top: g.top, bot: g.bot, color: g.dir, label: 'FVG' });
     if (on.ob) for (const z of E.orderBlocks(win).filter(z => z.broken === null).slice(-4)) out.push({ kind: 'box', from: from + z.s, top: z.top, bot: z.bot, color: z.dir, label: z.dir === 'up' ? 'Demand OB' : 'Supply OB' });
     if (s.tf < 1440) {

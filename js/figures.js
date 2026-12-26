@@ -39,7 +39,6 @@ const MAP = {
   'guide-dtr': list('dtr-h4 dtr-m30-candles dtr-midpoints dtr-targets dtr-displacement dtr-fib dtr-entries dtr-stop dtr-halfway dtr-sell dtr-buy dtr-real-m30 dtr-real-m3 dtr-past-50 dtr-invalid dtr-checklist'),
   'guide-mslsd': list('mslsd-overview mslsd-structure mslsd-liquidity mslsd-liquidity-2 mslsd-zones mslsd-ob mslsd-entry-reaction mslsd-entry-confirm'),
   'guide-m15': list('m15-1 m15-2 m15-3 m15-4 m15-5'),
-  'guide-orb': [],
   midpoint: list('dtr-midpoints dtr-fib dtr-real-m30 dtr-real-m3 dtr-sell dtr-buy'),
   macro: list('dtr-h4'),
   displacement: list('dtr-displacement dtr-past-50'),
@@ -60,6 +59,6 @@ function zoom(src, caption) {
 }
 export function figures(id) {
   const items = MAP[id];
-  if (!items?.length) return id === 'guide-orb' ? h('p', { class: 'note' }, 'ORB is not in your handbooks, so there are no handbook pages for it. Use the animation above.') : '';
+  if (!items?.length) return '';
   return h('div', { class: 'figs' }, items.map(n => h('figure', {}, h('button', { 'aria-label': `Enlarge: ${F[n]}`, onclick: () => zoom(`docs/figures/${n}.webp`, F[n]) }, h('img', { src: `docs/figures/${n}.webp`, loading: 'lazy', alt: F[n] })), h('figcaption', {}, F[n]))));
 }
