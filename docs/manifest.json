@@ -24,6 +24,14 @@
 "pdf": "docs/m15-playbook.pdf"
 },
 {
+"id": "orb-playbook",
+"title": "Classic ORB Playbook",
+"cat": "ORB",
+"kind": "pages",
+"pages": 10,
+"pdf": "docs/orb-playbook.pdf"
+},
+{
 "id": "mslsd-playbook",
 "title": "MS-LSD Strategy Playbook",
 "cat": "MS-LSD",
@@ -154,7 +162,7 @@
 },
 {
 "id": "d-17pftf02gs",
-"title": "T58 Quant Engine \u2014 Objective Performance Metrics & Minimum Viable Strategy Requi",
+"title": "T58 Quant Engine — Objective Performance Metrics & Minimum Viable Strategy Requi",
 "cat": "Research",
 "kind": "link",
 "url": "https://drive.google.com/open?id=17pftf02gsXUd7y6_Fyljk6ufYMpw4sTm"
@@ -504,7 +512,7 @@
 },
 {
 "id": "d-1aYuhQRdZ7",
-"title": "T58 MS-LSD Engine \u2014 Pine Script Indicator",
+"title": "T58 MS-LSD Engine — Pine Script Indicator",
 "cat": "Indicators and Code",
 "kind": "link",
 "url": "https://drive.google.com/open?id=1aYuhQRdZ7ff05tujbriAnpyCLLovcTqyq0XDrZBXguQ"
