@@ -1,7 +1,7 @@
 // The app shell is cached on install. Documents and chart data are saved by js/offline.js into a second
 // cache that survives app updates. Online, the newest file wins; offline, or on a stalled network, the copy does.
-const V = 'ltt-v7', CONTENT = 'ltt-content';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/theme.css', 'icon.svg', 'icon-180.png', 'icon-192.png', 'fonts/inter.woff2', 'fonts/mono.woff2', 'fonts/fraunces.woff2', 'docs/manifest.json', 'data/scenarios.json', 'offline.json',
+const V = 'ltt-v8', CONTENT = 'ltt-content';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/theme.css', 'css/glow.css', 'js/art.js', 'js/drills2.js', 'img/pieces/pawn.webp', 'img/pieces/knight.webp', 'img/pieces/bishop.webp', 'img/pieces/rook.webp', 'img/pieces/queen.webp', 'img/pieces/king.webp', 'icon.svg', 'icon-180.png', 'icon-192.png', 'fonts/inter.woff2', 'fonts/mono.woff2', 'fonts/fraunces.woff2', 'docs/manifest.json', 'data/scenarios.json', 'offline.json',
   ...['app', 'ui', 'data', 'engine', 'chart', 'sim', 'strategies', 'drills', 'replay', 'content', 'views', 'tools', 'setups', 'outcome', 'tradedrill', 'learn', 'concepts', 'scenes', 'anim', 'guides', 'journal', 'profile', 'offline', 'cases', 'practice', 'search', 'glossary', 'brushup', 'path', 'journey', 'coach', 'checklist', 'figures', 'flow', 'cards'].map(n => `js/${n}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ltt-') && x !== V && x !== CONTENT).map(x => caches.delete(x)))).then(() => self.clients.claim())));
