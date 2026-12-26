@@ -1,35 +1,21 @@
-# LEARN-TO-TRADE changed files — paste-in
+# Learn to Trade: changed files
 
-Base: okmantz/LEARN-TO-TRADE HEAD a26efba0a524208f840c4ff1cd1a9ea2fa5c6a49
-15 changed/new files. Nothing else in the repo was touched.
+Unzip over your repo (same folders, overwrite), commit and push. Hard-refresh once, or close and reopen the app, so the new version (ltt-v5) loads.
 
-## Install
-1. Unzip this file over the root of your LEARN-TO-TRADE repo, replacing files, keeping folders.
-2. Commit/push as usual (GitHub Pages). Service worker cache is bumped to ltt-v4 and offline.json is rebuilt, so phones pick up the new files.
-3. Optional verify: `node tools/test.mjs` (expect 951 of 951 checks passed). Bank already rebuilt — do not need `node tools/build.mjs` unless you change rules again.
+## Strategy grading fixes
+- DTR: a candle closing through the whole displacement now kills the setup for good (it could come back before). Stop sits beyond the completed touch/rejection candle. A real M30 target is required. No minimum reward to risk.
+- M15 Pro Trend: now needs the pullback into the 1m order block or gap after the break, and a real level at 1:3 or more. Before, it entered on the break itself. First-Friday (NFP) sessions are left out.
+- MS-LSD: now the confirmation entry model (sweep, 1m CHoCH, return to the 1m zone, reaction), stop beyond the 1m zone.
+- ORB: removed the 11:30 rule, which was not from any written ORB rule.
+- The practice chart bank (data/scenarios.json) was rebuilt with these rules.
 
-## Files
-- `css/app.css`
-- `data/scenarios.json`
-- `js/brushup.js`
-- `js/chart.js`
-- `js/guides.js`
-- `js/outcome.js`
-- `js/replay.js`
-- `js/setups.js`
-- `js/strategies.js`
-- `js/tools.js`
-- `js/tradedrill.js`
-- `offline.json`
-- `sw.js`
-- `tools/build.mjs`
-- `tools/test.mjs`
+## New
+- Strategy picker, optional placement check, and a step-by-step path per strategy that reorders itself from your results.
+- Guided charts (#/guided/dtr, m15, orb, mslsd) and a "Guide me" hint in skill drills.
+- "Next on your path" bar on browsing screens.
 
-## What changed (short)
-- Strategy grading now matches textbooks: DTR counter-macro fails, overshoot-reclaim, anti-chase, nearest liquidity, fib 0/.50/1; MS-LSD true sweep + sequence; M15 Strong POI only (fresh OB/S&D or session sweep); ORB no flip-flop; replay uses same engine as drills, no future-scanning finder; management simulated per strategy (DTR halfway BE, M15 partial+BE, MS-LSD trail, ORB leave alone).
-- Phone chart: pan direction fixed (candles follow finger), pinch-to-one-finger keeps panning, order lines drag by right grip only, double-tap fit/latest, pan/zoom/fit buttons 44px, 2D pan, price-scale hysteresis, timeframe switch keeps moment centred, keyboard arrows/+/-/F/0.
-- Learning: 60-second brush-up per strategy in hub + Rules sheet, session/payout checklist, confidence calibration, mistake self-tags + review queue.
-- data/scenarios.json rebuilt under stricter rules: 60/60/60 all 7 setups. offline.json rebuilt (597 files, 54.6 MB).
+## App judgment calls (your documents give no number)
+Candle size, zone width, how recent a sweep or break must be, ORB "too far" (half the range), path pass marks (80% over 10 reps).
 
-Full audit: LEARN_TO_TRADE_audit_report.md / .pdf delivered alongside this zip.
-Unproven: real-device gesture feel (environment Chromium would not start for screenshots). Test on your phone: drag right = older candles follow thumb; pinch, lift one finger, keep panning; double-tap fit/latest.
+## Open: ORB
+The app teaches the 15 minute 09:30 ET breakout. That is not in your two Drive folders.

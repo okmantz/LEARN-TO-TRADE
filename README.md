@@ -26,3 +26,10 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 - Progress and journal live in the browser. Use You, Download backup.
 - The app downloads itself (about 55 MB) on first visit and then works offline. YouTube and Google Drive links need a connection.
 - Education only, not financial advice.
+
+## Personal path
+
+`js/path.js` holds each strategy's ordered steps and works out the next one from saved results:
+a step passes at 80% over 10 reps (5 for guided charts and rule-only steps, 70% for solo trading),
+and three misses of the same kind in the last 12 chart reads send you back to the step that teaches it.
+`js/journey.js` draws the screens, `js/coach.js` holds the guided hints.

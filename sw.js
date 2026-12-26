@@ -1,8 +1,8 @@
 // The app shell is cached on install. Documents and chart data are saved by js/offline.js into a second
 // cache that survives app updates. Online, the newest file wins; offline, or on a stalled network, the copy does.
-const V = 'ltt-v4', CONTENT = 'ltt-content';
+const V = 'ltt-v5', CONTENT = 'ltt-content';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icon.svg', 'icon-180.png', 'icon-192.png', 'fonts/inter.woff2', 'fonts/mono.woff2', 'fonts/fraunces.woff2', 'docs/manifest.json', 'data/scenarios.json', 'offline.json',
-  ...['app', 'ui', 'data', 'engine', 'chart', 'sim', 'strategies', 'drills', 'replay', 'content', 'views', 'tools', 'setups', 'outcome', 'tradedrill', 'learn', 'concepts', 'scenes', 'anim', 'guides', 'journal', 'profile', 'offline', 'cases', 'practice', 'search', 'glossary', 'brushup'].map(n => `js/${n}.js`)];
+  ...['app', 'ui', 'data', 'engine', 'chart', 'sim', 'strategies', 'drills', 'replay', 'content', 'views', 'tools', 'setups', 'outcome', 'tradedrill', 'learn', 'concepts', 'scenes', 'anim', 'guides', 'journal', 'profile', 'offline', 'cases', 'practice', 'search', 'glossary', 'brushup', 'path', 'journey', 'coach'].map(n => `js/${n}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ltt-') && x !== V && x !== CONTENT).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 const cached = async req => (await (await caches.open(V)).match(req, { ignoreSearch: true })) || (await (await caches.open(CONTENT)).match(req, { ignoreSearch: true }));
