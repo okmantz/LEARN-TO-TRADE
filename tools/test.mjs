@@ -134,6 +134,24 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     }
   }
 }
+// DTR sequences: the leg launches from the M30 area, and grading follows the candle order
+{
+  const { dtrScenes, cut, judge } = await imp('dtrscene.js'), { gradeFib } = await imp('drills.js');
+  const m1 = await D.loadWindow('NQ', '2025-06-16', 1), list = dtrScenes(m1);
+  ok(list.filter(x => x.kind === 'valid').length >= 2 && list.length >= 3, `dtr scenes: ${list.length}`);
+  for (const sc of list) {
+    const k = sc.side === 'long' ? 1 : -1, w = cut(m1, sc, (sc.confirm ?? sc.invalid) + 1);
+    ok((sc.c - sc.o) * k > 0 && Math.abs(sc.level - (sc.o + sc.c) / 2) < 1e-6 && sc.touch > sc.e, `scene ${sc.t} leg`);
+    ok(Math.abs(sc.o - sc.mid.p) <= sc.size + 4 * sc.mid.w && w.s >= 0 && w.e < w.bars.length, `scene ${sc.t} starts near its M30 area`);
+    if (sc.kind === 'valid') ok(judge(w, 'valid', w.confirm, 'enter').ok && !judge(w, 'valid', w.e, 'enter').ok && judge(w, 'valid', w.confirm + 4, 'enter').v === 'late' && judge(w, 'valid', w.confirm, 'skip').v === 'missed', `scene ${sc.t} grading`);
+    else ok(judge(w, 'invalid', w.invalid, 'skip').ok && !judge(w, 'invalid', w.invalid, 'enter').ok && judge(w, 'invalid', w.e, 'skip').v === 'lucky', `scene ${sc.t} grading`);
+  }
+  // close counts for a fib, a clearly different leg does not
+  const q = { fib: { o: 100, c: 120, level: 110 }, bars: [], decimals: 2 };
+  ok(gradeFib(100, 120, q).exact && gradeFib(120, 100, q).ok, 'exact fib, either direction');
+  ok(gradeFib(98, 121.5, q).ok && gradeFib(102, 122, q).ok, 'near fib passes');
+  ok(!gradeFib(100, 140, q).ok && !gradeFib(90, 110, q).ok && !gradeFib(110, 120, q).ok, 'wrong fib fails');
+}
 // every skill drill must build a question that can be answered and is internally consistent
 {
   const { useOptions } = await imp('drills.js'), { HINTS } = await imp('coach.js');
@@ -149,7 +167,7 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
         if (q.kind === 'choice') { const v = q.options.map(o => o[0]); ok(v.includes(q.answer) && new Set(v).size === v.length && v.length >= 2, `${at} options ${v} answer ${q.answer}`); }
         else if (q.kind === 'tapOne' || q.kind === 'tapMany') ok(q.targets.length && q.targets.every(inside) && !q.targets.some(i => (q.neutral || []).includes(i)), `${at} targets ${q.targets} of ${n}`);
         else if (q.kind === 'tapPrice') ok(Number.isFinite(q.target) && q.tol > 0, `${at} price target`);
-        else if (q.kind === 'draw') ok(q.tool === 'hline' ? Number.isFinite(q.line) && q.tol > 0 : q.zone.top > q.zone.bot && inside(q.zone.from) && inside(q.zone.to), `${at} draw target`);
+        else if (q.kind === 'draw') ok(q.tool === 'fib' ? Math.abs(q.fib.c - q.fib.o) > 0 && Math.abs((q.fib.o + q.fib.c) / 2 - q.fib.level) < 1e-6 : q.tool === 'hline' ? Number.isFinite(q.line) && q.tol > 0 : q.zone.top > q.zone.bot && inside(q.zone.from) && inside(q.zone.to), `${at} draw target`);
         else ok(false, `${at} unknown kind`);
       }
     }
