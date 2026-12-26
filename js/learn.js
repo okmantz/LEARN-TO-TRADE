@@ -15,6 +15,7 @@ import { strategyCard } from './cards.js';
 import { CORE, pathKey, status } from './path.js';
 import { DRILLS } from './drills.js';
 import { CARDS, VIDEOS } from './content.js';
+import { sceneArt, tile, tone, groupHead, TONES } from './art.js';
 import { SETUPS, market, analyze, analyzeSide } from './setups.js';
 import { loadBank } from './tradedrill.js';
 
@@ -38,17 +39,19 @@ export function learnView(root, params) {
       const t = q.value.trim().toLowerCase(); list.replaceChildren();
       for (const g of GROUPS) {
         const items = CONCEPTS.filter(c => c.group === g && (!t || `${c.title} ${c.short} ${c.id}`.toLowerCase().includes(t))); if (!items.length) continue;
-        list.append(h('h2', { class: 'section' }, g), h('div', { class: 'list' }, items.map(c => row(`#/learn/concept/${c.id}`, c.title, c.short, done(c.id) ? h('span', { class: 'done' }, icon('check')) : null))));
+        list.append(groupHead(g, `${items.filter(c => done(c.id)).length} of ${items.length} done`), h('div', { class: 'tile-grid' }, items.map(c => tile({ href: `#/learn/concept/${c.id}`, toneName: g, art: sceneArt(c.scene || c.id), title: c.title, sub: c.short, badge: done(c.id) ? '\u2713 Done' : '' }))));
       }
       if (!list.children.length) list.append(h('p', { class: 'sub' }, 'Nothing matches. Try a shorter word.'));
     };
     root.append(h('p', { class: 'sub' }, `${CONCEPTS.filter(c => done(c.id)).length} of ${CONCEPTS.length} checked off. A concept is checked off when you pass its quiz.`), q, list); render();
   } else {
-    const players = [];
-    const grid = h('div', { class: 'list' }, CONCEPTS.filter(c => c.scene).map(c => row(`#/learn/concept/${c.id}/watch`, c.title, 'Animated lesson, works offline', icon('play', 18))));
-    root.append(h('h2', { class: 'section' }, 'Animated lessons'), grid,
-      h('h2', { class: 'section' }, 'On YouTube (needs a connection)'), h('div', { class: 'list' }, VIDEOS.map(([id, title]) => row(`https://youtu.be/${id}`, title, 'Opens YouTube', icon('link', 18), true))));
-    return () => players.forEach(p => p.destroy());
+    for (const g of GROUPS) {
+      const items = CONCEPTS.filter(c => c.group === g && c.scene); if (!items.length) continue;
+      root.append(groupHead(g, `${items.length} animated`), h('div', { class: 'tile-grid' }, items.map(c => tile({ href: `#/learn/concept/${c.id}/watch`, toneName: g, art: sceneArt(c.scene), play: true, title: c.title, sub: 'Animated, works offline' }))));
+    }
+    const art = ['candles', 'trend', 'liquidity', 'ob', 'mslsd', 'risk'], tones = ['Foundations', 'Market structure', 'Liquidity', 'Zones', 'Strategy tools', 'Risk'];
+    root.append(groupHead('Zones', 'Needs a connection'), h('div', { class: 'tile-grid' }, VIDEOS.map(([id, title], i) => tile({ href: `https://youtu.be/${id}`, ext: true, toneName: tones[i % 6], art: sceneArt(art[i % 6]), play: true, badge: 'YouTube', title, sub: 'Opens YouTube' }))));
+    root.lastElementChild.previousElementSibling.querySelector('h2').textContent = 'On YouTube';
   }
 }
 
@@ -73,10 +76,14 @@ function conceptPage(root, c, sub) {
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
     if (tab === 'read') {
-      body.append(h('article', { class: 'prose' }, h('div', { html: c.what }), figures(c.id), h('h2', {}, 'Why it matters'), h('div', { html: c.why }),
-        h('h2', {}, 'How to identify it'), h('ol', {}, c.find.map(x => h('li', {}, x))), h('h2', {}, 'How to use it'), h('div', { html: c.trade }),
-        h('h2', {}, 'Common mistakes'), h('ul', {}, c.mistakes.map(x => h('li', {}, x))),
-        h('h2', {}, 'Questions people ask'), c.faq.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))));
+      const card = (toneName, ic, title, ...kids) => h('section', { class: tone(toneName) }, h('h2', {}, icon(ic, 17), title), ...kids);
+      body.append(h('article', { class: 'prose cards' },
+        card(c.group, 'book', 'What it is', h('div', { html: c.what }), figures(c.id)),
+        card('Liquidity', 'bulb', 'Why it matters', h('div', { html: c.why })),
+        card('Market structure', 'target', 'How to identify it', h('ol', {}, c.find.map(x => h('li', {}, x)))),
+        card('Strategy tools', 'chart', 'How to use it', h('div', { html: c.trade })),
+        card('Mark up', 'alert', 'Common mistakes', h('ul', {}, c.mistakes.map(x => h('li', {}, x)))),
+        card('Zones', 'help', 'Questions people ask', c.faq.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a))))));
     } else if (tab === 'watch') {
       const p = player(c.scene); cleanup.push(p); body.append(p.el);
       if (c.yt) body.append(h('a', { class: 'btn wide', href: `https://youtu.be/${c.yt}`, target: '_blank', rel: 'noopener' }, icon('link', 16), 'Longer video on YouTube (needs a connection)'));
@@ -97,7 +104,7 @@ function conceptPage(root, c, sub) {
   const paintBar = () => bar.replaceChildren(seg(tabs, tab, v => { tab = v; show(); }));
   const go = v => { tab = v; paintBar(); show(); window.scrollTo({ top: 0 }); };
   paintBar();
-  root.append(head(c.title, c.short, '#/learn/concepts'), bar, body,
+  root.append(head(c.title, c.short, '#/learn/concepts'), h('div', { class: `lesson-hero ${tone(c.group)}` }, sceneArt(c.scene || c.id), h('span', { class: 'tile-badge' }, c.group)), bar, body,
     nx ? h('div', { class: 'list nextup' }, row(`#/learn/concept/${nx.id}`, `Next: ${nx.title}`, nx.group)) : '');
   show();
   return () => cleanup.forEach(x => x.destroy());

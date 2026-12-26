@@ -1,5 +1,5 @@
 // "You": profile, preferences, offline copy and backups.
-import { h, icon, state, save, replaceState, seg, toast, head, row, today, avatar, streak } from './ui.js';
+import { h, icon, state, save, replaceState, seg, toast, head, row, today, avatar, streak, PIECES, pieceSrc } from './ui.js';
 import { images, shrink } from './journal.js';
 import * as off from './offline.js';
 
@@ -13,10 +13,17 @@ export function profileView(root) {
   const p = state.profile, s = state.settings;
   const keep = () => { if (!save()) toast('Storage is full. Remove some journal screenshots.'); };
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
-  const face = h('div', { class: 'face' });
-  const drawFace = () => face.replaceChildren(avatar(92), h('div', {}, h('strong', {}, p.name || 'Add your name'), h('p', { class: 'sub' }, p.bio || 'A line about how you want to trade'),
-    h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: () => file.click() }, icon('camera', 15), p.avatar ? 'Change photo' : 'Add photo'), p.avatar ? h('button', { class: 'btn small', onclick: () => { p.avatar = ''; keep(); drawFace(); dispatchEvent(new Event('profile')); } }, 'Remove') : '')));
-  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; try { p.avatar = await shrink(f, 320, .86, true); keep(); drawFace(); dispatchEvent(new Event('profile')); } catch (err) { toast(err.message); } e.target.value = ''; } });
+  const face = h('div', { class: 'face profile-hero' }), picker = h('div', { class: 'piece-grid', role: 'radiogroup', 'aria-label': 'Chess piece avatar' });
+  const wear = v => { const before = p.avatar; p.avatar = v; if (!save()) { p.avatar = before; toast('Storage is full. Remove some journal screenshots.'); } drawFace(); dispatchEvent(new Event('profile')); };
+  const drawFace = () => {
+    face.replaceChildren(avatar(104), h('div', { class: 'grow' }, h('strong', {}, p.name || 'Add your name'), h('p', { class: 'sub' }, p.bio || 'A line about how you want to trade'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: () => file.click() }, icon('camera', 15), 'Upload photo'), p.avatar ? h('button', { class: 'btn small', onclick: () => wear('') }, 'Use initials') : '')));
+    picker.replaceChildren(...PIECES.map(([id, name]) => {
+      const on = p.avatar === 'piece:' + id;
+      return h('button', { type: 'button', class: `piece ${on ? 'on' : ''}`, role: 'radio', 'aria-checked': String(on), onclick: () => wear('piece:' + id) }, h('img', { src: pieceSrc(id), alt: '' }), h('span', {}, name));
+    }));
+  };
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f) return; try { wear(await shrink(f, 320, .86, true)); } catch (err) { toast(err.message); } e.target.value = ''; } });
   const text = (k, label, max, hint) => field(label, h('input', { type: 'text', maxlength: max, value: p[k], placeholder: hint, onchange: e => { p[k] = e.target.value.trim(); keep(); drawFace(); dispatchEvent(new Event('profile')); } }));
   const num = (obj, k, label, step, min) => field(label, h('input', { type: 'number', inputmode: 'decimal', step, min, value: obj[k], onchange: e => { const v = parseFloat(e.target.value); if (v >= min) { obj[k] = v; keep(); } else e.target.value = obj[k]; } }));
   const set = (k, v) => { s[k] = v; keep(); applyTheme(); };
@@ -41,7 +48,7 @@ export function profileView(root) {
 
   const days = Object.values(state.days);
   drawFace();
-  root.append(head('You'), face, file,
+  root.append(head('You'), face, file, h('h2', { class: 'section' }, 'Choose your piece'), picker,
     h('div', { class: 'ledger' }, [['Day streak', streak()], ['Skill reps', days.reduce((a, d) => a + d.drill, 0)], ['Charts traded', state.tradeDrills.length]].map(([k, v]) => h('div', {}, h('span', {}, k), h('strong', {}, String(v))))),
     text('name', 'Username', 30, 'What should we call you?'), text('bio', 'About your trading', 90, 'For example: patient, one setup, New York open'),
     field('Main market', h('select', { onchange: e => { p.market = e.target.value; keep(); } }, ['NQ', 'MNQ', 'ES', 'MES', 'GC', 'MGC'].map(m => h('option', { value: m, selected: m === p.market }, m)))),

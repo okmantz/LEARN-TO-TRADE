@@ -8,14 +8,21 @@ import { Chart } from './chart.js';
 import { CARDS } from './content.js';
 import { HINTS } from './coach.js';
 import { PATHS, pathKey, status, action } from './path.js';
+import { NEW_DRILLS } from './drills2.js';
+import { sceneArt, tile, ring, tone, groupHead, bigIcon } from './art.js';
+import { glyph } from './cards.js';
+import { pieceSrc } from './ui.js';
 
-const rnd = n => Math.floor(Math.random() * n);
-const pick = a => a[rnd(a.length)];
-const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
-const fx = (x, d = 2) => x.toFixed(d);
+export const rnd = n => Math.floor(Math.random() * n);
+export const pick = a => a[rnd(a.length)];
+export const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+export const fx = (x, d = 2) => x.toFixed(d);
 
-async function sample(tfs, len = 48, symbols = ['NQ', 'ES', 'GC']) {
-  const sym = pick(symbols), tf = pick(tfs);
+// Practice options. A timeframe choice applies to drills that work on any chart (more than one timeframe listed).
+let opt = { sym: 'any', tf: 'auto' };
+export const useOptions = o => (opt = { sym: o?.sym || 'any', tf: o?.tf || 'auto' });
+export async function sample(tfs, len = 48, symbols = ['NQ', 'ES', 'GC']) {
+  const sym = symbols.includes(opt.sym) ? opt.sym : pick(symbols), tf = tfs.length > 1 && opt.tf !== 'auto' ? +opt.tf : pick(tfs);
   const { days } = await D.loadDaily(sym);
   let day; do { day = days[30 + rnd(days.length - 32)]; } while (day.roll || day.n < 1000);
   const m1 = await D.loadWindow(sym, day.d, tf >= 60 ? 1 : 0);
@@ -24,7 +31,7 @@ async function sample(tfs, len = 48, symbols = ['NQ', 'ES', 'GC']) {
   return { sym, tf, bars, from, len, m1, day, label: `${sym} ${D.TFS.find(x => x[0] === tf)[1]}` };
 }
 // Try random windows until `find` returns a question.
-async function search(tfs, len, find, tries = 60) {
+export async function search(tfs, len, find, tries = 60) {
   let s;
   for (let t = 0; t < tries; t++) {
     if (t % 8 === 0) s = await sample(tfs, len);
@@ -34,23 +41,29 @@ async function search(tfs, len, find, tries = 60) {
   }
   throw new Error('Could not build a question, try again');
 }
-const mark = (i, pos, color, label) => ({ kind: 'mark', i, pos, color, label });
-const box = (from, to, bot, top, color, label) => ({ kind: 'box', from, to, bot, top, color, label });
-const seg_ = (from, to, price, color, label, dash = true) => ({ kind: 'seg', from, to, price, color, label, dash });
+export const mark = (i, pos, color, label) => ({ kind: 'mark', i, pos, color, label });
+export const box = (from, to, bot, top, color, label) => ({ kind: 'box', from, to, bot, top, color, label });
+export const seg_ = (from, to, price, color, label, dash = true) => ({ kind: 'seg', from, to, price, color, label, dash });
 
 // Swings, breaks and sweeps are read by the SMC engine over the whole loaded history, then cut to the window shown.
-const swingsIn = (all, a, len) => all.filter(p => p.i >= a && p.i < a + len && p.at < a + len).map(p => ({ ...p, i: p.i - a }));
-const eventsIn = (all, a, len) => all.filter(e => e.k >= a && e.k < a + len).map(e => ({ ...e, k: e.k - a, from: e.from - a }));
+export const swingsIn = (all, a, len) => all.filter(p => p.i >= a && p.i < a + len && p.at < a + len).map(p => ({ ...p, i: p.i - a }));
+export const eventsIn = (all, a, len) => all.filter(e => e.k >= a && e.k < a + len).map(e => ({ ...e, k: e.k - a, from: e.from - a }));
 const biasBefore = (all, k) => { const e = all.filter(x => x.k < k && x.type !== 'sweep').pop(); return e ? e.dir : null; };
 const EVENT_WHY = { BOS: 'It closed beyond a confirmed swing in the direction structure was already going: continuation.', CHoCH: 'It closed beyond a confirmed swing against the direction structure was going: the first sign of a change in control.', sweep: 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' };
 function swingDrill(type) {
   return () => search([5, 15, 60], 44, (bars, s, a) => {
-    const sw = swingsIn(E.smc(s.bars).swings, a, bars.length), t = sw.filter(p => p.type === type);
+    const sw = swingsIn(E.smc(s.bars).swings, a, bars.length), pos = type === 'H' ? 'above' : 'below', at = i => (type === 'H' ? bars[i].h : bars[i].l);
+    const t = sw.filter(p => p.type === type && p.i >= 2);
     if (t.length < 3 || t.length > 7) return null;
-    const pos = type === 'H' ? 'above' : 'below';
-    return { bars, kind: 'tapMany', targets: t.map(p => p.i), pos, prompt: `Tap every confirmed swing ${type === 'H' ? 'high' : 'low'}.`,
+    // never marked wrong: turns too close to the left edge, the newest unconfirmed extreme, and exact twins of a target
+    const neutral = new Set([0, 1]);
+    const lastAt = sw.length ? sw[sw.length - 1].i : 0;
+    let best = null; for (let i = lastAt + 1; i < bars.length; i++) if (best === null || (type === 'H' ? at(i) > at(best) : at(i) < at(best))) best = i;
+    if (best !== null) for (let i = lastAt + 1; i < bars.length; i++) if (at(i) === at(best)) neutral.add(i);
+    for (const p of t) for (let i = Math.max(0, p.i - 3); i <= Math.min(bars.length - 1, p.i + 3); i++) if (i !== p.i && at(i) === p.price) neutral.add(i);
+    return { bars, kind: 'tapMany', targets: t.map(p => p.i), neutral: [...neutral].filter(i => !t.some(p => p.i === i)), pos, prompt: `Tap every confirmed swing ${type === 'H' ? 'high' : 'low'}.`,
       reveal: sw.map(p => mark(p.i, p.type === 'H' ? 'above' : 'below', 'ink', p.label)),
-      explain: `A swing ${type === 'H' ? 'high' : 'low'} is confirmed once three candles in a row fail to go ${type === 'H' ? 'above' : 'below'} it. Highs and lows alternate, and one-candle wiggles are ignored.` };
+      explain: `A swing ${type === 'H' ? 'high' : 'low'} is confirmed once three candles in a row fail to go ${type === 'H' ? 'above' : 'below'} it. Highs and lows alternate, and one-candle wiggles are ignored. The newest extreme is not confirmed yet, so it is not scored.` };
   });
 }
 export const DRILLS = [
@@ -80,12 +93,13 @@ export const DRILLS = [
     });
   } },
   { id: 'liquidity', group: 'Liquidity', name: 'Equal highs and lows', level: 'Intermediate', make: () => search([5, 15], 48, bars => {
-    const lv = E.equalLevels(bars).filter(x => !x.taken); if (!lv.length || lv.length > 4) return null;
+    const found = E.equalLevels(bars).filter(x => x.idx[x.idx.length - 1] - x.idx[0] >= 3), lv = found.filter(x => !x.taken); if (!lv.length || lv.length > 4) return null;
     const g = pick(lv);
     const conv = state.settings.bsl === 'conventional';
     const side = g.type === 'H' ? (conv ? 'buy-side' : 'sell-side') : (conv ? 'sell-side' : 'buy-side');
     const all = lv.filter(x => x.type === g.type).flatMap(x => x.idx);
-    return { bars, kind: 'tapMany', targets: all, pos: g.type === 'H' ? 'above' : 'below', prompt: `Tap the candles forming equal ${g.type === 'H' ? 'highs' : 'lows'} (resting ${side} liquidity).`,
+    const neutral = E.equalLevels(bars).filter(x => x.type === g.type).flatMap(x => x.idx).filter(i => !all.includes(i));
+    return { bars, kind: 'tapMany', targets: all, neutral, pos: g.type === 'H' ? 'above' : 'below', prompt: `Tap the candles forming equal ${g.type === 'H' ? 'highs' : 'lows'} that have not been traded through yet (resting ${side} liquidity).`,
       reveal: lv.filter(x => x.type === g.type).map(x => seg_(x.idx[0], undefined, x.price, 'accent', g.type === 'H' ? 'EQH' : 'EQL')),
       explain: `Two or more swing ${g.type === 'H' ? 'highs' : 'lows'} within 0.10 ATR of each other, not traded through since. Stops cluster just beyond, so price is often drawn to it.` };
   }) },
@@ -107,7 +121,14 @@ export const DRILLS = [
   { id: 'zonestate', group: 'Zones', name: 'Fresh, tapped or broken', level: 'Intermediate', make: () => {
     const want = pick(['fresh', 'tapped', 'broken']);
     return search([5, 15, 60], 70, bars => {
-      const z = E.orderBlocks(bars).find(z => z.d < 50 && z.d > 8 && (z.broken !== null ? 'broken' : z.tapped !== null ? 'tapped' : 'fresh') === want);
+      const atr = E.atr(bars);
+      const z = E.orderBlocks(bars).find(z => {
+        if (!(z.d < 50 && z.d > 8) || (z.broken !== null ? 'broken' : z.tapped !== null ? 'tapped' : 'fresh') !== want) return false;
+        const up = z.dir === 'up', after = bars.slice(z.d + 1), m = atr[z.d] * .1;
+        const depth = Math.max(...after.map(b => up ? z.top - b.l : b.h - z.bot));        // how far in price came
+        const past = Math.max(...after.map(b => up ? z.bot - b.c : b.c - z.top));         // how far a close went through
+        return want === 'fresh' ? depth < -m : want === 'tapped' ? depth > m && past < -m / 2 : past > m;
+      });
       if (!z) return null;
       return { bars, kind: 'choice', prompt: 'What is the state of this zone at the right edge?', overlays: [box(z.s, undefined, z.bot, z.top, 'accent', z.dir === 'up' ? 'Demand' : 'Supply')],
         options: [['fresh', 'Fresh, not revisited'], ['tapped', 'Tapped, still valid'], ['broken', 'Broken, closed through']], answer: want,
@@ -124,7 +145,7 @@ export const DRILLS = [
   }) },
   { id: 'premium', group: 'Zones', name: 'Premium or discount', level: 'Beginner', make: () => search([15, 60], 48, bars => {
     const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h)), pos = (bars[bars.length - 1].c - lo) / (hi - lo);
-    const ans = pos > .55 ? 'premium' : pos < .45 ? 'discount' : null; if (!ans) return null;
+    const ans = pos > .6 ? 'premium' : pos < .4 ? 'discount' : null; if (!ans) return null;
     return { bars, kind: 'choice', prompt: 'Within the range shown, where is current price?', overlays: [seg_(0, undefined, hi, 'ink', 'Range high'), seg_(0, undefined, lo, 'ink', 'Range low')],
       options: [['premium', 'Premium (look to sell)'], ['discount', 'Discount (look to buy)']], answer: ans, reveal: [seg_(0, undefined, (hi + lo) / 2, 'accent', '50%')],
       explain: `Price sits ${Math.round(pos * 100)}% up the range. Above 50% is premium, below 50% is discount.` };
@@ -143,6 +164,7 @@ export const DRILLS = [
       const b = bars[i]; if (Math.abs(b.c - b.o) < 2 * a[i - 1]) continue;
       let s = i, e = i; const up = b.c > b.o, same = x => (x.c > x.o) === up;
       while (s > i - 2 && same(bars[s - 1])) s--; while (e < i + 2 && same(bars[e + 1])) e++;
+      if ((s > 0 && same(bars[s - 1])) || same(bars[e + 1])) continue;
       const leg = bars.slice(s, e + 1), o = leg[0].o, c = leg[leg.length - 1].c, level = (o + c) / 2;
       return { bars: bars.slice(0, e + 2), kind: 'tapPrice', target: level, tol: Math.abs(c - o) * .08, prompt: 'Draw the fib on the boxed displacement, body extreme to body extreme. Tap the 0.50 level.',
         overlays: [box(s, e, Math.min(...leg.map(x => x.l)), Math.max(...leg.map(x => x.h)), 'accent', 'Displacement')], reveal: [seg_(s, undefined, level, 'accent', `0.50  ${fx(level)}`)],
@@ -169,11 +191,11 @@ export const DRILLS = [
     throw new Error('Could not build a question, try again');
   } },
   { id: 'tap-sweep', group: 'Liquidity', name: 'Spot the sweep', level: 'Intermediate', make: () => search([5, 15], 44, (bars, s, a) => {
-    const ev = eventsIn(E.smc(s.bars).events, a, bars.length).filter(e => e.type === 'sweep' && e.k > 15); if (ev.length !== 1 || ev[0].from < 0) return null;
+    const ev = eventsIn(E.smc(s.bars).events, a, bars.length).filter(e => e.type === 'sweep'); if (ev.length !== 1 || ev[0].from < 0 || ev[0].k <= 15) return null;
     return { bars, kind: 'tapOne', targets: [ev[0].k], prompt: 'Tap the candle that swept a confirmed swing: traded through it and closed back.', reveal: [seg_(ev[0].from, ev[0].k, ev[0].price, 'accent', 'Swept'), { kind: 'focus', i: ev[0].k }], explain: 'A sweep trades beyond the level and closes back on the original side. Find the level first, then the wick.' };
   }) },
   { id: 'tap-choch', group: 'Structure', name: 'Spot the change of character', level: 'Intermediate', make: () => search([5, 15, 60], 50, (bars, s, a) => {
-    const all = E.smc(s.bars).events, ch = eventsIn(all, a, bars.length).filter(e => e.k > 20 && e.type === 'CHoCH'); if (ch.length !== 1 || ch[0].from < 0 || !biasBefore(all, ch[0].k + a)) return null;
+    const all = E.smc(s.bars).events, ch = eventsIn(all, a, bars.length).filter(e => e.type === 'CHoCH'); if (ch.length !== 1 || ch[0].k <= 20 || ch[0].from < 0 || !biasBefore(all, ch[0].k + a)) return null;
     const e = ch[0];
     return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the confirmed swing that was protecting the trend.' };
   }) },
@@ -183,7 +205,7 @@ export const DRILLS = [
     return { bars, kind: 'tapOne', targets: [score[0][1]], prompt: 'Tap the strongest displacement candle.', reveal: [{ kind: 'focus', i: score[0][1] }], explain: `Its body is ${score[0][0].toFixed(1)} times the average range of the candles before it, far larger than any other on the chart.` };
   }) },
   { id: 'draw-fvg', group: 'Mark up', name: 'Draw the fair value gap', level: 'Beginner', make: () => search([3, 5, 15], 36, bars => {
-    const g = E.fvgs(bars).sort((x, y) => y.size - x.size); if (!g.length || g[0].size < .7 || (g[1] && g[0].size < g[1].size * 1.5)) return null;
+    const pts = x => x.top - x.bot, g = E.fvgs(bars).sort((x, y) => pts(y) - pts(x)); if (!g.length || g[0].size < .7 || (g[1] && pts(g[0]) < pts(g[1]) * 1.4)) return null;
     const z = g[0];
     return { bars, kind: 'draw', tool: 'rect', zone: { bot: z.bot, top: z.top, from: z.i - 1, to: z.i + 1 }, prompt: 'Draw a box over the largest fair value gap: drag from one corner to the opposite corner.', reveal: [box(z.i - 1, z.i + 6, z.bot, z.top, z.dir, 'FVG')], explain: 'The box runs from the wick of candle 1 to the wick of candle 3, not over the whole middle candle.' };
   }) },
@@ -194,7 +216,7 @@ export const DRILLS = [
   { id: 'draw-liq', group: 'Mark up', name: 'Draw the liquidity line', level: 'Beginner', make: () => search([5, 15], 48, bars => {
     const lv = E.equalLevels(bars).filter(x => !x.taken); if (lv.length !== 1) return null;
     const g = lv[0], a = E.atr(bars);
-    return { bars, kind: 'draw', tool: 'hline', line: g.price, tol: a[a.length - 1] * .2, prompt: 'Draw a horizontal line at the equal highs or equal lows.', reveal: [seg_(g.idx[0], undefined, g.price, 'accent', g.type === 'H' ? 'Equal highs' : 'Equal lows')], explain: 'Two or more turns at almost the same price. Stops are likely resting just beyond.' };
+    return { bars, kind: 'draw', tool: 'hline', line: g.price, tol: a[a.length - 1] * .2, prompt: 'Draw a horizontal line at the equal highs or equal lows that have not been traded through yet.', reveal: [seg_(g.idx[0], undefined, g.price, 'accent', g.type === 'H' ? 'Equal highs' : 'Equal lows')], explain: 'Two or more turns at almost the same price. Stops are likely resting just beyond.' };
   }) },
   { id: 'draw-half', group: 'Mark up', name: 'Draw the 50% line', level: 'Beginner', make: () => search([15, 60], 48, bars => {
     const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h)), mid = (hi + lo) / 2;
@@ -213,7 +235,9 @@ export const DRILLS = [
     const spec = pick([D.SYMBOLS.NQ.micro, D.SYMBOLS.ES.micro, D.SYMBOLS.GC.micro, D.SYMBOLS.NQ.mini, D.SYMBOLS.ES.mini]);
     const risk = pick([250, 500, 750, 1000]), stop = spec.code.includes('GC') ? pick([3, 4, 5, 8]) : spec.code.includes('NQ') ? pick([15, 20, 25, 40, 60]) : pick([4, 6, 8, 10, 12]);
     const ans = Math.floor(risk / (stop * spec.point));
-    const opts = [...new Set([ans, ans + 1 + rnd(3), Math.max(0, ans - 1 - rnd(2)), ans * 2 + 1, ans * 10 + 2])].slice(0, 4);
+    const set = new Set([ans, ans + 1 + rnd(3), Math.max(0, ans - 1 - rnd(2)), ans * 2 + 1, ans * 10 + 2]);
+    for (let x = ans + 2; set.size < 4; x++) set.add(x);
+    const opts = [...set].slice(0, 4);
     return { kind: 'choice', label: 'Risk math', prompt: `Max risk $${risk}. Stop is ${stop} points. ${spec.code} is $${spec.point} per point. Most contracts you can trade, ignoring fees?`, options: shuffle(opts).map(v => [String(v), String(v)]), answer: String(ans),
       explain: `Risk per contract = ${stop} x $${spec.point} = $${stop * spec.point}. $${risk} / $${stop * spec.point} = ${fx(risk / (stop * spec.point))}, rounded down to ${ans}. Zero means the trade is too big: skip it or use micros.` };
   } },
@@ -231,60 +255,111 @@ export const DRILLS = [
     const [prompt, right, ...wrong] = set.q[nextCard(key, set.q.length)];
     return { kind: 'choice', label: set.name, prompt, options: shuffle([right, ...wrong]).map(v => [v, v]), answer: right, explain: right };
   } })),
+  ...NEW_DRILLS,
 ];
 const decks = {};
 function nextCard(k, n) { if (!decks[k]?.length) decks[k] = shuffle([...Array(n).keys()]); return decks[k].pop(); }
 
 // Weakest skills first; never-practiced count as zero.
-export const dailyPlan = () => [...DRILLS].map(d => [mastery(d.id), Math.random(), d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 4).map(x => x[2]);
+const weakest = (list, n) => [...list].map(d => [mastery(d.id), Math.random(), d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(x => x[2]);
+export const dailyPlan = () => weakest(DRILLS, 4);
+
+// Ready-made sets that shuffle several drills together.
+export const MIXES = {
+  weak: { name: 'Weak spots', sub: 'Your six lowest scores', icon: 'fire', tone: 'Mark up', ids: () => weakest(DRILLS, 6).map(d => d.id) },
+  all: { name: 'Everything', sub: 'Every drill, shuffled', icon: 'layers', tone: 'Basics', ids: () => DRILLS.map(d => d.id) },
+  draw: { name: 'Draw only', sub: 'Mark up real charts', icon: 'brush', tone: 'Mark up', ids: () => DRILLS.filter(d => d.group === 'Mark up').map(d => d.id) },
+  risk: { name: 'Risk math', sub: 'Size, R and dollars', icon: 'chart', tone: 'Risk', ids: () => ['size', 'rmath', 'rr', 'ticks', 'dtrbe', 'rules-risk'] },
+  dtr: { name: 'DTR', sub: 'H4, M30 and M3', key: 'dtr', tone: 'DTR', ids: () => ['dtr-h4', 'dtrmid', 'tap-displacement', 'dtr50', 'dtr-valid', 'dtrbe', 'rules-dtr'] },
+  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['label-swing', 'trend', 'session', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'rules-m15'] },
+  orb: { name: 'ORB', sub: 'Filters, range, break', key: 'orb', tone: 'ORB', ids: () => ['draw-or', 'orb-side', 'orb', 'orb-plan', 'size', 'rules-orb'] },
+  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['trend', 'ob', 'zonestate', 'draw-ob', 'draw-sd', 'liquidity', 'tap-sweep', 'tap-choch', 'premium', 'rules-mslsd'] },
+};
+const byId = id => DRILLS.find(d => d.id === id);
+const options = () => (state.settings.drill ||= { len: 10, sym: 'any', tf: 'auto', timer: 0, auto: false });
 
 export function placementView(root, key) {
   const steps = (PATHS[key] || []).filter(s => s.kind === 'skill' && s.drills.length);
   if (!steps.length) { location.hash = '#/start'; return; }
-  const pool = steps.flatMap(s => [0, 1].map(n => ({ step: s.id, d: DRILLS.find(d => d.id === s.drills[n % s.drills.length]) })));
-  return runner(root, pool.map(x => x.d), pool.length, 'Placement check', { steps: pool.map(x => x.step), key });
+  const pool = steps.flatMap(s => [0, 1].map(n => ({ step: s.id, drill: byId(s.drills[n % s.drills.length]) })));
+  return runner(root, pool, 'Placement check', { steps: pool.map(x => x.step), key });
 }
+
+const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
+  fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement',
+  dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', orb: 'orb', 'draw-or': 'orb', 'orb-side': 'orb', 'orb-plan': 'orb', candle: 'candles', session: 'sessions', 'draw-asia': 'sessions', 'draw-pdh': 'sessions', size: 'risk', rmath: 'risk', rr: 'risk', ticks: 'candles' };
+export function drillArt(d) {
+  if (ART[d.id]) return sceneArt(ART[d.id]);
+  const key = d.id.replace('rules-', '');
+  return ['dtr', 'm15', 'orb', 'mslsd'].includes(key) ? glyph(key) : sceneArt('risk');
+}
+const drillTile = d => tile({ href: `#/drill/${d.id}`, toneName: d.group, art: drillArt(d), title: d.name, sub: `${d.level}${state.skills[d.id] ? `, ${state.skills[d.id].n} reps` : ''}`, corner: ring(mastery(d.id)) });
+
 export function drillsView(root, params) {
-  if (params.id === 'daily') return runner(root, dailyPlan(), Math.max(4, state.profile.goal || 20), 'Daily reps');
-  if (params.id) { const d = DRILLS.find(d => d.id === params.id); if (d) return runner(root, [d], 10, d.name); }
+  const o = options();
+  if (params.id === 'daily') { const total = Math.max(4, state.profile.goal || 20), pool = dailyPlan(), each = Math.ceil(total / pool.length); return runner(root, Array.from({ length: total }, (_, i) => ({ drill: pool[Math.floor(i / each)] })), 'Daily reps', null, o); }
+  if (params.id?.startsWith('mix-')) {
+    const mix = MIXES[params.id.slice(4)];
+    if (mix) {
+      const pool = shuffle(mix.ids().map(byId).filter(Boolean)), total = +o.len;
+      return runner(root, Array.from({ length: total }, (_, i) => ({ drill: pool[i % pool.length] })), `${mix.name} mix`, null, o);
+    }
+  }
+  const one = params.id && byId(params.id);
+  if (one) return runner(root, Array.from({ length: +o.len }, () => ({ drill: one })), one.name, null, o);
+
   let level = 'All';
   const list = h('div');
   const render = () => {
     list.replaceChildren();
-    for (const g of ['Mark up', 'Structure', 'Liquidity', 'Zones', 'DTR', 'ORB', 'Risk', 'Rules']) {
+    for (const g of ['Mark up', 'Basics', 'Structure', 'Liquidity', 'Zones', 'DTR', 'ORB', 'Risk', 'Rules']) {
       const items = DRILLS.filter(d => d.group === g && (level === 'All' || d.level === level)); if (!items.length) continue;
-      list.append(h('h2', { class: 'section' }, g === 'Mark up' ? 'Draw it yourself' : g), h('div', { class: 'list' }, items.map(d => h('a', { class: 'row', href: `#/drill/${d.id}` },
-        h('div', { class: 'grow' }, h('div', { class: 'title' }, d.name), h('div', { class: 'sub' }, `${d.level}${state.skills[d.id] ? `, ${state.skills[d.id].n} reps` : ''}`), h('div', { class: 'bar' }, h('i', { style: `width:${mastery(d.id)}%` }))),
-        h('span', { class: 'pct' }, `${mastery(d.id)}%`)))));
+      const avg = Math.round(items.reduce((a, d) => a + mastery(d.id), 0) / items.length);
+      const gh = groupHead(g, `${avg}% mastery`); if (g === 'Mark up') gh.querySelector('h2').textContent = 'Draw it yourself';
+      list.append(gh, h('div', { class: 'tile-grid' }, items.map(drillTile)));
     }
   };
-  root.append(head('Skill drills', 'Find it, tap it, draw it. Every answer is checked against the rules.', '#/practice'),
+  const set = (k, v) => { o[k] = v; save(); };
+  const opts = h('details', { class: 'panel-card' }, h('summary', {}, 'Practice options'),
+    h('label', { class: 'field' }, 'Questions per set'), seg([[5, '5'], [10, '10'], [20, '20'], [30, '30']], +o.len, v => set('len', v)),
+    h('label', { class: 'field' }, 'Market'), seg([['any', 'Any'], ['NQ', 'Nasdaq'], ['ES', 'S&P'], ['GC', 'Gold']], o.sym, v => set('sym', v)),
+    h('label', { class: 'field' }, 'Chart timeframe'), seg([['auto', 'Auto'], [1, '1m'], [3, '3m'], [5, '5m'], [15, '15m'], [60, '1H']], o.tf === 'auto' ? 'auto' : +o.tf, v => set('tf', v)),
+    h('p', { class: 'sub' }, 'Market and timeframe apply where a drill allows them. DTR and ORB drills keep the timeframes their rules use.'),
+    h('label', { class: 'field' }, 'Timer per question'), seg([[0, 'Off'], [45, '45s'], [20, '20s'], [10, '10s']], +o.timer, v => set('timer', v)),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!o.auto, onchange: e => set('auto', e.target.checked) }), h('span', {}, 'Go to the next question by itself after a correct answer')));
+  root.append(head('Skill drills', 'Find it, tap it, draw it. Every answer is checked against the rules.', '#/practice'), opts,
+    h('h2', { class: 'section' }, 'Mixed sets'),
+    h('div', { class: 'tile-grid mixes' }, Object.entries(MIXES).map(([k, m]) => tile({ href: `#/drill/mix-${k}`, toneName: m.tone, art: m.key ? glyph(m.key) : bigIcon(m.icon), title: m.name, sub: m.sub }))),
     seg([['All', 'All'], ['Beginner', 'Beginner'], ['Intermediate', 'Intermediate']], level, v => { level = v; render(); }), list);
   render();
 }
 
-function runner(root, pool, total, title, place = null) {
+// `queue` is one entry per question: { drill, q? }. A stored q replays a missed question exactly.
+function runner(root, queue, title, place = null, settings = null) {
+  useOptions(settings);
   const results = {};
-  let n = 0, correct = 0, chart = null, dead = false, run = 0;
+  let n = 0, correct = 0, best = 0, streakNow = 0, chart = null, dead = false, run = 0, clock = null, advance = null, missed = [];
+  let total = queue.length;
   const bar = h('div', { class: 'bar' }, h('i')), count = h('span', { class: 'sub' });
   const stage = h('div', { class: 'drill-stage' }), side = h('div', { hidden: true });
   let endTrade = null;
   const wrap = h('div', { class: 'drill' }, h('header', { class: 'subhead' }, h('a', { class: 'iconbtn', href: '#/practice/skills', 'aria-label': 'Back' }, icon('back')), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), bar), count), stage);
   root.append(wrap, side);
+  const stopClocks = () => { clearInterval(clock); clearTimeout(advance); clock = advance = null; };
   // trade on from the exact candle the drill stopped at, then come back
   function tradeThis(q, moment) {
-    wrap.hidden = true; side.hidden = false; side.className = 'run';
+    stopClocks(); wrap.hidden = true; side.hidden = false; side.className = 'run';
     const back = () => { endTrade?.(); endTrade = null; side.hidden = true; side.replaceChildren(); wrap.hidden = false; chart?.resize(); };
     endTrade = trader(side, { moment, onBack: back });
   }
   async function next() {
-    chart?.destroy(); chart = null; stage.className = 'drill-stage';
+    stopClocks(); chart?.destroy(); chart = null; stage.className = 'drill-stage';
     if (n >= total) return done();
     bar.firstChild.style.width = `${n / total * 100}%`; count.textContent = `${n + 1} / ${total}`;
     stage.replaceChildren(h('div', { class: 'loading' }, 'Loading candles'));
-    const drill = place ? pool[n] : total > 10 ? pool[Math.floor(n / Math.ceil(total / pool.length))] : pool[0];
+    const { drill, q: saved } = queue[n];
     const mine = ++run;
-    let q; try { q = await drill.make(); } catch (e) { if (dead) return; stage.replaceChildren(h('div', { class: 'loading' }, e.message, h('button', { class: 'btn', onclick: next }, 'Retry'))); return; }
+    let q; try { q = saved || await drill.make(); } catch (e) { if (dead) return; stage.replaceChildren(h('div', { class: 'loading' }, e.message, h('button', { class: 'btn', onclick: next }, 'Retry'))); return; }
     if (dead || mine !== run) return;
     show(drill, q);
   }
@@ -294,7 +369,8 @@ function runner(root, pool, total, title, place = null) {
     const chartEl = q.bars ? h('div', { class: 'chart' }) : null;
     const tools = h('div'), panel = h('div', { class: 'panel' }, feedback, actions);
     stage.className = `drill-stage ${chartEl ? 'with-chart' : ''}`;
-    stage.replaceChildren(h('div', { class: 'prompt' }, h('span', { class: 'chip' }, q.label || ''), h('p', {}, q.prompt)), chartEl || '', tools, panel);
+    const prompt = h('div', { class: `prompt ${tone(drill.group)}` }, h('span', { class: 'chip' }, q.label || drill.name), h('p', {}, q.prompt));
+    stage.replaceChildren(prompt, chartEl || '', tools, panel);
     // where this chart sits in the 1 minute data, if there is enough after it to trade
     const moment = () => {
       if (!q.m1 || !q.bars) return null;
@@ -306,42 +382,50 @@ function runner(root, pool, total, title, place = null) {
     const base = q.overlays || [];
     // guided help: a method hint before answering (never during the placement check)
     const hint = !place && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
-    if (hint) stage.querySelector('.prompt').append(hint);
+    if (hint) prompt.append(hint);
     const finish = (ok, extra = [], note = '') => {
+      stopClocks(); timerBar?.remove();
       if (place) { const id = `${place.key}.${place.steps[n]}`; results[id] = (results[id] || 0) + (ok ? 1 : 0); }
-      answered = true; n++; if (ok) correct++; logRep(drill.id, ok); hint?.remove();
+      answered = true; n++; if (ok) { correct++; best = Math.max(best, ++streakNow); } else { streakNow = 0; missed.push({ drill, q }); }
+      logRep(drill.id, ok); hint?.remove();
       if (chart) { chart.placing = false; chart.setTool('cursor'); chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.lines = []; chart.draw(); }
       feedback.hidden = false;
       feedback.className = `feedback ${ok ? 'good' : 'bad'}`;
-      feedback.replaceChildren(h('strong', {}, ok ? 'Correct' : 'Not quite'), note ? h('p', {}, note) : '', h('p', {}, q.explain));
+      feedback.replaceChildren(h('strong', {}, ok ? (streakNow >= 3 ? `Correct, ${streakNow} in a row` : 'Correct') : 'Not quite'), note ? h('p', {}, note) : '', h('p', {}, q.explain));
       const m = moment();
       actions.className = 'actions sticky';
       actions.replaceChildren(m ? h('button', { class: 'btn', onclick: () => tradeThis(q, moment()) }, 'Trade this chart') : '', h('button', { class: 'btn primary grow', onclick: next }, n >= total ? 'See results' : 'Next'));
       panel.scrollTop = 0;
+      if (ok && settings?.auto) advance = setTimeout(() => { if (!dead) next(); }, 1400);
     };
     if (chartEl) {
       chart = new Chart(chartEl, { decimals: q.decimals ?? 2, tz: state.settings.tz, hideDate: true });
-      chart.magnet = false; chart.pad = .12; chart.overlays = [...base];
+      chart.magnet = false; chart.pad = q.pad ?? .12; chart.overlays = [...base];
       tools.replaceChildren(toolbar(chart));
       chart.setBars(q.bars, q.tf * 60, { reset: true, fit: q.bars.length });
       requestAnimationFrame(() => { if (chart && !answered) chart.setBars(q.bars, q.tf * 60, { fit: q.bars.length }); });
       if (q.kind.startsWith('tap')) chart.placing = true;
     }
+    let timeUp = () => finish(false, [], 'Time ran out.');
     if (q.kind === 'choice') {
       actions.className = 'actions stack';
+      const right = q.options.find(o => o[0] === q.answer)[1];
+      timeUp = () => finish(false, [], `Time ran out. Answer: ${right}`);
       for (const [v, label] of q.options) actions.append(h('button', { class: 'btn choice', onclick: e => {
-        if (answered) return; const ok = v === q.answer; const right = q.options.find(o => o[0] === q.answer)[1];
+        if (answered) return; const ok = v === q.answer;
         e.currentTarget.classList.add(ok ? 'good' : 'bad'); finish(ok, [], ok ? '' : `Answer: ${right}`);
       } }, label));
     } else if (q.kind === 'tapMany') {
       const sync = () => { chart.overlays = [...base, ...[...picked].map(i => mark(i, q.pos, 'ink'))]; chart.draw(); };
       chart.onTap = ({ i, inRange }) => { if (answered || !inRange) return; picked.has(i) ? picked.delete(i) : picked.add(i); sync(); };
+      timeUp = () => finish(false, q.targets.map(t => mark(t, q.pos, 'accent')), 'Time ran out.');
       actions.append(h('button', { class: 'btn', onclick: () => { picked.clear(); sync(); } }, 'Reset'), h('button', { class: 'btn primary grow', onclick: () => {
         // one-candle tolerance when candles are too narrow for a finger, each target claimed once
         const left = new Set(q.targets), extra = []; let hit = 0, wrong = 0;
         for (const exact of chart.bw < 12 ? [0, 1] : [0]) for (const i of picked) {
-          const t = exact === 0 ? (left.has(i) ? i : undefined) : [i - 1, i + 1].find(j => left.has(j));
-          if (t !== undefined && !extra.some(o => o.src === i)) { left.delete(t); hit++; extra.push({ ...mark(t, q.pos, 'up'), src: i }); }
+          if (extra.some(o => o.src === i)) continue;
+          const t = exact === 0 ? (left.has(i) ? i : undefined) : (q.neutral || []).includes(i) ? undefined : [i - 1, i + 1].find(j => left.has(j));
+          if (t !== undefined) { left.delete(t); hit++; extra.push({ ...mark(t, q.pos, 'up'), src: i }); }
         }
         for (const i of picked) if (!extra.some(o => o.src === i) && !(q.neutral || []).includes(i)) { wrong++; extra.push(mark(i, q.pos, 'down')); }
         for (const t of left) extra.push(mark(t, q.pos, 'accent'));
@@ -376,10 +460,22 @@ function runner(root, pool, total, title, place = null) {
         const err = Math.abs(price - q.target), ok = err <= q.tol;
         finish(ok, [seg_(0, undefined, price, ok ? 'up' : 'down', 'you', false)], `You were ${fx(err)} points from the level.`);
       } }, 'Check');
-      const place = p => { price = p; check.disabled = false; chart.lines = [{ price: p, color: '#7d8799', label: fx(p), drag: true }]; chart.draw(); };
-      chart.onTap = ({ price: p }) => { if (!answered) place(p); };
+      const place_ = p => { price = p; check.disabled = false; chart.lines = [{ price: p, color: '#7d8799', label: fx(p), drag: true }]; chart.draw(); };
+      chart.onTap = ({ price: p }) => { if (!answered) place_(p); };
       chart.onLineDrag = l => { if (answered) return; price = l.price; l.label = fx(l.price); };
       actions.append(check);
+    }
+    const secs = !place && +settings?.timer;
+    const timerBar = secs ? h('div', { class: 'timer', role: 'timer' }, h('i'), h('span', {}, `${secs}s`)) : null;
+    if (timerBar) {
+      prompt.append(timerBar);
+      const end = Date.now() + secs * 1000;
+      clock = setInterval(() => {
+        if (dead || answered) return stopClocks();
+        const left = Math.max(0, end - Date.now());
+        timerBar.firstChild.style.width = `${left / secs / 10}%`; timerBar.lastChild.textContent = `${Math.ceil(left / 1000)}s`;
+        if (!left) timeUp();
+      }, 200);
     }
   }
   function done() {
@@ -392,11 +488,15 @@ function runner(root, pool, total, title, place = null) {
         h('p', { class: 'sub' }, 'Those are marked done. Your path now starts at the first one that needs work.'), h('a', { class: 'btn primary wide', href: '#/' }, 'See my path')));
     }
     const k = pathKey(), st = k && status(k), go = st && action(k, st.current);
-    stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${pct}%`), h('p', {}, `${correct} of ${total} correct`),
+    const [piece, rank] = pct === 100 ? ['king', 'King'] : pct >= 85 ? ['queen', 'Queen'] : pct >= 75 ? ['rook', 'Rook'] : pct >= 65 ? ['bishop', 'Bishop'] : pct >= 50 ? ['knight', 'Knight'] : ['pawn', 'Pawn'];
+    const again = list => { queue = list; total = list.length; n = correct = streakNow = best = 0; missed = []; next(); };
+    const wrong = missed.slice();
+    stage.replaceChildren(h('div', { class: 'card result' }, h('img', { class: 'rank', src: pieceSrc(piece), alt: '' }), h('span', { class: 'eyebrow' }, `${rank} round`), h('div', { class: 'big' }, `${pct}%`), h('p', {}, `${correct} of ${total} correct, best run ${best}`),
       h('p', { class: 'sub' }, st ? `Next on your path: ${st.current.title}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
-      go ? h('a', { class: 'btn primary wide', href: go[1], onclick: () => { if (location.hash === go[1]) location.reload(); } }, go[0]) : '',
-      h('button', { class: 'btn wide', onclick: () => { n = 0; correct = 0; next(); } }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
+      wrong.length ? h('button', { class: 'btn primary wide', onclick: () => again(wrong) }, `Retry the ${wrong.length} you missed`) : '',
+      go ? h('a', { class: `btn wide ${wrong.length ? '' : 'primary'}`, href: go[1], onclick: () => { if (location.hash === go[1]) location.reload(); } }, go[0]) : '',
+      h('button', { class: 'btn wide', onclick: () => dispatchEvent(new HashChangeEvent('hashchange')) }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
   }
   next();
-  return () => { dead = true; chart?.destroy(); endTrade?.(); };
+  return () => { dead = true; stopClocks(); chart?.destroy(); endTrade?.(); useOptions(null); };
 }

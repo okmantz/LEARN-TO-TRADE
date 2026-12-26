@@ -13,6 +13,7 @@ import { stats } from './tradedrill.js';
 import * as off from './offline.js';
 import { pathKey, status } from './path.js';
 import { nextCard, stepList } from './journey.js';
+import { sceneArt, tile, tone, bigIcon, groupHead } from './art.js';
 
 export function home(root) {
   const d = state.days[today()] || { drill: 0, ok: 0, replay: 0 }, goal = state.profile.goal || 20;
@@ -35,12 +36,14 @@ export function home(root) {
         h('div', { class: 'hero-text' }, h('strong', {}, `Trade a ${GUIDES[key].name} chart`), h('span', {}, s.graded ? `${s.read}% correct reads over ${s.graded} chart${s.graded === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))));
   }
   root.append(h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
-    h('h2', { class: 'section' }, 'Jump to'), h('div', { class: 'list' },
-      key ? row(`#/guided/${key}`, 'Guided chart', 'The coach walks you through every rule') : '',
-      row('#/drill/daily', 'Daily skill reps', dailyPlan().map(x => x.name).join(', ')),
-      row('#/learn', 'All lessons', `${CONCEPTS.length} concepts and the strategy guides`),
-      row('#/replay', 'Market replay', 'A full session, candle by candle'),
-      row('#/journal', 'Journal', state.journal.length ? `${state.journal.length} trades logged` : 'Log your first trade')));
+    h('h2', { class: 'section' }, 'Jump to'), h('div', { class: 'tile-grid quick' },
+      tile({ href: '#/drill/daily', toneName: 'Liquidity', art: bigIcon('fire'), title: 'Daily reps', sub: dailyPlan().map(x => x.name).join(', ') }),
+      tile({ href: '#/drill/mix-weak', toneName: 'Mark up', art: bigIcon('target'), title: 'Weak spots', sub: 'Your six lowest scores, mixed' }),
+      tile({ href: '#/learn/concepts', toneName: 'Foundations', art: sceneArt('ob'), title: 'All lessons', sub: `${CONCEPTS.length} concepts and the strategy guides` }),
+      tile({ href: '#/learn/videos', toneName: 'Zones', art: sceneArt('sweep'), play: true, title: 'Videos', sub: 'Animated and YouTube' }),
+      tile({ href: '#/replay', toneName: 'Market structure', art: sceneArt('trend'), title: 'Market replay', sub: 'A full session, candle by candle' }),
+      tile({ href: '#/journal', toneName: 'Strategy tools', art: bigIcon('journal'), title: 'Journal', sub: state.journal.length ? `${state.journal.length} trades logged` : 'Log your first trade' }),
+      key ? tile({ href: `#/guided/${key}`, toneName: 'Zones', art: bigIcon('bulb'), title: 'Guided chart', sub: 'The coach walks you through every rule' }) : ''));
 
   // the hero is a real recent chart, so it looks like the thing you are about to do
   let chart = null, dead = false;
@@ -57,13 +60,13 @@ export function home(root) {
 
 export function practice(root, params) {
   const s = stats();
-  const choice = (href, title, text, meta) => h('a', { class: 'card choice-card', href }, h('h3', {}, title), h('p', {}, text), h('span', { class: 'sub' }, meta));
+  const choice = (href, title, text, meta, toneName, ic) => h('a', { class: `card choice-card ${tone(toneName)}`, href }, h('h3', {}, title), h('p', {}, text), h('span', { class: 'sub' }, meta), bigIcon(ic));
   root.append(head('Practice', 'Go in order for each strategy: learn, guided, drill, replay.'),
     h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, extra: flowRail(k), current: pathKey() === k, status: status(k) }))),
     h('h2', { class: 'section' }, 'Other reps'),
-    choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here'),
-    choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills`),
-    choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026'));
+    choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here', 'Market structure', 'chart'),
+    choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills and mixed sets`, 'Liquidity', 'target'),
+    choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026', 'Strategy tools', 'play'));
 }
 
 let manifest;
@@ -79,9 +82,9 @@ export function library(root, params) {
       for (const cat of [...new Set(m.map(x => x.cat))]) {
         const g = items.filter(x => x.cat === cat); if (!g.length) continue;
         g.sort((a, b) => (a.kind === 'link') - (b.kind === 'link'));
-        list.append(h('h2', { class: 'section' }, cat), h('div', { class: 'list' }, g.map(x => x.kind === 'link'
-          ? row(x.url, x.title, `${x.url.includes('youtu') ? 'YouTube' : 'Google Drive'}, needs a connection`, icon('link', 18), true)
-          : row(`#/library/${x.id}`, x.title, x.kind === 'pages' ? `${x.pages} pages` : `${Math.max(1, Math.round(x.words / 220))} min read`))));
+        list.append(groupHead(cat, `${g.length}`), h('div', { class: 'tile-grid' }, g.map(x => tile(x.kind === 'link'
+          ? { href: x.url, ext: true, toneName: cat, art: bigIcon('link'), title: x.title, sub: `${x.url.includes('youtu') ? 'YouTube' : 'Google Drive'}, needs a connection` }
+          : { href: `#/library/${x.id}`, toneName: cat, art: x.kind === 'pages' ? h('img', { src: `docs/${x.id}/1.webp`, loading: 'lazy', alt: '' }) : bigIcon('book'), title: x.title, sub: x.kind === 'pages' ? `${x.pages} pages` : `${Math.max(1, Math.round(x.words / 220))} min read` }))));
       }
       if (!items.length) list.append(h('p', { class: 'sub' }, 'Nothing matches. Try one word.'));
     };

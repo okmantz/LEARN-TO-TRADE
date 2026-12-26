@@ -14,6 +14,8 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 const P = {
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.500c1 1 1 1.500 1 2.500h6c0-1 0-1.500 1-2.500A6 6 0 0012 3z', target: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 2v4M12 18v4M2 12h4M18 12h4',
+  alert: 'M12 4l9 16H3zM12 10v4M12 17v.100', help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.500 9.500a2.500 2.500 0 115 .500c-.500 1.500-2.500 1.500-2.500 3.500M12 17v.100',
   home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10', learn: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',
   drill: 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 4a5 5 0 100 10 5 5 0 000-10zm0 4a1 1 0 100 2 1 1 0 000-2z', replay: 'M7 4v16M7 8h0M5 8h4v7H5zM17 4v16M15 6h4v9h-4z',
   more: 'M4 7h16M4 12h16M4 17h16', back: 'M15 5l-7 7 7 7', play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14', step: 'M6 5l10 7-10 7zM19 5v14',
@@ -61,9 +63,14 @@ export function sheet(title, body) {
 }
 export const toast = msg => { $$('.toast').forEach(e => e.remove()); const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 2600); };
 export const seg = (opts, val, onChange) => { const el = h('div', { class: 'seg' }); for (const [v, label] of opts) el.append(h('button', { class: v === val ? 'on' : '', onclick: e => { $$('button', el).forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); onChange(v); } }, label)); return el; };
+// The chess set people can wear as a profile picture. Stored as "piece:name", so it costs no storage.
+export const PIECES = [['pawn', 'Pawn'], ['knight', 'Knight'], ['bishop', 'Bishop'], ['rook', 'Rook'], ['queen', 'Queen'], ['king', 'King']];
+export const pieceSrc = name => `img/pieces/${name}.webp`;
 export function avatar(size = 40) {
   const p = state.profile, el = h('span', { class: 'avatar', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .4)}px` });
-  if (/^data:image\//.test(p.avatar)) el.append(h('img', { src: p.avatar, alt: '' }));
+  const piece = PIECES.find(x => p.avatar === 'piece:' + x[0]);
+  if (piece) el.append(h('img', { src: pieceSrc(piece[0]), alt: `${piece[1]} avatar` }));
+  else if (/^data:image\//.test(p.avatar)) el.append(h('img', { src: p.avatar, alt: '' }));
   else el.textContent = (p.name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'T').toUpperCase();
   return el;
 }
