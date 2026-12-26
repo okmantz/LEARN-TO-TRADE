@@ -1,4 +1,4 @@
-/* v3 look: midnight ink. Layered blue-black surfaces, one calm periwinkle for the app itself, and a colour of its own
+/* v3 look: midnight ink. Layered blue-black surfaces, one calm periwinkle for the app itself, and a color of its own
    for each strategy. Green and red still belong to the market only. Loaded after app.css. */
 :root{--bg:#0a0f1a;--surface:#111929;--surface2:#19233a;--line:#222e47;--text:#edf1f9;--muted:#95a2bb;--accent:#a9bcff;--accent2:#7f95ee;--on-accent:#0b1130;
   --up:#41cfa6;--down:#f27584;--buy:#10785a;--sell:#b33a52;--chart-bg:#0b111e;--chart-grid:#151e30;
@@ -45,7 +45,7 @@ a.row:hover{background:var(--surface2)}
 .searchlink:hover{border-color:var(--accent)}
 .avatar{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 
-/* strategy cards: the drawing is the identity, the colour carries through */
+/* strategy cards: the drawing is the identity, the color carries through */
 .sc-grid{display:grid;gap:16px}
 .sc{display:block;width:100%;text-align:left;border:1px solid color-mix(in srgb,var(--tone) 24%,var(--line));border-radius:24px;overflow:hidden;background:var(--surface);box-shadow:var(--lift);transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
 button.sc{cursor:pointer;padding:0}

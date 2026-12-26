@@ -107,3 +107,42 @@ a.row .chev{color:var(--accent);opacity:1}
 @media (min-width:600px){.tile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.piece-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (max-width:339px){.tile-grid{grid-template-columns:1fr}}
 .btn.wide+.empty{margin-top:14px}
+
+/* v9 "aurora": slow northern lights behind every screen, lit chart frames, bursts and the Sniper trainer */
+body:not(.full)::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;
+  background:radial-gradient(34% 26% at 22% 30%,color-mix(in srgb,var(--violet) 17%,transparent),transparent 70%),radial-gradient(30% 24% at 78% 58%,color-mix(in srgb,var(--cyan) 12%,transparent),transparent 70%),radial-gradient(32% 22% at 45% 82%,color-mix(in srgb,var(--mint) 9%,transparent),transparent 70%);
+  animation:aurora 26s ease-in-out infinite alternate;will-change:transform}
+@keyframes aurora{from{transform:translate3d(-4%,-2%,0) rotate(-4deg) scale(1)}to{transform:translate3d(5%,4%,0) rotate(6deg) scale(1.12)}}
+.drill-stage>.chart,.run>.chart,.lesson-chart .chart{border-radius:18px;border-color:color-mix(in srgb,var(--violet) 38%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 8%,transparent),0 18px 44px -26px var(--violet)}
+.burst{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.burst i{position:absolute;width:5px;margin:-6px 0 0 -2px;border-radius:2px;background:currentColor;box-shadow:0 0 10px currentColor}
+.burst i::before{content:"";position:absolute;left:2px;top:-4px;bottom:-4px;width:1px;background:currentColor}
+.feedback:not([hidden]){animation:rise .34s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.tile,.sc,.choice-card{position:relative}
+.tile::after,.choice-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.09) 50%,transparent 65%) 200% 0/250% 100% no-repeat;transition:background-position .7s var(--ease)}
+.tile:hover::after,.tile:active::after,.choice-card:hover::after{background-position:-60% 0}
+.actions .btn.nudge{flex:0 0 56px}
+.btn.buy,.btn.sell{color:#fff}
+.sniper-card{display:block;position:relative;overflow:hidden;border-radius:24px;padding:20px;margin:14px 0 4px;color:inherit;border:1px solid color-mix(in srgb,var(--violet) 55%,var(--line));background:radial-gradient(90% 130% at 100% 0,color-mix(in srgb,var(--violet) 32%,transparent),transparent 70%),radial-gradient(70% 90% at 0 100%,color-mix(in srgb,var(--cyan) 18%,transparent),transparent 70%),var(--surface);box-shadow:0 26px 50px -30px var(--violet)}
+.sniper-card h3{font-family:var(--display);font-size:24px;margin:0 0 4px}
+.sniper-card p{color:var(--muted);max-width:30em;padding-right:56px}
+.sniper-card .reticle{position:absolute;right:16px;top:50%;width:58px;height:58px;margin-top:-29px;color:var(--violet);filter:drop-shadow(0 0 10px var(--violet));animation:aim 5s ease-in-out infinite}
+@keyframes aim{50%{transform:scale(1.12) rotate(45deg)}}
+.rail5{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:6px}
+.rail5 li{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--muted);animation:rise .4s var(--ease) both;animation-delay:var(--d)}
+.rail5 li::before{content:"";width:12px;height:12px;flex:none;border-radius:50%;border:1.5px solid var(--line)}
+.rail5 li.on{color:var(--text)}
+.rail5 li.on::before{border-color:var(--mint);background:var(--mint);box-shadow:0 0 12px var(--mint)}
+.trigger-profile h3{font-size:15px;margin:6px 0}
+.tp-bar{display:flex;gap:3px;height:10px;border-radius:10px;overflow:hidden}
+.tp-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0;font-size:12px}
+.tp-key span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--c)}
+.tp-early{--c:var(--gold)}.tp-on{--c:var(--mint)}.tp-late{--c:var(--rose)}.tp-missed{--c:var(--blue)}
+.tp-bar i{background:var(--c)}
+@media (prefers-reduced-motion:reduce){body:not(.full)::before,.sniper-card .reticle,.feedback,.rail5 li{animation:none}}
+.drill-stage .chart-ctrl{gap:3px;opacity:.72}
+.drill-stage .chart-ctrl button{width:32px;height:32px;border-radius:9px}
+.sniper .chart.done{min-height:270px}
+.sniper .chart.done .chart-ctrl{display:none}
+.sniper .drill-stage.with-chart>.panel{max-height:44%}
