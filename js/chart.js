@@ -32,7 +32,7 @@ export class Chart {
     this.scrollPage = !!opts.scrollPage; // lesson charts let a vertical swipe scroll the page
     this.placing = false; // when true a tap always goes to onTap, even on top of a drawing
     this.onTap = opts.onTap; this.onLineDrag = opts.onLineDrag; this.onDrawingsChange = opts.onDrawingsChange;
-    this.canvas = document.createElement('canvas'); el.appendChild(this.canvas);
+    this.canvas = document.createElement('canvas'); this.canvas.tabIndex = 0; this.canvas.setAttribute('aria-label', 'Price chart. Drag to pan, pinch or scroll to zoom, double tap to fit.'); el.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el);
     if (!this.static) this.bind();
@@ -62,9 +62,9 @@ export class Chart {
     if (fit) { this.bw = clamp(this.pw / (fit + 4), 2, 30); this.offset = 3; }
     this.draw();
   }
-  resetView(visible = 70) { this.stopFling(); this.manual = null; this.offset = 6; this.bw = clamp(this.pw / visible, 3.5, 14); this.draw(); }
-  toEnd() { this.stopFling(); this.offset = 6; this.manual = null; this.draw(); }
-  fitAll() { this.stopFling(); this.manual = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), MIN_BW, 24); this.draw(); }
+  resetView(visible = 70) { this.stopFling(); this.manual = null; this._auto = null; this.offset = 6; this.bw = clamp(this.pw / visible, 3.5, 14); this.draw(); }
+  toEnd() { this.stopFling(); this.offset = 6; this.manual = null; this._auto = null; this.draw(); }
+  fitAll() { this.stopFling(); this.manual = null; this._auto = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), MIN_BW, 24); this.draw(); }
   // index <-> screen
   x(i) { return this.pw - (this.bars.length - 1 - i + this.offset) * this.bw; }
   idx(x) { return this.bars.length - 1 + this.offset - (this.pw - x) / this.bw; }
@@ -95,7 +95,14 @@ export class Chart {
     for (const l of this.lines) if (l.fit) { lo = Math.min(lo, l.price); hi = Math.max(hi, l.price); }
     if (!isFinite(lo)) { const last = this.bars[this.bars.length - 1]; lo = last ? last.l : 0; hi = last ? last.h : 1; }
     const span = (hi - lo || 1);
-    this.min = lo - span * this.pad; this.max = hi + span * this.pad;
+    let mn = lo - span * this.pad, mx = hi + span * this.pad;
+    // Hysteresis: expand instantly so nothing is cut off, shrink slowly so candles
+    // do not jump vertically on every pan/step.
+    if (this._auto && !this._gesture) {
+      const prev = this._auto, pspan = prev.max - prev.min;
+      if (mn > prev.min && mx < prev.max && pspan < span * 2.2) { mn = prev.min + (mn - prev.min) * .12; mx = prev.max - (prev.max - mx) * .12; }
+    }
+    this.min = mn; this.max = mx; this._auto = { min: mn, max: mx };
   }
   clampView() {
     const vis = this.pw / this.bw, n = this.bars.length;
@@ -188,7 +195,8 @@ export class Chart {
     }
     return null;
   }
-  fibLevels(d) { const [a, b] = d.pts; return [0, .5, .618, .786, 1].map(r => { const p = b.p + (a.p - b.p) * r; return { r, p, y: this.y(p) }; }); }
+  fibLevels(d) { const [a, b] = d.pts; return (this.fibSet || [0, .5, .618, .786, 1]).map(r => { const p = b.p + (a.p - b.p) * r; return { r, p, y: this.y(p) }; }); }
+  panCandles(n) { this.stopFling(); this.offset = clamp(this.offset - n, Math.min(0, -(this.bars.length - 6)), Math.max(6, this.pw / this.bw - 6)); this.draw(); }
 
   // ---- input ----
   tap(x, y) {
@@ -217,16 +225,19 @@ export class Chart {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       this.stopFling(); e.preventDefault();
       try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-      const p = pos(e); pts.set(e.pointerId, p);
+      const p = pos(e);
+      if (pts.size >= 2) return; // third finger: ignore, never corrupt the pinch
+      pts.set(e.pointerId, p);
       if (pts.size === 2) return startPinch();
-      if (pts.size > 2) return;
       this.range();
       const touch = e.pointerType !== 'mouse';
       g = { start: p, last: p, lastT: e.timeStamp, vx: 0, moved: false, touch, slop: touch ? 7 : 3, ...view() };
       if (p.x > this.pw) { g.mode = 'yscale'; return; }
       if (p.y > this.ph) { g.mode = 'xscale'; g.idx = this.idx(this.pw * .75); return; }
       const line = [...this.lines].filter(l => l.drag).map(l => [Math.abs(this.y(l.price) - p.y), l]).sort((a, b) => a[0] - b[0])[0];
-      if (line && line[0] < (touch ? 20 : 8)) { g.mode = 'line'; g.line = line[1]; g.grab = this.y(line[1].price) - p.y; return; }
+      // Touch: order lines drag only by their grip at the right edge, so a thumb pan
+      // across the plot is never stolen by an invisible 40px strip.
+      if (line && line[0] < (touch ? 22 : 8) && (!touch || p.x > this.pw - 72)) { g.mode = 'line'; g.line = line[1]; g.grab = this.y(line[1].price) - p.y; return; }
       if (this.tool !== 'cursor') {
         g.mode = 'draw';
         const pt = this.point(p.x, p.y);
@@ -274,8 +285,11 @@ export class Chart {
       else if (g.mode === 'xscale') { this.bw = clamp(g.bw * Math.exp(dx / 200), MIN_BW, MAX_BW); this.offset = g.idx - (this.bars.length - 1) + (this.pw - this.pw * .75) / this.bw; this.clampView(); }
       else if (g.mode === 'pan') {
         const dt = Math.max(1, e.timeStamp - g.lastT); g.vx = g.vx * .3 + (p.x - g.last.x) / dt * .7;
-        this.offset = g.offset + dx / g.bw; this.clampView();
-        if (g.manual) { const d = dy / this.ph * (g.manual.max - g.manual.min); this.manual = { min: g.manual.min + d, max: g.manual.max + d }; }
+        this._gesture = true;
+        // Grab-the-chart: candles follow the finger. Drag right = older candles come into view.
+        this.offset = g.offset - dx / g.bw; this.clampView();
+        const base = g.manual || { min: g.min, max: g.max };
+        if (Math.abs(dy) > 4) { const d = dy / this.ph * (base.max - base.min); this.manual = { min: base.min + d, max: base.max + d }; }
       } else if (g.mode === 'cross') this.cross = p;
       else if (g.mode === 'line') { g.line.price = this.price(clamp(p.y + g.grab, 0, this.ph)); this.onLineDrag?.(g.line, false); }
       else if (g.mode === 'draw') {
@@ -292,7 +306,14 @@ export class Chart {
       const p = pos(e); pts.delete(e.pointerId); clearTimeout(this.holdTimer);
       if (!g) return;
       const cancelled = e.type === 'pointercancel';
-      if (g.mode === 'pinch') { if (!pts.size) g = null; return; }
+      if (g.mode === 'pinch') {
+        this._gesture = false;
+        if (pts.size === 1) { // one finger remains: keep panning with it, do not go dead
+          const p0 = [...pts.values()][0];
+          g = { mode: 'pan', start: p0, last: p0, lastT: e.timeStamp, vx: 0, moved: true, touch: e.pointerType !== 'mouse', slop: 7, offset: this.offset, bw: this.bw, manual: this.manual && { ...this.manual }, min: this.min, max: this.max };
+        } else if (!pts.size) g = null;
+        this.draw(); return;
+      }
       if (g.mode === 'draw') {
         const d = this.draft; if (g.touch) this.cross = null;
         if (cancelled) this.draft = null;
@@ -306,7 +327,14 @@ export class Chart {
       else if (g.mode === 'edit') { if (g.moved) this.changed(); else if (!cancelled) this.select(g.d); }
       else if (g.mode === 'cross') { if (g.touch) this.cross = null; }
       else if (g.mode === 'pan') {
-        if (!g.moved && !cancelled) this.tap(g.start.x, g.start.y);
+        this._gesture = false;
+        if (!g.moved && !cancelled) {
+          const now = e.timeStamp, lt = this._lastTap;
+          if (g.touch && !this.placing && lt && now - lt.t < 320 && Math.hypot(g.start.x - lt.x, g.start.y - lt.y) < 40) {
+            this._lastTap = null; this._fitToggle = !this._fitToggle;
+            if (this._fitToggle) this.fitAll(); else this.toEnd();
+          } else { this._lastTap = { t: now, x: g.start.x, y: g.start.y }; this.tap(g.start.x, g.start.y); }
+        }
         else if (g.touch && !cancelled && Math.abs(g.vx) > .3 && e.timeStamp - g.lastT < 60) this.momentum(g.vx);
       }
       g = null; this.draw();
@@ -328,6 +356,14 @@ export class Chart {
       if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected) { e.preventDefault(); this.deleteSelected(); }
       else if (e.key === 'Escape') this.setTool('cursor');
       else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.undo(); }
+      else if (document.activeElement === cv || cv.matches(':hover')) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); this.panCandles(-5); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); this.panCandles(5); }
+        else if (e.key === '+' || e.key === '=') this.zoomStep(1.25);
+        else if (e.key === '-') this.zoomStep(1 / 1.25);
+        else if (e.key === 'f' || e.key === 'F') this.fitAll();
+        else if (e.key === '0') this.toEnd();
+      }
     };
     cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move);
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', leave);
@@ -342,7 +378,7 @@ export class Chart {
     let last = performance.now();
     const step = now => {
       const dt = Math.min(40, now - last); last = now;
-      const before = this.offset; this.offset += v * dt / this.bw; this.clampView(); v *= Math.exp(-dt / 260);
+      const before = this.offset; this.offset -= v * dt / this.bw; this.clampView(); v *= Math.exp(-dt / 260);
       this.draw();
       if (Math.abs(v) > .02 && this.offset !== before) this.fling = requestAnimationFrame(step);
     };

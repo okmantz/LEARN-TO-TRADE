@@ -81,8 +81,10 @@ function orb(mk, side) {
   const edge = long ? or.h : or.l;
   const after = mk.tf(5, 120).filter(b => b.t >= t0 + 900);
   const first = after.findIndex(b => long ? b.c > or.h : b.c < or.l);
+  const firstAny = after.findIndex(b => b.c > or.h || b.c < or.l);
+  const flipped = firstAny >= 0 && firstAny !== first;
   rules[0].ov = [box];
-  rules.push(rule('break', 'A 5m candle has just closed outside the range, for the first time', first >= 0 && first >= after.length - 1, first < 0 ? 'No 5m close outside the range on this side. A wick does not count.' : first >= after.length - 1 ? 'This candle is the first close outside.' : `The first close outside was ${after.length - 1 - first} candles ago. That entry has gone.`, [box, ...(first >= 0 ? [mark(after[first].t, 'Break')] : [])], 'orb'));
+  rules.push(rule('break', 'A 5m candle has just closed outside the range, for the first time', !flipped && first >= 0 && first >= after.length - 1, flipped ? 'The range already broke the other way first. Flipping sides is not the setup.' : first < 0 ? 'No 5m close outside the range on this side. A wick does not count.' : first >= after.length - 1 ? 'This candle is the first close outside.' : `The first close outside was ${after.length - 1 - first} candles ago. That entry has gone.`, [box, ...(first >= 0 ? [mark(after[first].t, 'Break')] : [])], 'orb'));
   rules.push(rule('chase', 'Price is not stretched: within half a range of the edge', Math.abs(mk.price - edge) <= (or.h - or.l) * .5, 'A late entry makes the stop wide and the 2R target far.', [box], 'risk'));
   rules.push(rule('time', 'Still the morning (before 11:30 ET)', mk.min < 690, 'This cut-off is an app default, not part of the written ORB rules.', [], 'sessions'));
   const sl = long ? or.l - mk.tick : or.h + mk.tick;
@@ -98,17 +100,20 @@ function mslsd(mk, side) {
   const z = zs.reverse().find(z => { for (let i = mk.cur; i > mk.cur - 90 && i >= 0; i--) { const b = mk.m1[i]; if (b.t <= m15[z.d].t + 1800) break; if (long ? b.l <= z.top : b.h >= z.bot) return true; } return false; });
   const zov = z ? [zone(m15[z.s].t, z.bot, z.top, long ? '15m demand' : '15m supply', dir)] : [];
   rules.push(rule('zone', `Price has returned to an unmitigated 15m ${long ? 'demand' : 'supply'} order block`, z, z ? `Zone ${fx(z.bot)} to ${fx(z.top)}, first visit.` : 'No fresh 15m order block was tapped in the last 90 minutes.', zov, 'ob'));
-  const sw = events(m5, 1, mk.now - 120 * 60).filter(e => e.dir === (long ? 'down' : 'up'));
+  // Textbook: internal liquidity must be SWEPT (wick through + close back), not merely broken.
+  // A BOS/CHoCH through the swing is a break, not a sweep, and does not pass this rule.
+  const sw = events(m5, 1, mk.now - 120 * 60).filter(e => e.type === 'sweep' && e.dir === (long ? 'down' : 'up'));
   const s = last(sw);
-  rules.push(rule('sweep', `Internal liquidity was taken: a 5m swing ${long ? 'low' : 'high'} was run`, s, s ? `${fx(s.price)} was traded through.` : 'No minor swing was run in the last two hours.', s ? [line(s.fromT, s.price, 'Internal liquidity', 'accent')] : [], 'sweep'));
+  rules.push(rule('sweep', `Internal liquidity was swept: a 5m swing ${long ? 'low' : 'high'} was run and reclaimed`, s, s ? `${fx(s.price)} was run and the candle closed back.` : 'No 5m sweep (wick through and close back) in the last two hours. A close through is a break, not a sweep.', s ? [line(s.fromT, s.price, 'Internal liquidity', 'accent')] : [], 'sweep'));
   const m1 = mk.m1.slice(Math.max(0, mk.cur - 300), mk.cur + 1);
   const ch = last(events(m1, 2, mk.now - 10 * 60).filter(e => e.dir === dir && e.type === 'CHoCH'));
-  rules.push(rule('choch', `A 1m change of character ${long ? 'up' : 'down'} has just printed`, ch, ch ? `1m closed beyond ${fx(ch.price)}.` : 'No 1m CHoCH in your direction in the last 10 minutes. Wait for it.', ch ? [line(ch.fromT, ch.price, 'CHoCH', dir), mark(ch.t, 'CHoCH')] : [], 'choch'));
+  const sequenced = ch && s && s.t <= ch.t;
+  rules.push(rule('choch', `A 1m change of character ${long ? 'up' : 'down'} has just printed, after the sweep`, sequenced, !ch ? 'No 1m CHoCH in your direction in the last 10 minutes. Wait for it.' : !s ? 'A CHoCH before any sweep is the liquidity trap: wait for the sweep first.' : sequenced ? `1m closed beyond ${fx(ch.price)}, after the sweep.` : 'The CHoCH printed before the sweep. Sequence matters: sweep, then turn.', ch ? [line(ch.fromT, ch.price, 'CHoCH', dir), mark(ch.t, 'CHoCH')] : [], 'choch'));
   rules.push(rule('asia', 'Not inside the Asian session', !(mk.min >= -240 && mk.min < 0), 'The playbook skips Asian session setups.', [], 'sessions'));
   const lows = mk.m1.slice(Math.max(0, mk.cur - 30), mk.cur + 1);
   const sl = long ? Math.min(...lows.map(b => b.l)) - mk.tick * 2 : Math.max(...lows.map(b => b.h)) + mk.tick * 2;
   const risk = Math.abs(mk.price - sl);
-  const target = E.swings(m15.slice(-90), 2).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => long ? p > mk.price : p < mk.price).pop();
+  const target = E.swings(m15.slice(-90), 2).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => long ? p > mk.price : p < mk.price).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
   const room = target === undefined ? null : Math.abs(target - mk.price) / risk;
   rules.push(rule('room', 'The previous 15m swing leaves at least 1:3', room !== null && room >= 3, room === null ? 'There is no 15m swing ahead to aim at.' : `The 15m swing at ${fx(target)} is ${room.toFixed(1)}R away.`, target !== undefined ? [line(m15[0].t, target, 'Target liquidity', 'accent')] : [], 'liquidity'));
   return { rules, plan: { sl, rr: 3, why: 'Stop just beyond the 1m swing that made the turn, target at least 3R toward the previous 15m swing.', atr: a15 } };
@@ -121,10 +126,18 @@ function m15model(mk, side) {
   const recent = mk.m1.slice(Math.max(0, mk.cur - 45), mk.cur + 1), ext = long ? Math.min(...recent.map(b => b.l)) : Math.max(...recent.map(b => b.h));
   const swept = keyLevels(mk).filter(l => l.side === (long ? 'low' : 'high')).find(l => long ? ext < l.price && mk.price > l.price : ext > l.price && mk.price < l.price);
   const since = mk.now - 45 * 60;
-  const ob = E.orderBlocks(m5).filter(z => z.dir === dir && z.broken === null && m5[z.d].t < since).reverse().find(z => long ? ext <= z.top && ext >= z.bot : ext >= z.bot && ext <= z.top);
-  const gap = E.fvgs(m5).filter(g => g.dir === dir && g.size >= .25 && m5[g.i + 1].t < since).reverse().find(g => long ? ext <= g.top && ext >= g.bot : ext >= g.bot && ext <= g.top);
-  const ov = swept ? [line(mk.m1[mk.start].t, swept.price, swept.name, 'accent')] : ob ? [zone(m5[ob.s].t, ob.bot, ob.top, 'M5 order block', dir)] : gap ? [zone(m5[gap.i - 1].t, gap.bot, gap.top, 'M5 FVG', dir)] : [];
-  rules.push(rule('poi', 'Price reacted from a point of interest or swept session liquidity', swept || ob || gap, swept ? `${swept.name} was swept and reclaimed.` : ob ? 'Tapped an M5 order block.' : gap ? 'Tapped an M5 fair value gap.' : 'This is the middle of nowhere: no order block, gap or swept level.', ov, swept ? 'sweep' : 'ob'));
+  // Playbook AOI = Strong POI (OB/S&D with BOS + impulse) or session sweep ONLY.
+  // Engine order blocks already require displacement + FVG + BOS; they must also be FRESH:
+  // a previously tapped (mitigated) block is Weak/No POI and does not pass. An FVG alone is
+  // an entry zone/confluence, never the POI.
+  const ob = E.orderBlocks(m5).filter(z => z.dir === dir && z.broken === null && m5[z.d].t < since && (z.tapped === null || m5[z.tapped].t >= since)).reverse().find(z => long ? ext <= z.top && ext >= z.bot : ext >= z.bot && ext <= z.top);
+  const sd = !ob && E.sdPatterns(m5).filter(p => p.demand === long && m5[p.e].t < since).reverse().find(p => {
+    if (!(long ? ext <= p.top && ext >= p.bot : ext >= p.bot && ext <= p.top)) return false;
+    for (let k = p.e + 3; k < m5.length - 9; k++) if (long ? m5[k].l <= p.top : m5[k].h >= p.bot) return false; // visited before = mitigated
+    return true;
+  });
+  const ov = swept ? [line(mk.m1[mk.start].t, swept.price, swept.name, 'accent')] : ob ? [zone(m5[ob.s].t, ob.bot, ob.top, 'Strong POI (M5 OB)', dir)] : sd ? [zone(m5[sd.s].t, sd.bot, sd.top, `Strong POI (S&D ${sd.code})`, dir)] : [];
+  rules.push(rule('poi', 'Price reacted from a Strong POI or swept session liquidity', swept || ob || sd, swept ? `${swept.name} was swept and reclaimed.` : ob ? 'First tap of a fresh M5 order block with BOS and impulse: Strong POI.' : sd ? `First return to an S&D ${sd.code} zone: Strong POI.` : 'No Strong POI and no session sweep. A filled gap, a tapped block or a broad cluster is Weak/No POI: leave it.', ov, swept ? 'sweep' : 'ob'));
   const ev = last(events(m1, 2, mk.now - 4 * 60).filter(e => e.dir === dir && e.type !== 'sweep'));
   rules.push(rule('trigger', `A 1m CHoCH or BOS ${long ? 'up' : 'down'} has just printed`, ev, ev ? `1m ${ev.type} through ${fx(ev.price)}.` : 'No 1m close through structure in your direction yet.', ev ? [line(ev.fromT, ev.price, ev.type, dir), mark(ev.t, ev.type)] : [], 'bos'));
   const sw = mk.m1.slice(Math.max(0, mk.cur - 30), mk.cur + 1);
@@ -157,15 +170,21 @@ function dtr(mk, side) {
     const b = m3[i]; ext = long ? Math.min(ext, b.l) : Math.max(ext, b.h);
     if (i >= n - 2 && (long ? b.l <= d.level : b.h >= d.level)) touched = true;
     if (long ? b.c < d.o : b.c > d.o) broken = true;
+    // Overshoot is not automatic failure (Handbook p.16): a completed close back through
+    // the 0.50 in the intended direction renews eligibility.
+    else if (broken && aligned(b) && (long ? b.c >= d.level : b.c <= d.level)) broken = false;
   }
-  const c = m3[n], closed = d && touched && aligned(c) && (long ? c.c >= d.level : c.c <= d.level);
-  rules.push(rule('retrace', 'Price retraced to the 0.50 and the candle closed back your way', closed, !d ? 'Nothing to measure yet.' : !touched ? 'The 0.50 has not just been touched. Do not chase.' : closed ? 'Rejection candle closed on the right side of 0.50.' : 'The 0.50 was touched but no rejection candle has closed yet.', dov, 'dtr'));
+  const c = m3[n];
+  const leg = d ? Math.abs(d.c - d.o) : 0;
+  const near50 = d && Math.abs(mk.price - d.level) <= leg * .35; // anti-chase: entry must still be near the 0.50
+  const closed = d && touched && aligned(c) && (long ? c.c >= d.level : c.c <= d.level) && near50;
+  rules.push(rule('retrace', 'Price retraced to the 0.50 and the candle closed back your way', closed, !d ? 'Nothing to measure yet.' : !touched ? 'The 0.50 has not just been touched. Do not chase.' : closed ? 'Rejection candle closed on the right side of 0.50, still near it.' : touched && aligned(c) && !near50 ? 'Price already ran away from the 0.50. Entering here is chasing.' : 'The 0.50 was touched but no rejection candle has closed yet.', dov, 'dtr'));
   rules.push(rule('valid', 'The displacement has not been closed through', d && !broken, broken ? 'A candle closed beyond the start of the leg: setup invalid.' : '', dov, 'dtr'));
   const sl = !isFinite(ext) ? (long ? mk.price - a3[n] * 2 : mk.price + a3[n] * 2) : long ? ext - mk.tick * 2 : ext + mk.tick * 2;
   const risk = Math.abs(mk.price - sl);
-  const liq = E.swings(m30, 2).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (long ? p - mk.price : mk.price - p) >= risk).pop();
+  const liq = E.swings(m30, 2).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (long ? p - mk.price : mk.price - p) >= risk).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
   const rr = liq === undefined ? 2 : Math.min(5, Math.abs(liq - mk.price) / risk);
-  return { rules, plan: { sl, rr: Math.round(rr * 10) / 10, why: 'Stop beyond the completed retracement extreme, target the opposing M30 swing, stop to entry at halfway.' } };
+  return { rules, plan: { sl, rr: Math.round(rr * 10) / 10, why: liq === undefined ? 'Stop beyond the completed retracement extreme. No opposing M30 swing at 1R+, so the 2R target is an app default, not textbook liquidity. Stop to entry at halfway.' : 'Stop beyond the completed retracement extreme, target the nearest opposing M30 swing, stop to entry at halfway to target.' } };
 }
 
 function sweep(mk, side) {
@@ -211,13 +230,13 @@ function retest(mk, side, kind) {
 
 const FN = { orb, mslsd, m15: m15model, dtr, sweep, fvg: (mk, s) => retest(mk, s, 'fvg'), ob: (mk, s) => retest(mk, s, 'ob') };
 
-export function analyzeSide(key, mk, side) {
+export function analyzeSide(key, mk, side, entryPrice = null) {
   const r = FN[key](mk, side);
   const failed = r.rules.filter(x => !x.pass).length;
   const complete = key !== 'orb' || !!r.plan;
   let plan = null;
   if (r.plan) {
-    const entry = mk.price, risk = Math.abs(entry - r.plan.sl);
+    const entry = entryPrice ?? mk.price, risk = Math.abs(entry - r.plan.sl);
     const right = side === 'long' ? r.plan.sl < entry : r.plan.sl > entry;
     if (right && risk > mk.tick * 3) plan = { ...r.plan, entry, risk, tp: entry + (side === 'long' ? 1 : -1) * risk * r.plan.rr };
   }

@@ -1,14 +1,16 @@
 // Plays a drill order forward on 1-minute bars. Conservative: 1 tick slippage on market and stop
 // fills, and when one bar touches both stop and target the stop is taken.
-export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBars = 60, breakeven = false, minute }) {
+// manage: 'dtr' halfway-to-target BE (textbook) | 'm15' 50% partial at 50% TP + BE after the
+// entry swing breaks (beTrigger price) | 'mslsd' BE/trail behind new 5m swings | null leave alone (ORB).
+export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBars = 60, breakeven = false, minute, manage = null, beTrigger = null }) {
   const long = o.side === 'long', dir = long ? 1 : -1, mkt = m1[cur].c;
   const type = Math.abs(o.entry - mkt) <= tick * 2 ? 'market' : (long ? o.entry < mkt : o.entry > mkt) ? 'limit' : 'stop';
-  let entry = null, at = cur, stop = o.sl, be = false, mfe = 0, mae = 0;
+  let entry = null, at = cur, stop = o.sl, be = false, mfe = 0, mae = 0, banked = 0, frac = 1, swingsSeen = 0, lastSwing = null;
   if (type === 'market') entry = mkt + dir * tick;
   const risk0 = () => Math.abs(entry - o.sl);
   const done = (i, exit, result) => {
-    const r = entry === null ? 0 : Math.round((exit - entry) * dir / risk0() * 100) / 100;
-    return { type, entry, exit, at, end: i, result, r, mfe: Math.round(mfe * 10) / 10, mae: Math.round(mae * 10) / 10, be };
+    const r = entry === null ? 0 : Math.round((banked + frac * (exit - entry) * dir / risk0()) * 100) / 100;
+    return { type, entry, exit, at, end: i, result, r, mfe: Math.round(mfe * 10) / 10, mae: Math.round(mae * 10) / 10, be, partial: banked !== 0 };
   };
   const last = Math.min(m1.length - 1, cur + maxBars);
   for (let i = cur + 1; i <= last; i++) {
@@ -32,7 +34,21 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
       mfe = Math.max(mfe, (long ? b.h - entry : entry - b.l) / risk);
       mae = Math.max(mae, (long ? entry - b.l : b.h - entry) / risk);
       if (long ? b.h >= o.tp : b.l <= o.tp) return done(i, o.tp, 'target');
-      if (breakeven && !be && (long ? b.h >= (entry + o.tp) / 2 : b.l <= (entry + o.tp) / 2)) { be = true; stop = entry; }
+      const halfway = (entry + o.tp) / 2, reached = long ? b.h >= halfway : b.l <= halfway;
+      if (manage === 'm15' && frac === 1 && reached) { banked = .5 * (halfway - entry) * dir / risk; frac = .5; }
+      if ((breakeven || manage === 'dtr') && !be && reached) { be = true; stop = entry; }
+      if (manage === 'm15' && !be && beTrigger != null && (long ? b.h >= beTrigger : b.l <= beTrigger)) { be = true; stop = entry; }
+      if (manage === 'mslsd' && i - at >= 10 && i % 5 === 4) {
+        // a new confirmed 5m swing in favour: 1st noted, 2nd -> breakeven, later -> trail behind it
+        const w = m1.slice(i - 9, i + 1), mid = w.slice(0, 5), right = w.slice(5);
+        const piv = long ? Math.min(...mid.map(x => x.l)) : Math.max(...mid.map(x => x.h));
+        const confirmed = long ? Math.min(...right.map(x => x.l)) > piv && piv > entry - risk : Math.max(...right.map(x => x.h)) < piv && piv < entry + risk;
+        if (confirmed && piv !== lastSwing && (long ? piv > (lastSwing ?? -Infinity) : piv < (lastSwing ?? Infinity))) {
+          lastSwing = piv; swingsSeen++;
+          if (swingsSeen === 2) { be = true; stop = entry; }
+          else if (swingsSeen > 2 && (long ? piv > stop : piv < stop)) stop = piv;
+        }
+      }
     }
     if (over || i === last) return done(i, b.c - dir * tick, 'time');
   }

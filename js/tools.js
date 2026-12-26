@@ -26,7 +26,13 @@ export function toolbar(chart, extra = []) {
 export function controls(chart, more = []) {
   chart.ctrlEl?.remove();
   const b = (name, label, onclick) => h('button', { type: 'button', 'aria-label': label, title: label, onclick }, icon(name, 17));
-  chart.ctrlEl = h('div', { class: 'chart-ctrl' }, b('plus', 'Zoom in', () => chart.zoomStep(1.3)), b('minus', 'Zoom out', () => chart.zoomStep(1 / 1.3)), b('end', 'Jump to the latest candle and reset the price scale', () => chart.toEnd()), ...more);
+  chart.ctrlEl = h('div', { class: 'chart-ctrl' },
+    b('back', 'Pan back 10 candles', () => chart.panCandles(-10)),
+    b('next', 'Pan forward 10 candles', () => chart.panCandles(10)),
+    b('minus', 'Zoom out', () => chart.zoomStep(1 / 1.3)),
+    b('plus', 'Zoom in', () => chart.zoomStep(1.3)),
+    b('expand', 'Fit all candles', () => chart.fitAll()),
+    b('end', 'Jump to the latest candle and reset the price scale', () => chart.toEnd()), ...more);
   chart.el.appendChild(chart.ctrlEl);
   return chart.ctrlEl;
 }

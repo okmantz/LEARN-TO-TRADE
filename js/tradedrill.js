@@ -8,6 +8,7 @@ import { Chart } from './chart.js';
 import { toolbar, place } from './tools.js';
 import { SETUPS, market, analyze, analyzeSide, keyLevels, pt } from './setups.js';
 import { simulate } from './outcome.js';
+import { BRUSHUP, brushupHtml } from './brushup.js';
 
 let bankPromise;
 export const loadBank = () => (bankPromise ||= fetch('data/scenarios.json').then(r => { if (!r.ok) throw new Error('Drill bank not found'); return r.json(); }).catch(e => { bankPromise = null; throw e; }));
@@ -26,7 +27,7 @@ export function stats(key) {
   return { n: a.length, graded: graded.length, read: pct(graded.filter(x => x.ok).length, graded.length), trades: trades.length, total, avgR: trades.length ? total / trades.length : null,
     win: pct(trades.filter(x => x.r > 0).length, trades.length), wait: pct(waits.filter(x => x.ok).length, waits.length), proc: graded.length ? Math.round(graded.reduce((s, x) => s + x.proc, 0) / graded.length) : null };
 }
-const MISTAKES = { trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', break: 'No fresh close outside the range', chase: 'Chasing', time: 'Too late in the day', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
+const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', break: 'No fresh close outside the range', chase: 'Chasing', time: 'Too late in the day', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
 export function topMistakes(n = 3) {
   const count = {};
   for (const x of state.tradeDrills.slice(-100)) for (const m of x.mistakes) count[m] = (count[m] || 0) + 1;
@@ -41,6 +42,20 @@ function curve() {
   return h('figure', { class: 'curve', html: `<svg viewBox="0 0 300 96" preserveAspectRatio="none" role="img" aria-label="Cumulative R"><line x1="0" x2="300" y1="${(88 - (0 - lo) / span * 80).toFixed(1)}" y2="${(88 - (0 - lo) / span * 80).toFixed(1)}" stroke="var(--line)"/><polyline points="${xy}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><figcaption>Running total in R, last ${rs.length} trades</figcaption>` });
 }
 
+function sessionChecklist() {
+  const day = new Date().toDateString();
+  const c = (state.settings.sessionCheck ||= {});
+  if (c.day !== day) { c.day = day; c.done = {}; }
+  const items = [['macro', 'Macro / bias written in one sentence'], ['news', 'News checked: no entry ±2 min of red-folder (desk rule)'], ['risk', 'Risk set: max $300/trade, halt at -$600 (desk rule)'], ['payout', 'Payout guard: winning days + consistency checked, no forcing a day'], ['flat', 'Flat plan: no overnight hold, done by the close']];
+  return h('div', { class: 'brushup' }, h('h3', {}, 'Session checklist'), items.map(([id, label]) =>
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!c.done[id], onchange: e => { c.done[id] = e.target.checked; save(); } }), h('span', {}, label))));
+}
+function calibration() {
+  const g = state.tradeDrills.filter(x => x.ok !== null && x.confidence);
+  if (g.length < 10) return '';
+  const avg = a => a.length ? (a.reduce((s, x) => s + x.confidence, 0) / a.length).toFixed(1) : '—';
+  return h('p', { class: 'sub' }, `Confidence calibration (last ${g.length} graded): correct reads averaged ${avg(g.filter(x => x.ok))}/5 confidence, wrong reads ${avg(g.filter(x => !x.ok))}/5. If wrong reads feel as confident as right ones, slow down and use the checklist.`);
+}
 export function tradeHub(root) {
   const free = (state.settings.free ||= { sym: 'any', time: 'ny', tf: 5 });
   const s = stats(), miss = topMistakes();
@@ -59,8 +74,13 @@ export function tradeHub(root) {
     h('a', { class: 'btn primary wide', href: '#/practice/trade/free' }, 'Start free reps'),
     h('h2', { class: 'section' }, 'Strategy setups'),
     h('p', { class: 'sub' }, 'About a third of the moments are valid buys, a third valid sells and a third near-misses where the answer is wait. Your read is graded against the written rules, and the result in R is shown separately. A correct read can lose and a bad one can win, so judge yourself on the read.'),
-    miss.length ? h('div', { class: 'callout' }, h('strong', {}, 'Work on this'), h('p', {}, miss.map(m => `${m.label} (${m.count})`).join(', '))) : '',
+    miss.length ? h('div', { class: 'callout' }, h('strong', {}, 'Review queue — your most repeated mistakes'), h('p', {}, miss.map(m => `${m.label} (${m.count})`).join(', ')), h('p', { class: 'sub' }, 'Drill the setup below, read its 60-second brush-up first, and only count the rep if you can say the missing rule out loud before you pick.')) : '',
+    sessionChecklist(),
+    calibration(),
     list,
+    h('h2', { class: 'section' }, '60-second brush-ups'),
+    h('p', { class: 'sub' }, 'Recap, checklist, traps and a worked example per strategy. Read one, then drill it.'),
+    ...Object.keys(SETUPS).map(k => h('details', { class: 'brushup-wrap' }, h('summary', {}, `${SETUPS[k].name} brush-up`), brushupHtml(h, k), h('a', { class: 'btn wide', href: `#/practice/trade/${k}` }, `Drill ${SETUPS[k].short}`))),
     h('h2', { class: 'section' }, 'Strategy drill mode'), seg([[true, 'Checklist first'], [false, 'On my own']], state.settings.guided ?? true, v => { state.settings.guided = v; save(); }),
     h('p', { class: 'sub' }, 'Checklist first asks you to tick what you can see before the order goes in. Use it until you stop missing rules.'),
     h('p', { class: 'sub' }, 'These moments were chosen for practice and are evenly split. Real sessions contain far more waiting, and drill results say nothing about what a strategy would earn.'));
@@ -135,7 +155,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
   function build() {
     const cfg = SETUPS[q.key];
     chartEl = h('div', { class: 'chart' }); panel = h('div', { class: 'panel' });
-    tfRow = h('div', { class: 'tfs' }, [1, 3, 5, 15, 30, 60, 240].map(v => h('button', { class: v === q.tf ? 'on' : '', 'data-tf': v, onclick: () => { q.tf = v; paintTfs(); show(true); } }, D.TFS.find(x => x[0] === v)[1])));
+    tfRow = h('div', { class: 'tfs' }, [1, 3, 5, 15, 30, 60, 240].map(v => h('button', { class: v === q.tf ? 'on' : '', 'data-tf': v, onclick: () => { q.tf = v; paintTfs(); show(false, q.cur, true); } }, D.TFS.find(x => x[0] === v)[1])));
     ctx = h('p', { class: 'context' });
     const back = onBack ? h('button', { class: 'iconbtn', 'aria-label': 'Back to the drill', onclick: onBack }, icon('back')) : h('a', { class: 'iconbtn', href: '#/practice/trade', 'aria-label': 'Back' }, icon('back'));
     const sub = free() ? (score.trades ? `${score.trades} trade${score.trades === 1 ? '' : 's'} this run, ${r2(score.r)}` : 'Result counts, no rules') : `${score.ok} of ${count - 1} read correctly`;
@@ -143,6 +163,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       h('div', { class: 'grow' }, h('div', { class: 'title' }, free() ? (moment ? 'Trade this chart' : `Free rep ${count}`) : `${cfg.short} drill ${count}`), h('div', { class: 'sub' }, sub)),
       free() ? '' : h('button', { class: 'btn small', onclick: rulesSheet }, 'Rules')), ctx, tfRow, chartEl);
     chart = new Chart(chartEl, { decimals: dec(), tz: state.settings.tz, hideDate: true, drawings: q.drawings });
+    if (q.key === 'dtr') chart.fibSet = [0, .5, 1]; // DTR textbook: 0 / 0.50 / 1 only
     wrap.append(toolbar(chart, [h('button', { type: 'button', class: 'tool', 'aria-label': 'Show previous day and session levels', 'aria-pressed': 'false', onclick: e => { q.hint = !q.hint; e.currentTarget.classList.toggle('on', q.hint); e.currentTarget.setAttribute('aria-pressed', String(q.hint)); show(); } }, icon('eye', 19), h('span', {}, 'Levels'))]), panel);
     chart.onTap = ({ price }) => {
       if (q.done || !q.pick) return;
@@ -161,9 +182,15 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     show(true); paintDock();
   }
   const paintTfs = () => [...tfRow.children].forEach(b => b.classList.toggle('on', +b.dataset.tf === q.tf));
-  function show(reset, to = q.cur) {
+  function show(reset, to = q.cur, preserve = false) {
+    const centreT = preserve && chart.bars.length ? chart.idxToT(chart.idx(chart.pw / 2)) : null;
     chart.bars = bars(to); chart.tfSec = q.tf * 60;
     if (reset) chart.resetView(64);
+    else if (centreT !== null) { // timeframe switch keeps the same moment centred (H4 -> M30 -> M3)
+      const i = chart.tToIdx(centreT);
+      chart.offset = i - (chart.bars.length - 1) + (chart.pw / 2) / chart.bw;
+      chart.clampView();
+    }
     const ov = [];
     if (q.hint) { const t = q.m1[market(q.m1, q.from, q.tick).start].t; for (const l of keyLevels(market(q.m1, q.cur, q.tick))) ov.push({ kind: 'seg', t, price: l.price, label: l.name, color: 'ink', dash: true }); }
     ov.push(...(q.overlay || []), ...(q.marks || []).filter(m => m.at <= to));
@@ -203,7 +230,12 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       h('p', { class: 'step' }, step),
       risk ? h('div', { class: 'ledger' }, ledger('Risk', `${fmt(risk)} pts`), ledger('Reward to risk', q.tp === null ? 'not set' : `1:${(Math.abs(q.tp - q.entry) / risk).toFixed(1)}`), ledger(`${spec.code} size`, `${Math.floor(max / (risk * spec.point))} max`)) : '',
       risk ? h('div', { class: 'chips' }, [1, 1.5, 2, 3].map(n => h('button', { onclick: () => { q.tp = E.roundTick(q.entry + (long ? 1 : -1) * risk * n, q.tick); lines(); paintDock(); } }, `Target 1:${n}`))) : '',
-      q.tp !== null ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: q.be, onchange: e => (q.be = e.target.checked) }), h('span', {}, 'Move stop to entry when price is halfway to target')) : '',
+      q.tp !== null && q.key === 'dtr' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: q.be, onchange: e => (q.be = e.target.checked) }), h('span', {}, 'DTR halfway rule: move stop to entry halfway to target')) : '',
+      q.tp !== null && q.key === 'm15' ? h('p', { class: 'note' }, 'Management simulated: 50% off halfway to target, stop to entry after the entry swing breaks.') : '',
+      q.tp !== null && q.key === 'mslsd' ? h('p', { class: 'note' }, 'Management simulated: breakeven after the 2nd new 5m swing, then trail behind each new swing.') : '',
+      q.tp !== null && q.key === 'orb' ? h('p', { class: 'note' }, 'Management: leave stop and target alone.') : '',
+      q.tp !== null ? h('div', {}, h('p', { class: 'sub' }, 'Confidence in this read (1 guessing, 5 textbook)'),
+        h('div', { class: 'chips' }, [1, 2, 3, 4, 5].map(n => h('button', { class: (q.confidence || 3) === n ? 'on' : '', onclick: () => { q.confidence = n; paintDock(); } }, String(n))))) : '',
       h('div', { class: 'order sticky' }, h('button', { class: 'btn', onclick: () => { q.pick = null; q.sl = q.tp = q.entry = null; lines(); paintDock(); } }, 'Cancel'),
         h('button', { class: `btn grow ${long ? 'buy' : 'sell'}`, disabled: !ready, onclick: () => submit(q.pick) }, `Place ${long ? 'buy' : 'sell'} ${orderType()}`)));
   }
@@ -216,7 +248,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
   }
   function rulesSheet() {
     const a = analyzeSide(q.key, market(q.m1, q.cur, q.tick), q.pick || q.macro || 'long');
-    sheet(`${SETUPS[q.key].name} rules`, h('div', {}, h('p', { class: 'sub' }, q.pick || q.macro ? 'Every line must be true before you enter.' : 'Written for a buy. Mirror them for a sell. Every line must be true.'), h('ul', { class: 'plain' }, a.rules.map(r => h('li', {}, r.label)))));
+    sheet(`${SETUPS[q.key].name} rules`, h('div', {}, brushupHtml(h, q.key), h('p', { class: 'sub' }, q.pick || q.macro ? 'Every line must be true before you enter.' : 'Written for a buy. Mirror them for a sell. Every line must be true.'), h('ul', { class: 'plain' }, a.rules.map(r => h('li', {}, r.label)))));
   }
   function submit(pick) {
     if (!free() && pick !== 'wait' && state.settings.guided !== false) {
@@ -235,7 +267,8 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     q.pick = pick === 'wait' ? null : pick; q.done = true; q.from = q.cur;
     const notes = [], mistakes = [];
     let ok = null, proc = null, res = null, model = null, shown = null;
-    const run = () => simulate(q.m1, q.cur, { side: pick, entry: q.entry, sl: q.sl, tp: q.tp }, { tick: q.tick, breakeven: q.be, minute: pt, maxBars: 480 });
+    const beTrigger = q.key === 'm15' && pick !== 'wait' ? (pick === 'long' ? Math.max(...q.m1.slice(Math.max(0, q.cur - 30), q.cur + 1).map(b => b.h)) : Math.min(...q.m1.slice(Math.max(0, q.cur - 30), q.cur + 1).map(b => b.l))) : null;
+    const run = () => simulate(q.m1, q.cur, { side: pick, entry: q.entry, sl: q.sl, tp: q.tp }, { tick: q.tick, breakeven: q.key === 'dtr' && q.be, minute: pt, maxBars: 480, manage: ['dtr', 'm15', 'mslsd'].includes(q.key) ? q.key : null, beTrigger });
     if (free()) {
       if (pick !== 'wait') res = run();
     } else {
@@ -249,7 +282,11 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
         else notes.push(shown.failed === 1 ? 'Right. It looked close, but one rule was missing.' : 'Right. Too many rules were missing.');
         model = shown.plan;
       } else {
-        ok = mine.valid; proc = ok ? 60 : 0;
+        const counterMacro = q.key === 'dtr' && q.macro && pick !== q.macro;
+        ok = mine.valid && !counterMacro; proc = ok ? 60 : 0;
+        if (counterMacro) { mistakes.push('macro'); notes.push(`Counter-macro: your stated macro was ${q.macro === 'long' ? 'bullish' : 'bearish'}. DTR standard trades are macro-aligned; the counter-macro exception is advanced, large-range only, and is not graded as a standard setup.`); }
+        const chase = Math.abs(q.entry - q.m1[q.cur].c) > Math.abs(q.entry - q.sl) * .5 && (pick === 'long' ? q.entry > q.m1[q.cur].c : q.entry < q.m1[q.cur].c);
+        if (chase) { mistakes.push('entry'); proc = Math.max(0, proc - 10); notes.push('Entry: dragged far past the trigger close. That is chasing, not the planned entry.'); }
         if (!ok) { mine.rules.filter(r => !r.pass).forEach(r => mistakes.push(r.id)); notes.push(anyValid && anyValid.side !== pick ? `The valid trade here was the other side: a ${anyValid.side === 'long' ? 'buy' : 'sell'}.` : anyValid ? '' : 'The rules said wait.'); }
         model = mine.plan;
         const risk = Math.abs(q.entry - q.sl), rr = Math.abs(q.tp - q.entry) / risk, min = SETUPS[q.key].minRR;
@@ -277,7 +314,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     const r = res && res.result !== 'unfilled' ? res.r : null;
     if (ok) score.ok++;
     if (r !== null) { score.r += r; score.trades++; }
-    state.tradeDrills.push({ id: q.id, key: q.key, pick, ok, proc, r, mistakes, hint: q.hint, at: Date.now() });
+    state.tradeDrills.push({ id: q.id, key: q.key, pick, ok, proc, r, mistakes, hint: q.hint, confidence: q.confidence || null, at: Date.now() });
     if (state.tradeDrills.length > 1000) state.tradeDrills.shift();
     if (free()) logRep(null, true, 'drill'); else logRep('t-' + q.key, ok);
     reveal(res, () => showReview({ pick, ok, proc, res, shown, model, notes: notes.filter(Boolean) }));
@@ -318,7 +355,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     const o = outcome(res, pick);
     let hypothetical = '';
     if (!free() && pick === 'wait' && model) {
-      const h2 = simulate(q.m1, q.from, { side: shown.side, entry: model.entry, sl: model.sl, tp: model.tp }, { tick: q.tick, breakeven: q.key === 'dtr', minute: pt, maxBars: 480 });
+      const h2 = simulate(q.m1, q.from, { side: shown.side, entry: model.entry, sl: model.sl, tp: model.tp }, { tick: q.tick, breakeven: q.key === 'dtr', minute: pt, maxBars: 480, manage: ['dtr', 'm15', 'mslsd'].includes(q.key) ? q.key : null });
       hypothetical = `${shown.valid ? 'The rule-based trade' : `The tempting ${shown.side === 'long' ? 'buy' : 'sell'}`} would have made ${r2(h2.r)}.${!shown.valid && h2.r > 0 ? ' It won anyway, which does not make it a setup.' : ''}${shown.valid && h2.r < 0 ? ' It lost, and it was still the right trade to take.' : ''}`;
     }
     const banner = h('div', { class: `banner ${o.cls}` }, h('span', {}, o.title), h('strong', {}, o.big), h('small', {}, o.small));
@@ -332,6 +369,8 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       q.overlay = shown.rules.flatMap(x => x.ov).filter((v, i, a) => v.kind !== 'focus' && a.findIndex(p => p.kind === v.kind && p.label === v.label) === i);
       show(false, q.shownTo);
     }
+    const selfTags = !free() && pick !== 'wait' ? h('div', { class: 'reflect' }, h('p', { class: 'sub' }, 'Tag what actually happened. Honest tags build your review queue.'),
+      h('div', { class: 'chips' }, ['Chased it', 'Counter-macro', 'Entered early', 'Oversized stop', 'Should have waited', 'Followed the plan'].map(t => h('button', { onclick: e => { const rec = state.tradeDrills[state.tradeDrills.length - 1]; rec.tags ||= []; const i = rec.tags.indexOf(t); i < 0 ? rec.tags.push(t) : rec.tags.splice(i, 1); e.currentTarget.classList.toggle('on'); save(); } }, t)))) : '';
     const reflect = free() && pick !== 'wait' ? h('div', { class: 'reflect' }, h('p', { class: 'sub' }, 'Why did you take it? Tagging it builds your own record of what works.'),
       h('div', { class: 'chips' }, ['With the trend', 'At a zone', 'After a sweep', 'Break of structure', 'Range edge', 'Gut feel', 'Chased it'].map(t => h('button', { onclick: e => { const rec = state.tradeDrills[state.tradeDrills.length - 1]; rec.tags ||= []; const i = rec.tags.indexOf(t); i < 0 ? rec.tags.push(t) : rec.tags.splice(i, 1); e.currentTarget.classList.toggle('on'); save(); } }, t))), tagRecord()) : '';
     panel.replaceChildren(banner,
@@ -339,7 +378,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       h('div', { class: 'order sticky' },
         h('button', { class: 'btn', onclick: () => { const to = Math.min(q.m1.length - 1, q.shownTo + q.tf * 20); if (to === q.shownTo) return toast('No more data on this chart'); q.shownTo = to; show(false, to); } }, 'More candles'),
         onBack ? h('button', { class: 'btn primary grow', onclick: onBack }, 'Back to the drill') : h('button', { class: 'btn primary grow', onclick: () => { q = null; next(); } }, 'Next chart')),
-      h('div', { class: 'review' }, ...notes.map(n => h('p', {}, n)), hypothetical ? h('p', {}, hypothetical) : '', reflect,
+      h('div', { class: 'review' }, ...notes.map(n => h('p', {}, n)), hypothetical ? h('p', {}, hypothetical) : '', reflect, selfTags,
         ...(free() ? [] : [h('h3', {}, pick === 'wait' ? `Rules for the ${shown.side === 'long' ? 'buy' : 'sell'} side` : `Rules for your ${shown.side === 'long' ? 'buy' : 'sell'}`),
           h('p', { class: 'sub' }, 'Tap a rule to see it on the chart.'), rules,
           model ? h('button', { class: 'btn wide', onclick: e => {

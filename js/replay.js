@@ -78,9 +78,9 @@ function hasSetup(s) {
   if (cfg.strategy === 'm15') return E.trend(D.aggregate(m1, 15, Math.max(0, cur - 3000), cur + 1).slice(-120), 2) !== 'range';
   if (cfg.strategy === 'dtr') { const x = D.aggregate(m1, 240, Math.max(0, cur - 6000), cur + 1).slice(-3); return x.length === 3 && (x[0].c > x[0].o) === (x[1].c > x[1].o) && Math.abs(x[1].c - x[1].o) > (x[1].h - x[1].l) * .5; }
   if (cfg.strategy === 'mslsd') {
-    const p = s.daily[s.di - 1];
-    for (let i = cur + 1; i < Math.min(end, cur + 300); i++) { if (m1[i].h > p.h && m1[i].c < p.h) return true; if (m1[i].l < p.l && m1[i].c > p.l) return true; }
-    return false;
+    // Past only: a 4H trend exists to trade with. (Previously this scanned future bars for a
+    // PDH/PDL sweep to pick the session — lookahead in selection, now removed.)
+    return E.trend(D.aggregate(m1, 240, Math.max(0, cur - 20000), cur + 1).slice(-80), 1) !== 'range';
   }
   return true;
 }
@@ -243,7 +243,7 @@ function runSession(root, s) {
     }
     const place = (ticks) => {
       const pend = s.sim.orders.length;
-      const checks = reducing ? [] : evaluate(s.cfg.strategy, s.m1, s.cur, { side, entry: px, sl: o.sl, tp: o.tp, riskUsd: o.sl == null ? null : Math.abs(px - o.sl) * sp.point * (qty + (s.sim.pos?.qty || 0)), maxRisk: maxRisk(), macro: s.macro, tradesToday: s.trades.length + pend });
+      const checks = reducing ? [] : evaluate(s.cfg.strategy, s.m1, s.cur, { side, entry: px, sl: o.sl, tp: o.tp, riskUsd: o.sl == null ? null : Math.abs(px - o.sl) * sp.point * (qty + (s.sim.pos?.qty || 0)), maxRisk: maxRisk(), macro: s.macro, tradesToday: s.trades.length + pend, tick: D.SYMBOLS[s.cfg.sym].tick });
       s.sim.place({ side, type: o.type, price: o.price, qty, spec: sp, sl: o.sl, tp: o.tp, meta: { checks, grade: grade(checks), ticks } }, s.m1[s.cur]);
       draft = null; paint();
       if (beg && !reducing) showChecks(checks);
