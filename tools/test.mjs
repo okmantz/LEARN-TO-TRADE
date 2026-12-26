@@ -33,7 +33,8 @@ has('bos', b => E.structure(b, 1).some(e => e.type === 'BOS'), 'a BOS');
 has('choch', b => E.structure(b, 1).some(e => e.type === 'CHoCH'), 'a CHoCH');
 has('sweep', b => E.structure(b, 1).some(e => e.type === 'sweep'), 'a sweep');
 has('liquidity', b => E.equalLevels(b).length > 0, 'equal levels');
-has('trend', b => E.trendFrom(E.swings(b, 2)) !== 'range' || E.trendFrom(E.swings(b, 1)) !== 'range', 'a trend');
+has('trend', b => E.trendFrom(E.swings(b)) === 'up' && E.trend(b) === 'up', 'an uptrend');
+has('swings', b => E.swings(b).map(p => p.i + p.type).join() === '2H,5L,8H', 'the marked swings');
 
 // "is it or isn't it" cases: each answer must be what the engine says
 const { CASES } = await imp('cases.js');
@@ -43,7 +44,7 @@ for (const [id, list] of Object.entries(CASES)) list.forEach((x, n) => {
   ok(x.options.includes(x.answer), `case ${id} ${n}: answer not offered`);
   const yes = v => (v ? 'Yes' : 'No');
   let got;
-  if (kind === 'pivot') got = yes(E.pivots(b, 1).some(p => p.i === p1 && p.type === p2));
+  if (kind === 'swing') got = yes(E.swings(b).some(p => p.i === p1 && p.type === p2));
   else if (kind === 'fvg') got = yes(E.fvgs(b).some(g => g.i === p1));
   else if (kind === 'event') { const e = E.structure(b, 1).filter(e => e.k === last); got = p1 === null ? (e.length ? 'something' : 'Nothing yet') : e.some(e => e.type === p1) ? x.answer : 'other'; }
   else if (kind === 'isSweep') got = yes(E.structure(b, 1).some(e => e.k === last && e.type === 'sweep'));

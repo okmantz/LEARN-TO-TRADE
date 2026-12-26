@@ -19,7 +19,7 @@ function scenarios() {
   const months = {};
   const load = (s, ym) => { const k = s + ym; if (!months[k]) { const b = gunzipSync(readFileSync(`data/${s}/${ym}.bin.gz`)); months[k] = decodeMonth(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), SYMBOLS[s].tick); } return months[k]; };
   const bank = Object.fromEntries(Object.keys(SETUPS).map(k => [k, { long: [], short: [], wait: [] }]));
-  const windows = { orb: [584, 690], mslsd: [120, 900], m15: [120, 600], dtr: [120, 900], sweep: [120, 900], fvg: [120, 900], ob: [120, 900] };
+  const windows = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: [120, 900], sweep: [120, 900], fvg: [120, 900], ob: [120, 900] };
   const syms = ['NQ', 'ES', 'GC'];
   const pool = syms.flatMap(sym => {
     const d = JSON.parse(readFileSync(`data/${sym}/daily.json`)), c = Object.fromEntries(d.cols.map((k, i) => [k, i]));
