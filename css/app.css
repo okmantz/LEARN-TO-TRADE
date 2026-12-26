@@ -122,7 +122,7 @@ a.row:active,a.card:active{background:var(--surface2)}
 .iconbtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;background:none;border:0;border-radius:10px;cursor:pointer}
 .iconbtn.on{background:var(--surface2);color:var(--accent)}
 .seg{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:4px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}
-.seg button{flex:1 0 auto;background:none;border:0;border-radius:9px;padding:8px 10px;min-height:38px;font-size:13px;font-weight:550;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button{flex:1 0 auto;background:none;border:0;border-radius:9px;padding:8px 10px;min-height:44px;font-size:13px;font-weight:550;color:var(--muted);cursor:pointer;white-space:nowrap}
 .seg button.on{background:var(--surface2);color:var(--text);box-shadow:inset 0 -2px var(--accent)}
 .field{display:block;font-size:13px;font-weight:550;color:var(--muted);margin:14px 0 6px}
 .field>input,.field>select,.field>textarea,.field>.seg{margin-top:6px}
@@ -134,7 +134,7 @@ textarea{min-height:92px;resize:vertical}
 .actions.stack{flex-direction:column}
 .actions.stack .btn{width:100%;margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button{min-height:36px;padding:6px 12px;border-radius:20px;background:var(--surface);border:1px solid var(--line);font-size:13px;cursor:pointer}
+.chips button{min-height:44px;padding:6px 12px;border-radius:20px;background:var(--surface);border:1px solid var(--line);font-size:13px;cursor:pointer}
 .chips button.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
 .check{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
 .check input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
@@ -148,7 +148,10 @@ textarea{min-height:92px;resize:vertical}
 
 /* charts */
 .chart{position:relative;background:var(--chart-bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+.chart canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.brushup{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--surface)}
+.brushup h3{margin:0 0 6px}.brushup h4{margin:10px 0 4px}
 .chart.hero-chart{border:0;border-radius:0;touch-action:auto}
 .example{height:360px}
 .case-chart{height:240px;margin-bottom:4px;touch-action:auto}
@@ -156,11 +159,11 @@ textarea{min-height:92px;resize:vertical}
 .tabs-wrap .seg button{flex:1 0 auto}
 .loading{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;height:100%;min-height:120px;color:var(--muted);font-size:13px}
 .tools{display:flex;gap:1px;padding:3px 0;overflow-x:auto;scrollbar-width:none;flex:none}
-.tool{flex:1 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;padding:3px 0;background:none;border:0;border-radius:9px;color:var(--muted);cursor:pointer}
+.tool{flex:1 0 44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;padding:3px 0;background:none;border:0;border-radius:9px;color:var(--muted);cursor:pointer}
 .tool span:last-child{font-size:10px;line-height:1.2}
 .tool.on{background:var(--surface2);color:var(--accent)}
 .chart-ctrl{position:absolute;left:6px;bottom:28px;display:flex;gap:4px;z-index:3}
-.chart-ctrl button{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--surface) 82%,transparent);color:var(--muted);cursor:pointer;touch-action:manipulation}
+.chart-ctrl button{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--surface) 82%,transparent);color:var(--muted);cursor:pointer;touch-action:manipulation}
 .chart-hint{position:absolute;left:8px;right:72px;top:8px;z-index:3;pointer-events:none;font-size:12px;line-height:1.35;background:var(--surface2);border:1px solid var(--accent);border-radius:9px;padding:6px 10px}
 .lesson-chart{position:relative}
 .lesson-chart .chart{touch-action:pan-y}
@@ -169,7 +172,7 @@ textarea{min-height:92px;resize:vertical}
 .chart-full .chart{flex:1;height:auto!important;touch-action:none!important}
 body.noscroll{overflow:hidden}
 .tfs{display:flex;gap:2px;margin-bottom:6px}
-.tfs button{flex:1;background:none;border:0;border-radius:8px;min-height:32px;font:12px "JetBrains Mono",monospace;color:var(--muted);cursor:pointer}
+.tfs button{flex:1;background:none;border:0;border-radius:8px;min-height:44px;font:12px "JetBrains Mono",monospace;color:var(--muted);cursor:pointer}
 .tfs button.on{background:var(--surface2);color:var(--accent)}
 
 /* animated lessons */
