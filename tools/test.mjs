@@ -126,5 +126,21 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     }
   }
 }
+// the personal path: weak skills come first and mistakes send you back
+{
+  const { state } = await imp('ui.js'), P = await imp('path.js');
+  for (const k of P.CORE) for (const s of P.PATHS[k]) {
+    for (const d of s.drills || []) ok(drills.has(d), `path ${k}.${s.id} -> missing drill ${d}`);
+    if (s.learn?.includes('/concept/')) ok(ids.has(s.learn.split('/').pop()), `path ${k}.${s.id} -> missing lesson`);
+  }
+  const log = (id, n, good, at = 1000) => (state.skills[id] = { n, ok: good, last: [], log: Array.from({ length: n }, (_, i) => [at + i, i < good ? 1 : 0]) });
+  ok(P.status('mslsd').current.id === 'swings', 'a new person starts at swings');
+  log('highs', 10, 9); ok(P.status('mslsd').current.id === 'trend', 'passing a step moves on');
+  state.path.placement['mslsd.trend'] = 2; ok(P.status('mslsd').current.id === 'breaks', 'placement skips a known step');
+  state.tradeDrills = [1, 2, 3].map(i => ({ key: 'mslsd', ok: false, mistakes: ['zone'], at: 5000 + i }));
+  ok(P.status('mslsd').current.id === 'ob', 'repeated order block misses jump the queue');
+  log('draw-ob', 10, 10, 9000); ok(P.status('mslsd').current.id === 'breaks', 'drilling it clears the flag');
+  state.tradeDrills = [];
+}
 console.log(`${checks - fails} of ${checks} checks passed`);
 process.exit(fails ? 1 : 0);
