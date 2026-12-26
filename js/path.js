@@ -1,0 +1,119 @@
+// The personal path: which step a person is on, why, and what to do next. Pure reads of saved
+// practice results, so it adapts by itself as they drill, run guided charts and trade.
+import { state, save } from './ui.js';
+
+export const CORE = ['dtr', 'm15', 'orb', 'mslsd'];
+const skill = (id, title, why, how, learn, drills, rules = [], mistakes = []) => ({ id, title, why, how, learn, drills, rules, mistakes, kind: 'skill' });
+const concept = id => `#/learn/concept/${id}`;
+
+const swings = skill('swings', 'Mark swing highs and lows', 'Trend, breaks and liquidity are all measured from swings.', ['A swing high has a lower high on both sides of it. A swing low has a higher low on both sides.', 'The newest candle cannot be a swing until the next one closes.'], concept('swings'), ['highs', 'lows']);
+const trend = rules => skill('trend', 'Read the trend', 'It decides which side you are allowed to trade.', ['Take the last two major highs and the last two major lows.', 'Both rising: up. Both falling: down. Mixed: no trend, so no trade.'], concept('trend'), ['trend'], rules, ['trend', 'htf']);
+const breaks = rules => skill('breaks', 'Break, change of character or sweep', 'This is how you tell that price has turned.', ['Only a candle CLOSE beyond a swing is a break. A wick that closes back is a sweep.', 'A break against the trend is a change of character. With it, a break of structure.'], concept('bos'), ['bos', 'tap-choch'], rules, ['choch', 'trigger']);
+const liquidity = rules => skill('liquidity', 'Find liquidity and sweeps', 'Stops resting above highs and below lows are what fuel the turn.', ['Look for equal highs or lows, session highs and lows, and yesterday\u2019s high and low.', 'A sweep runs the level with a wick and closes back on the original side.'], concept('sweep'), ['liquidity', 'tap-sweep'], rules, ['sweep', 'poi', 'level', 'back']);
+const zones = rules => skill('ob', 'Identify order blocks', 'The order block is where you enter. A wrong box means a wrong entry and a wrong stop.', ['Find the big displacement candle that broke a swing and left a gap.', 'Step left: the small cluster just before it is the block, drawn wick to wick.', 'Once price has revisited it, it is no longer fresh.'], concept('ob'), ['ob', 'draw-ob', 'zonestate'], rules, ['zone', 'tap', 'poi']);
+const gaps = rules => skill('fvg', 'Spot fair value gaps', 'M15 Pro Trend can enter from a 1m gap as well as a 1m order block.', ['Three candles: the first and third wicks do not overlap.', 'The box runs from wick to wick across that gap.'], concept('fvg'), ['fvg', 'draw-fvg'], rules);
+const risk = (mistakes = ['stop-tight', 'stop-wide', 'rr-low', 'room']) => skill('risk', 'Stop, target and size', 'A right read with a wrong stop is still a bad trade.', ['The stop goes where the idea is proven wrong, not at a round number of points.', 'Size = money you can lose, divided by stop distance times point value.'], concept('risk'), ['size', 'rmath'], [], mistakes);
+const rulesStep = key => skill('rules', 'Know the rules cold', 'You cannot grade a chart from a rule you have to look up.', ['Answer without the guide open. Read the strategy page again after any miss.'], `#/learn/strategy/${key}`, [`rules-${key}`, 'rules-risk']);
+const finish = key => [
+  { id: 'guided', kind: 'guided', title: 'Guided charts', why: 'The coach walks you through every rule on real charts, then you make the call.', how: ['Check one rule at a time on the timeframe shown.', 'Pass: 4 of your last 5 calls correct.'] },
+  { id: 'solo', kind: 'solo', title: 'Trade it on your own', why: 'Same rules, no coach. Buy, sell or wait with your own stop and target.', how: ['Say which rule is missing before you press Wait.', 'Pass: 7 of your last 10 reads correct.'] },
+  { id: 'replay', kind: 'replay', title: 'Replay full sessions', why: 'Real sessions are mostly waiting. Candle by candle is where patience gets built.', how: ['Take 5 replay trades with this strategy and read each grade.'] },
+];
+
+export const PATHS = {
+  dtr: [
+    trend([]),
+    skill('h4', 'Macro and the H4 phase', 'Macro picks the side. H4 says whether price is delivering or still pulling back.', ['State the macro in one sentence first.', 'A supporting H4 candle means delivering or resuming. Candles against the macro mean retracing.'], concept('macro'), [], ['h4'], ['h4', 'macro']),
+    skill('mid', 'M30 body midpoints', 'This is the only place DTR looks for a trade.', ['Pick a significant M30 candle that agrees with the macro.', 'Midpoint = (open + close) / 2. Wicks are left out.'], concept('midpoint'), ['dtrmid'], ['mid'], ['mid']),
+    skill('disp', 'M3 displacement', 'It shows force in your direction at the location.', ['Large bodies, little overlap, moving away from the origin.', 'A structure break adds confidence but is not required.'], concept('displacement'), ['tap-displacement'], ['disp'], ['disp']),
+    skill('half', 'The 0.50 retracement and rejection', 'This is the entry. No retracement, no trade.', ['Measure body extreme to body extreme.', 'Wait for the touch or rejection candle to CLOSE.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr50', 'draw-half'], ['retrace', 'valid'], ['retrace', 'valid']),
+    { ...risk(['stop-tight', 'stop-wide', 'room']), drills: ['dtrbe', 'size'], rules: ['room'], title: 'Stop, target and halfway rule' },
+    rulesStep('dtr'), ...finish('dtr')],
+  m15: [
+    swings, trend(['trend']), breaks(['trigger']), liquidity(['poi']), zones(['poi', 'tap']), gaps([]),
+    { ...risk(), rules: ['room'] }, rulesStep('m15'), ...finish('m15')],
+  orb: [
+    skill('range', 'Draw the opening range', 'Every price in this strategy is measured from this box.', ['Highest high and lowest low from 09:30 to 09:45 ET: three 5m candles.', 'Nothing happens until 09:45.'], concept('orb'), ['draw-or'], ['range'], ['range']),
+    skill('break', 'Spot the real breakout', 'Only a close outside counts, and only the first one.', ['Wait for the 5m candle to close beyond an edge.', 'A wick outside is nothing. A break several candles old has gone.', 'If it broke the other way first, stand down.'], concept('orb'), ['orb'], ['break', 'chase'], ['break', 'chase', 'entry']),
+    { ...risk(), rules: [] }, rulesStep('orb'), ...finish('orb')],
+  mslsd: [
+    swings, trend(['trend']), breaks(['choch']), liquidity(['sweep']), zones(['zone', 'tap']),
+    { ...risk(), rules: ['room'] }, rulesStep('mslsd'), ...finish('mslsd')],
+};
+
+const P = () => (state.path ||= { key: null, passed: {}, placement: {}, fixed: {} });
+export const pathKey = () => (CORE.includes(state.path?.key) ? state.path.key : null);
+export function markRead(hash) { if (hash.startsWith('#/learn/')) { (P().read ||= {})[hash] = 1; save(); } }
+export function choosePath(key) { const p = P(); p.key = key; state.profile.strategy = key; save(); }
+
+// every id a step's practice is logged under
+export const stepSkills = (key, s) => s.kind === 'guided' ? ['walk-' + key] : s.kind === 'solo' ? ['t-' + key]
+  : [...(s.drills || []), ...(s.rules || []).map(r => `r-${key}-${r}`), ...(s.learn?.includes('/concept/') ? ['id-' + s.learn.split('/').pop()] : [])];
+function reps(ids, since = 0) {
+  return ids.flatMap(id => { const k = state.skills[id]; if (!k) return []; return k.log || (k.last || []).map(v => [k.at || 0, v]); })
+    .filter(x => x[0] > since || !since).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+const NEED = { skill: [10, 80], guided: [5, 80], solo: [10, 70], replay: [5, 0] };
+
+export function progress(key, s) {
+  const [need, bar] = NEED[s.kind];
+  if (s.kind === 'replay') { const n = state.trades.filter(t => t.strategy === key).length; return { n: Math.min(n, need), need, acc: null, met: n >= need, ratio: Math.min(1, n / need) }; }
+  // a rule with no drill of its own only collects one rep per guided chart, so it asks for fewer
+  const count = s.kind === 'skill' && !s.drills.length ? 5 : need;
+  const last = reps(stepSkills(key, s)).slice(-count), n = last.length, acc = n ? Math.round(100 * last.reduce((a, b) => a + b, 0) / n) : null;
+  return { n, need: count, bar, acc, met: n >= count && acc >= bar, ratio: n ? Math.min(1, n / count) * Math.min(1, acc / bar) : 0 };
+}
+
+// Mistakes made on real charts send a person back to the step that teaches them.
+export function flags(key, s) {
+  if (s.kind !== 'skill' || !s.mistakes?.length) return 0;
+  const recent = state.tradeDrills.filter(x => x.key === key && x.ok !== null).slice(-12);
+  const since = P().fixed[`${key}.${s.id}`] || 0;
+  const bad = recent.filter(x => x.at > since && x.mistakes.some(m => s.mistakes.includes(m)));
+  if (bad.length < 3) return 0;
+  // cleared once they drill it again, after the latest miss, at 80% or better
+  const after = reps(stepSkills(key, s), bad[bad.length - 1].at).slice(-8);
+  if (after.length >= 8 && after.reduce((a, b) => a + b, 0) / after.length >= .8) { P().fixed[`${key}.${s.id}`] = Date.now(); save(); return 0; }
+  return bad.length;
+}
+
+export function status(key) {
+  const p = P();
+  const steps = PATHS[key].map((s, i) => {
+    const id = `${key}.${s.id}`, pr = progress(key, s), flag = flags(key, s);
+    if (pr.met && !p.passed[id]) { p.passed[id] = Date.now(); save(); }
+    const placed = p.placement[id] === 2;
+    // a passed skill that has since slipped below 60% is reopened
+    const slipped = s.kind === 'skill' && pr.n >= pr.need && pr.acc < 60;
+    return { ...s, i, pr, flag, placed, done: !flag && !slipped && (!!p.passed[id] || placed), slipped };
+  });
+  const focus = steps.filter(s => s.flag).sort((a, b) => b.flag - a.flag)[0];
+  const current = focus || steps.find(s => !s.done) || steps[steps.length - 1];
+  const done = steps.filter(s => s.done).length;
+  return { key, steps, current, done, total: steps.length, pct: Math.round(100 * done / steps.length), complete: done === steps.length };
+}
+
+// why this is the next thing, in words about this person
+export function reason(st) {
+  const s = st.current;
+  if (s.flag) return `You missed this on ${s.flag} of your last chart reads, so it comes before anything new.`;
+  if (s.slipped) return `Your recent score here fell to ${s.pr.acc}%. Win it back before moving on.`;
+  const weak = state.path?.placement?.[`${st.key}.${s.id}`];
+  if (weak !== undefined && weak < 2 && !s.pr.n) return `Your placement check showed this needs work (${weak} of 2).`;
+  if (s.kind === 'skill' && s.pr.n >= 5 && s.pr.acc < s.pr.bar) return `You are at ${s.pr.acc}%. You need ${s.pr.bar}% to move on.`;
+  return s.why;
+}
+export const goal = s => s.kind === 'replay' ? `${s.pr.n} of ${s.pr.need} replay trades` : s.pr.n ? `${s.pr.acc}% over your last ${s.pr.n} (need ${s.pr.bar}% of ${s.pr.need})` : `Goal: ${s.pr.bar}% over ${s.pr.need} reps`;
+
+// the single best thing to tap for a step
+export function action(key, s) {
+  if (s.kind === 'guided') return ['Start a guided chart', `#/guided/${key}`];
+  if (s.kind === 'solo') return ['Trade a chart', `#/practice/trade/${key}`];
+  if (s.kind === 'replay') return ['Open a replay session', `#/replay/strategy/${key}`];
+  if (!s.drills.length) return ['Practise it on guided charts', `#/guided/${key}`];
+  // untouched: read first. Otherwise the weakest drill in the step.
+  const ids = s.drills, seen = ids.some(id => state.skills[id]?.n);
+  if (!seen && !state.path?.read?.[s.learn]) return ['Learn it first', s.learn];
+  const score = id => { const l = state.skills[id]?.last; return l?.length ? l.reduce((a, b) => a + b, 0) / l.length : -1; };
+  return ['Practise now', `#/drill/${[...ids].sort((a, b) => score(a) - score(b))[0]}`];
+}

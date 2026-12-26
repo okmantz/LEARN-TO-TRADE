@@ -13,6 +13,8 @@ function index() {
     ...GLOSSARY.map(([term, also, text, id]) => ({ type: 'Terms', title: term, sub: text, words: `${term} ${also} ${text}`, href: id ? `#/learn/concept/${id}` : null })),
     ...Object.entries(GUIDES).map(([k, g]) => ({ type: 'Strategies', title: g.name, sub: g.tagline, words: `${g.name} ${g.full} ${g.tagline} ${strip(g.idea)} ${g.steps.map(s => s.do).join(' ')}`, href: `#/learn/strategy/${k}` })),
     ...CONCEPTS.map(c => ({ type: 'Lessons', title: c.title, sub: c.short, words: `${c.title} ${c.short} ${c.id} ${strip(c.what)} ${strip(c.trade)}`, href: `#/learn/concept/${c.id}` })),
+    { type: 'Strategies', title: 'My learning path', sub: 'Pick a strategy and see your next step', words: 'start path next step beginner where do i begin choose strategy', href: '#/start' },
+    ...['dtr', 'm15', 'orb', 'mslsd'].map(k => ({ type: 'Drills', title: `Guided ${GUIDES[k].name}`, sub: 'Coach walks you through each rule', words: `guided coach step by step ${k} ${GUIDES[k].name}`, href: `#/guided/${k}` })),
     ...DRILLS.map(d => ({ type: 'Drills', title: d.name, sub: `${d.group}, ${d.level}`, words: `${d.name} ${d.group} drill`, href: `#/drill/${d.id}` })),
     ...Object.entries(SETUPS).map(([k, s]) => ({ type: 'Drills', title: `${s.short} trade drill`, sub: s.name, words: `${s.name} ${s.short} trade drill buy sell`, href: `#/practice/trade/${k}` })),
     ...(docs || []).map(d => ({ type: 'Documents', title: d.title, sub: d.cat, words: `${d.title} ${d.cat}`, href: d.kind === 'link' ? d.url : `#/library/${d.id}`, ext: d.kind === 'link' })),

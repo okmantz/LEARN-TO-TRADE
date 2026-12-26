@@ -29,14 +29,14 @@ const P = {
 export const icon = (n, s = 20) => h('span', { class: 'ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>` });
 
 const KEY = 'ltt.v1';
-const DEF = { settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null };
+const DEF = { settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null, path: { key: null, passed: {}, placement: {}, fixed: {} } };
 export let state = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; } catch { /* storage unavailable */ }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; /* quota or private mode */ } }
 export function replaceState(s) { state = { ...structuredClone(DEF), ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; return save(); }
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function logRep(skill, ok, kind = 'drill') {
-  if (skill) { const s = state.skills[skill] || (state.skills[skill] = { n: 0, ok: 0, last: [] }); s.n++; if (ok) s.ok++; s.last = [...s.last, ok ? 1 : 0].slice(-20); s.at = Date.now(); }
+  if (skill) { const s = state.skills[skill] || (state.skills[skill] = { n: 0, ok: 0, last: [] }); s.n++; if (ok) s.ok++; s.last = [...s.last, ok ? 1 : 0].slice(-20); s.at = Date.now(); s.log = [...(s.log || []), [s.at, ok ? 1 : 0]].slice(-30); }
   const d = state.days[today()] || (state.days[today()] = { drill: 0, ok: 0, replay: 0 });
   if (kind === 'drill') { d.drill++; if (ok) d.ok++; } else d.replay++;
   save();

@@ -158,7 +158,7 @@ function guidePage(root, key, sub) {
         h('h2', { class: 'section' }, 'Once you are in'), h('ul', { class: 'plain' }, g.manage.map(x => h('li', {}, x))),
         h('article', { class: 'prose', html: g.models }));
     } else if (tab === 'decide') {
-      const v = decideView(g.setup); cleanup.push(v);
+      const v = decideView(g.setup, { coach: true }); cleanup.push(v);
       body.append(h('p', { class: 'sub' }, 'Run the whole checklist yourself on a real moment. Each rule is marked as you go, then you make the call. Some moments are valid, many are one rule short.'), v.el);
     } else if (tab === 'walk') {
       const w = walkthrough(g.setup), p = player(g.scene); cleanup.push(w, p);

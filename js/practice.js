@@ -10,6 +10,7 @@ import { SETUPS, market, analyze } from './setups.js';
 import { loadBank } from './tradedrill.js';
 import { simulate } from './outcome.js';
 import { pt } from './setups.js';
+import { COACH } from './coach.js';
 
 const rnd = n => Math.floor(Math.random() * n);
 const tfName = v => D.TFS.find(x => x[0] === v)[1];
@@ -186,9 +187,9 @@ export function identifyView(conceptId, tf = 15) {
 
 // ---- run a strategy's checklist yourself on a real chart ----
 // the timeframe each rule is read on
-export const RULE_TF = { orb: { range: 5, break: 5, chase: 5, time: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1 }, dtr: { h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3 } };
+export const RULE_TF = { orb: { range: 5, break: 5, chase: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, tap: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1, tap: 1, room: 15 }, dtr: { h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3, room: 30 } };
 
-export function decideView(key) {
+export function decideView(key, { coach = false } = {}) {
   const view = lessonChart(), tfs = h('div', { class: 'tfs' }), panel = h('div', { 'aria-live': 'polite' }), cap = h('p', { class: 'sub' });
   let q = null, step = 0, score = 0, run = 0, ov = [], lines = [];
   async function load() {
@@ -198,7 +199,7 @@ export function decideView(key) {
     const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
     if (mine !== run || !view.box.isConnected) return;
     const a = analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), macro || null);
-    q = { sym, day, m1, cur, t, macro, side: a.best.side, rules: a.best.rules, plan: a.best.plan, valid: a.best.valid, tf: SETUPS[key].tf, answers: [] };
+    q = { sym, day, m1, cur, t, macro, tick: D.SYMBOLS[sym].tick, side: a.best.side, rules: a.best.rules, plan: a.best.plan, valid: a.best.valid, tf: SETUPS[key].tf, answers: [] };
     view.make({ decimals: sym === 'GC' ? 1 : 2, hideDate: true });
     tfs.replaceChildren(...SETUPS[key].tfs.map(v => h('button', { 'data-tf': v, onclick: () => paint(v) }, tfName(v))));
     ask();
@@ -215,24 +216,41 @@ export function decideView(key) {
     paint(RULE_TF[key][r.id] || SETUPS[key].tf);
     cap.textContent = `${q.sym}. You are checking a possible ${side()}.${q.macro ? ` Assume your macro is ${q.macro === 'long' ? 'bullish' : 'bearish'}.` : ''} Change timeframes and draw as much as you like.`;
     const answer = said => {
-      const ok = said === r.pass; if (ok) score++; ov = r.ov; paint(q.tf);
+      const ok = said === r.pass; if (ok) score++; ov = r.ov; paint(q.tf); logRep(`r-${key}-${r.id}`, ok);
       panel.replaceChildren(h('p', { class: 'sub' }, `Rule ${step + 1} of ${q.rules.length}`), h('p', { class: 'ask' }, r.label),
         h('div', { class: `feedback ${ok ? 'good' : 'bad'}` }, h('strong', {}, `${ok ? 'Correct' : 'Not quite'}: this rule is ${r.pass ? 'met' : 'not met'}`), h('p', {}, r.detail || (r.pass ? 'The chart satisfies it.' : 'The chart does not satisfy it.'))),
         h('button', { class: 'btn primary wide', onclick: () => { step++; step < q.rules.length ? ask() : verdict(); } }, step < q.rules.length - 1 ? 'Next rule' : 'Make the call'));
     };
+    const tip = COACH[key]?.[r.id];
     panel.replaceChildren(h('p', { class: 'sub' }, `Rule ${step + 1} of ${q.rules.length}`), h('p', { class: 'ask' }, r.label),
+      coach && tip ? h('div', { class: 'coach' }, h('strong', {}, `How to check, on the ${tfName(RULE_TF[key][r.id] || SETUPS[key].tf)}`), h('p', {}, tip),
+        r.ov.length ? h('button', { class: 'btn small', onclick: e => { ov = r.ov; paint(q.tf); e.currentTarget.remove(); } }, 'Point to it on the chart') : '') : '',
       h('div', { class: 'actions' }, h('button', { class: 'btn grow', onclick: () => answer(false) }, 'Not met'), h('button', { class: 'btn grow', onclick: () => answer(true) }, 'Met')));
   }
   function verdict() {
     ov = []; paint(SETUPS[key].tf);
+    const stopStep = right => {
+      lines = [{ price: q.plan.entry, color: '#6b7a99', label: 'Entry', fit: true }]; paint(SETUPS[key].tf); const chart = view.chart; chart.placing = true;
+      panel.replaceChildren(h('p', { class: 'ask' }, `${right ? 'Correct, take it.' : 'It was a valid trade.'} Now tap the chart where your stop goes.`), h('div', { class: 'coach' }, h('p', {}, q.plan.why)));
+      chart.onTap = ({ price }) => {
+        chart.onTap = null; chart.placing = false;
+        const need = Math.abs(q.plan.entry - q.plan.sl), mine = (q.plan.entry - price) * (q.side === 'long' ? 1 : -1);
+        const note = mine <= 0 ? 'That is on the wrong side of the entry.' : mine < need * .8 ? 'Too tight: it sits inside the structure, so ordinary noise takes you out.' : mine > need * 2 ? 'Too wide: you would be risking far more than the idea needs.' : 'Well placed.';
+        outcome(true, right, `Your stop: ${note}`);
+      };
+    };
     const call = take => {
       const right = take === q.valid;
       logRep('walk-' + key, right);
+      if (coach && q.valid && q.plan) return stopStep(right);
+      outcome(take, right);
+    };
+    const outcome = (take, right, stopNote = '') => {
       ov = q.rules.flatMap(x => x.ov).filter(o => o.kind !== 'focus');
       let result = '';
       let to = q.cur;
       if (q.plan) {
-        const res = simulate(q.m1, q.cur, { side: q.side, entry: q.plan.entry, sl: q.plan.sl, tp: q.plan.tp }, { tick: D.SYMBOLS[q.sym].tick, breakeven: key === 'dtr', minute: pt, maxBars: 480 });
+        const res = simulate(q.m1, q.cur, { side: q.side, entry: q.plan.entry, sl: q.plan.sl, tp: q.plan.tp }, { tick: D.SYMBOLS[q.sym].tick, breakeven: key === 'dtr', minute: pt, maxBars: 480, manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null });
         lines = [{ price: q.plan.entry, color: '#6b7a99', label: 'Entry', fit: true }, { price: q.plan.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: q.plan.tp, color: '#23a07c', label: 'Target', fit: true }];
         to = Math.min(q.m1.length - 1, Math.max(res.end, q.cur + q.tf * 10) + q.tf * 3);
         result = `${q.valid ? 'The trade' : `Had you taken the ${side()} anyway, it`} finished at ${res.r > 0 ? '+' : ''}${res.r.toFixed(2)}R.${q.valid && res.r < 0 ? ' It lost, and taking it was still right: every rule was met.' : !q.valid && res.r > 0 ? ' It happened to win. That does not make it a setup.' : ''}`;
@@ -240,8 +258,8 @@ export function decideView(key) {
       paint(q.tf, to);
       const missing = q.rules.filter(r => !r.pass);
       panel.replaceChildren(h('div', { class: `feedback ${right ? 'good' : 'bad'}` }, h('strong', {}, `${right ? 'Right call' : 'Wrong call'}: ${q.valid ? `this was a valid ${side()}` : 'the answer was wait'}`),
-        h('p', {}, `You read ${score} of ${q.rules.length} rules correctly.`), missing.length ? h('p', {}, `Missing: ${missing.map(r => r.label).join('. ')}.`) : h('p', {}, 'Every rule was met.'), result ? h('p', {}, result) : ''),
-        h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Another moment'));
+        h('p', {}, `You read ${score} of ${q.rules.length} rules correctly.`), stopNote ? h('p', {}, stopNote) : '', missing.length ? h('p', {}, `Missing: ${missing.map(r => r.label).join('. ')}.`) : h('p', {}, 'Every rule was met.'), result ? h('p', {}, result) : ''),
+        h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Another chart'), coach ? h('a', { class: 'btn wide', href: '#/' }, 'Back to my path') : '');
     };
     panel.replaceChildren(h('p', { class: 'ask' }, `You have checked every rule. Do you ${side()} here, or wait?`),
       h('div', { class: 'actions' }, h('button', { class: 'btn grow', onclick: () => call(false) }, 'Wait'), h('button', { class: `btn grow ${q.side === 'long' ? 'buy' : 'sell'}`, onclick: () => call(true) }, q.side === 'long' ? 'Buy' : 'Sell')));

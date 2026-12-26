@@ -9,6 +9,7 @@ import { toolbar, place } from './tools.js';
 import { SETUPS, market, analyze, analyzeSide, keyLevels, pt } from './setups.js';
 import { simulate } from './outcome.js';
 import { BRUSHUP, brushupHtml } from './brushup.js';
+import { CORE } from './path.js';
 
 let bankPromise;
 export const loadBank = () => (bankPromise ||= fetch('data/scenarios.json').then(r => { if (!r.ok) throw new Error('Drill bank not found'); return r.json(); }).catch(e => { bankPromise = null; throw e; }));
@@ -27,7 +28,7 @@ export function stats(key) {
   return { n: a.length, graded: graded.length, read: pct(graded.filter(x => x.ok).length, graded.length), trades: trades.length, total, avgR: trades.length ? total / trades.length : null,
     win: pct(trades.filter(x => x.r > 0).length, trades.length), wait: pct(waits.filter(x => x.ok).length, waits.length), proc: graded.length ? Math.round(graded.reduce((s, x) => s + x.proc, 0) / graded.length) : null };
 }
-const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', break: 'No fresh close outside the range', chase: 'Chasing', time: 'Too late in the day', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
+const MISTAKES = { macro: 'Counter-macro trade', entry: 'Entry far from the trigger', trend: 'Trading against the trend', zone: 'No valid zone', sweep: 'No liquidity sweep yet', choch: 'Entering before the CHoCH', trigger: 'Entering before the trigger', poi: 'No point of interest', window: 'Outside the time window', asia: 'Trading the Asian session', room: 'Not enough room to target', range: 'Trading before the range is set', break: 'No fresh close outside the range', chase: 'Chasing', tap: 'Entering before the pullback to the zone', h4: 'H4 not delivering', mid: 'Not at an M30 midpoint', disp: 'No displacement', retrace: 'No 0.50 rejection close', valid: 'Setup already invalid', level: 'No clear level swept', back: 'Level broke, not swept', body: 'No rejection candle', htf: 'Fighting the 1H trend', react: 'No reaction close', 'stop-tight': 'Stop inside the structure', 'stop-wide': 'Stop far too wide', 'rr-low': 'Reward too small for the risk', missed: 'Missing a valid setup' };
 export function topMistakes(n = 3) {
   const count = {};
   for (const x of state.tradeDrills.slice(-100)) for (const m of x.mistakes) count[m] = (count[m] || 0) + 1;
@@ -59,7 +60,7 @@ function calibration() {
 export function tradeHub(root) {
   const free = (state.settings.free ||= { sym: 'any', time: 'ny', tf: 5 });
   const s = stats(), miss = topMistakes();
-  const list = h('div', { class: 'list' }, [['mix', 'Mixed', 'All seven setups, shuffled'], ...Object.entries(SETUPS).map(([k, v]) => [k, v.name, null])].map(([k, name, sub]) => {
+  const list = h('div', { class: 'list' }, [...CORE.map(k => [k, SETUPS[k].name, null]), ['mix', 'Mixed', 'Your four strategies, shuffled'], ...['sweep', 'fvg', 'ob'].map(k => [k, `Building block: ${SETUPS[k].name}`, null])].map(([k, name, sub]) => {
     const st = k === 'mix' ? null : stats(k);
     return row(`#/practice/trade/${k}`, name, sub || (st.n ? `${st.read}% correct reads over ${st.n}` : 'Not practiced yet'));
   }));
@@ -108,7 +109,7 @@ async function randomMoment() {
 }
 async function setupMoment(key) {
   const bank = await loadBank();
-  const k = key === 'mix' ? Object.keys(SETUPS)[rnd(7)] : key;
+  const k = key === 'mix' ? CORE[rnd(CORE.length)] : key;
   const seen = new Set(state.tradeDrills.map(x => x.id));
   const classes = ['long', 'short', 'wait'].filter(c => bank[k][c].length);
   const cls = bank[k][classes[rnd(classes.length)]];

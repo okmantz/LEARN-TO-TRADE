@@ -1,11 +1,13 @@
 // Rote drills. Every question is generated from real candles and graded by the rule engine.
 import { trader } from './tradedrill.js';
-import { h, icon, state, logRep, mastery, seg, head, toast } from './ui.js';
+import { h, icon, state, save, logRep, mastery, seg, head, toast } from './ui.js';
 import { toolbar } from './tools.js';
 import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
 import { CARDS } from './content.js';
+import { HINTS } from './coach.js';
+import { PATHS, pathKey, status, action } from './path.js';
 
 const rnd = n => Math.floor(Math.random() * n);
 const pick = a => a[rnd(a.length)];
@@ -237,6 +239,12 @@ function nextCard(k, n) { if (!decks[k]?.length) decks[k] = shuffle([...Array(n)
 // Weakest skills first; never-practiced count as zero.
 export const dailyPlan = () => [...DRILLS].map(d => [mastery(d.id), Math.random(), d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 4).map(x => x[2]);
 
+export function placementView(root, key) {
+  const steps = (PATHS[key] || []).filter(s => s.kind === 'skill' && s.drills.length);
+  if (!steps.length) { location.hash = '#/start'; return; }
+  const pool = steps.flatMap(s => [0, 1].map(n => ({ step: s.id, d: DRILLS.find(d => d.id === s.drills[n % s.drills.length]) })));
+  return runner(root, pool.map(x => x.d), pool.length, 'Placement check', { steps: pool.map(x => x.step), key });
+}
 export function drillsView(root, params) {
   if (params.id === 'daily') return runner(root, dailyPlan(), Math.max(4, state.profile.goal || 20), 'Daily reps');
   if (params.id) { const d = DRILLS.find(d => d.id === params.id); if (d) return runner(root, [d], 10, d.name); }
@@ -256,7 +264,8 @@ export function drillsView(root, params) {
   render();
 }
 
-function runner(root, pool, total, title) {
+function runner(root, pool, total, title, place = null) {
+  const results = {};
   let n = 0, correct = 0, chart = null, dead = false, run = 0;
   const bar = h('div', { class: 'bar' }, h('i')), count = h('span', { class: 'sub' });
   const stage = h('div', { class: 'drill-stage' }), side = h('div', { hidden: true });
@@ -274,7 +283,7 @@ function runner(root, pool, total, title) {
     if (n >= total) return done();
     bar.firstChild.style.width = `${n / total * 100}%`; count.textContent = `${n + 1} / ${total}`;
     stage.replaceChildren(h('div', { class: 'loading' }, 'Loading candles'));
-    const drill = total > 10 ? pool[Math.floor(n / Math.ceil(total / pool.length))] : pool[0];
+    const drill = place ? pool[n] : total > 10 ? pool[Math.floor(n / Math.ceil(total / pool.length))] : pool[0];
     const mine = ++run;
     let q; try { q = await drill.make(); } catch (e) { if (dead) return; stage.replaceChildren(h('div', { class: 'loading' }, e.message, h('button', { class: 'btn', onclick: next }, 'Retry'))); return; }
     if (dead || mine !== run) return;
@@ -296,8 +305,12 @@ function runner(root, pool, total, title) {
       return lo > 200 && lo < q.m1.length - 90 ? { sym: q.sym, m1: q.m1, cur: lo, tf: q.tf, key: 'free', drawings: chart?.drawings || [] } : null;
     };
     const base = q.overlays || [];
+    // guided help: a method hint before answering (never during the placement check)
+    const hint = !place && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
+    if (hint) stage.querySelector('.prompt').append(hint);
     const finish = (ok, extra = [], note = '') => {
-      answered = true; n++; if (ok) correct++; logRep(drill.id, ok);
+      if (place) { const id = `${place.key}.${place.steps[n]}`; results[id] = (results[id] || 0) + (ok ? 1 : 0); }
+      answered = true; n++; if (ok) correct++; logRep(drill.id, ok); hint?.remove();
       if (chart) { chart.placing = false; chart.setTool('cursor'); chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.lines = []; chart.draw(); }
       feedback.hidden = false;
       feedback.className = `feedback ${ok ? 'good' : 'bad'}`;
@@ -373,9 +386,17 @@ function runner(root, pool, total, title) {
   function done() {
     bar.firstChild.style.width = '100%'; count.textContent = `${total} / ${total}`;
     const pct = Math.round(correct / total * 100);
+    if (place) {
+      state.path.placement = { ...state.path.placement, ...results }; save();
+      const known = Object.values(results).filter(v => v === 2).length;
+      return stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${known}/${Object.keys(results).length}`), h('p', {}, 'steps you already know'),
+        h('p', { class: 'sub' }, 'Those are marked done. Your path now starts at the first one that needs work.'), h('a', { class: 'btn primary wide', href: '#/' }, 'See my path')));
+    }
+    const k = pathKey(), st = k && status(k), go = st && action(k, st.current);
     stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${pct}%`), h('p', {}, `${correct} of ${total} correct`),
-      h('p', { class: 'sub' }, pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
-      h('button', { class: 'btn primary wide', onclick: () => { n = 0; correct = 0; next(); } }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
+      h('p', { class: 'sub' }, st ? `Next on your path: ${st.current.title}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
+      go ? h('a', { class: 'btn primary wide', href: go[1], onclick: () => { if (location.hash === go[1]) location.reload(); } }, go[0]) : '',
+      h('button', { class: 'btn wide', onclick: () => { n = 0; correct = 0; next(); } }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
   }
   next();
   return () => { dead = true; chart?.destroy(); endTrade?.(); };

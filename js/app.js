@@ -8,6 +8,9 @@ import { drillsView } from './drills.js';
 import { replayView } from './replay.js';
 import { tradeHub, tradeRun } from './tradedrill.js';
 import { download } from './offline.js';
+import { startView, stepView, guidedView } from './journey.js';
+import { placementView } from './drills.js';
+import { pathKey, status, action, markRead } from './path.js';
 
 function parse() {
   const [, name = '', a, b, c] = location.hash.split('/');
@@ -17,6 +20,10 @@ function parse() {
     if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
     return { view: V.practice, tab: 'practice', params: {} };
   }
+  if (name === 'start') return { view: startView, tab: '', params: {}, bare: true };
+  if (name === 'step') return { view: stepView, tab: '', params: { key: a, id: b }, bare: true };
+  if (name === 'guided') return { view: guidedView, tab: 'practice', params: { key: a }, bare: true };
+  if (name === 'placement') return { view: m => placementView(m, a), tab: '', full: true, params: {} };
   if (name === 'search') return { view: searchView, tab: 'learn', params: {} };
   if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a } };
   if (name === 'replay') return { view: replayView, tab: 'practice', full: a === 'run', params: a === 'level' ? { level: b } : a === 'strategy' ? { strategy: b } : { id: a } };
@@ -34,6 +41,10 @@ function render() {
   const main = $('#view'); main.replaceChildren();
   document.body.classList.toggle('full', !!r.full);
   cleanup = r.view(main, r.params) || null;
+  // never lost: every browsing screen says what comes next and links to it
+  markRead(location.hash);
+  const k = pathKey();
+  if (!r.full && !r.bare && r.tab && k) { const st = status(k), [, href] = action(k, st.current); main.prepend(h('a', { class: 'pathbar', href }, h('span', {}, 'Next on your path'), h('strong', {}, st.current.title), icon('next', 16))); }
   document.querySelectorAll('#nav a').forEach(x => { const on = x.dataset.tab === r.tab; x.classList.toggle('on', on); on ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }

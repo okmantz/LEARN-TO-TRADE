@@ -3,23 +3,23 @@
 export const BRUSHUP = {
   dtr: {
     recap: 'Macro picks the side (not H4). H4 = phase: delivering, retracing, resuming. M30 = location: body midpoint (open+close)/2, wicks excluded, of a significant macro-aligned candle. Arrival at the midpoint is not an entry. M3 = execution: displacement leg, fib body-extreme to body-extreme, only 0 / 0.50 / 1, retrace to 0.50, completed rejection close, enter next candle. Stop beyond the completed candle extreme. Target pre-marked opposing liquidity. Halfway to target, stop to entry.',
-    checklist: ['Macro thesis in one sentence, trade agrees', 'H4 delivering or resuming, not deep retracement', 'Price reached an aligned M30 body midpoint area', 'M3 displacement: large bodies, little overlap', 'Retrace touched 0.50 and a candle CLOSED back your way', 'Stop beyond completed extreme; target = opposing liquidity; BE trigger = (entry+target)/2'],
+    checklist: ['Macro thesis in one sentence, trade agrees', 'H4 delivering or resuming, not deep retracement', 'Price reached an aligned M30 body midpoint area', 'M3 displacement: large bodies, little overlap', 'Retrace touched 0.50 and a candle CLOSED back your way', 'No candle closed through the whole leg', 'Stop beyond the completed entry candle; target = opposing liquidity; BE trigger = (entry+target)/2'],
     traps: ['Entering because price arrived at the midpoint', 'Counter-macro flip because M3 turned (usually the retracement)', 'Chasing a displacement that never retraced to 0.50', 'Fib from wicks, or using 0.618/0.786 (DTR is 0/.50/1 only)', 'Confusing the two halfways: 0.50 entry retrace vs halfway-to-target BE'],
     example: 'Bullish macro. H4 resuming. M30 bullish candle 100→110, midpoint 105. Price returns to ~105. M3 leg bodies 104→112, 0.50 = 108. Price retraces to 108, M3 candle closes up at 108.5: enter next candle, stop below that candle low, target opposing swing high, BE when halfway there.',
     source: 'DTR Handbook pp.4, 8, 11, 13–17, 19. No min RR, risk %, session or news-window rule in the textbook; $300 caps / REVERSAL watch are Owen desk rules.',
   },
   m15: {
-    recap: 'M15 trend is the bias. Area of interest = Strong POI (OB/S&D with BOS + impulse) or a session liquidity sweep. Weak POI (OB without BOS), broad cluster and No POI do not qualify; an FVG alone is an entry zone, not the POI. Trigger: M1 CHoCH or BOS aligned with M15, entry from M1–M5 OB/FVG. Target at least 1:3 or the trade is invalid. BE after the entry swing breaks; close 50% at 50% of target.',
-    checklist: ['M15 trend clear, trade with it', '02:00–10:00 ET window; no CPI/NFP/FOMC session; not before retail sales/core PCE', 'Strong POI first tap, or session sweep + reclaim', 'M1 CHoCH/BOS aligned, just printed', 'Stop beyond entry swing; 1:3 actually available'],
+    recap: 'M15 trend is the bias. Area of interest = Strong POI (OB/S&D with BOS + impulse) or a session liquidity sweep. Weak POI (OB without BOS), broad cluster and No POI do not qualify; an FVG alone is an entry zone, not the POI. Trigger: M1 CHoCH or BOS aligned with M15, then a pullback into the M1 OB/FVG it left. Target at least 1:3 or the trade is invalid. BE after the entry swing breaks; close 50% at 50% of target.',
+    checklist: ['M15 trend clear, trade with it', '02:00–10:00 ET window; no CPI/NFP/FOMC session; not before retail sales/core PCE', 'Strong POI first tap, or session sweep + reclaim', 'M1 CHoCH/BOS aligned', 'Pullback into the M1 OB/FVG, with a reaction candle', 'Stop beyond entry swing; 1:3 actually available'],
     traps: ['Calling a filled FVG or a tapped OB a POI', 'Trigger in the middle of nowhere', 'Counter-internal entries while learning', 'Target under 1:3 because the chart looks good'],
-    example: 'M15 HH/HL. London low swept and reclaimed, or price first-taps a fresh M5 demand OB that left with BOS+impulse. M1 CHoCH up prints: enter, stop below the 1m swing, target 3R, half off halfway, BE once the entry swing high breaks.',
+    example: 'M15 HH/HL. London low swept and reclaimed, or price first-taps a fresh M5 demand OB that left with BOS+impulse. M1 CHoCH up prints, price dips into the gap it left and closes up: enter, stop below the 1m swing, target 3R, half off halfway, BE once the entry swing high breaks.',
     source: 'M15 Playbook p.1 (AOI, trigger, 1:3, BE, partial, news), p.3 POI grades, p.4 phases. Stop location is silent in the playbook; app uses the entry swing.',
   },
   mslsd: {
     recap: '4H structure is bias: HH/HL longs only, LH/LL shorts only, unclear = no trade. Zone: fresh unmitigated 15m OB/S&D (meaningful BOS + FVG imbalance + single-use), wick-to-wick. Internal liquidity must be SWEPT (wick through + close back) before/as price reaches the zone — a close through is a break, not a sweep. Then 1m CHoCH confirmation. Stop beyond the zone, target previous 15m swing, minimum 1:3 or pass. No Asian-session setups.',
-    checklist: ['Written 4H bias, trade agrees', 'Fresh 15m zone, never visited', 'Internal 5m sweep + reclaim, before the turn', '1m CHoCH in bias direction, after the sweep', 'Room to previous 15m swing is at least 1:3'],
+    checklist: ['Written 4H bias, trade agrees', 'Fresh 15m zone, never visited', 'Internal 5m sweep + reclaim, before the turn', '1m CHoCH in bias direction, after the sweep', 'Price back in the new 1m zone and reacting', 'Room to previous 15m swing is at least 1:3'],
     traps: ['Entering on approach, before the sweep (the liquidity trap)', 'Counting any BOS/CHoCH as a sweep', 'Reusing a mitigated zone', 'CHoCH in the middle of nowhere'],
-    example: '4H uptrend. Fresh 15m demand below. Pullback runs a minor 5m swing low and closes back above it into the zone. 1m CHoCH up: enter, stop beyond the 1m zone, target prior 15m swing high if it is 3R+ away.',
+    example: '4H uptrend. Fresh 15m demand below. Pullback runs a minor 5m swing low and closes back above it into the zone. 1m CHoCH up, then a dip into the new 1m zone that closes back up: enter, stop beyond that zone, target prior 15m swing high if it is 3R+ away.',
     source: 'MS-LSD Playbook pp.2, 7, 9–11; Entry Models (sweep non-negotiable, Asian ban). BE timing: playbook 1st 5m swing vs Entry Models 2nd — app uses the 2nd, then trails.',
   },
   orb: {
@@ -27,7 +27,7 @@ export const BRUSHUP = {
     checklist: ['Range complete (after 09:45 ET)', 'First 5m close outside, this candle, this side', 'Still within half a range of the edge', 'One micro fits your risk with the full-range stop'],
     traps: ['Trading inside the forming range', 'Chasing several candles late', 'Flipping sides on a choppy day', 'Moving the stop to breakeven early (rule: leave it)'],
     example: 'Range 100–110. First 5m close at 111: buy, stop 99, target 111 + 2×12 = 135. A wick to 112 that closes at 109 is nothing.',
-    source: 'Market convention, not Owen\u2019s sources. 11:30 ET drill cut-off and max-3-trades are app defaults, labelled as such.',
+    source: 'Market convention, not Owen\u2019s sources. The half-range chase limit is an app default. The course EA is a different, 5 minute version with a cap of 3 trades a day.',
   },
   sweep: {
     recap: 'An obvious untouched level (PDH/PDL, session high/low, swing) is run by a wick and the candle closes back on the original side, rejecting. A close beyond the level is a break, not a sweep. Do not fight a clear 1H trend. Stop beyond the sweep wick, target 2R.',

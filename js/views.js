@@ -8,28 +8,37 @@ import { CONCEPTS } from './concepts.js';
 import { GUIDES } from './guides.js';
 import { stats } from './tradedrill.js';
 import * as off from './offline.js';
+import { pathKey, status } from './path.js';
+import { nextCard, stepList } from './journey.js';
 
 export function home(root) {
   const d = state.days[today()] || { drill: 0, ok: 0, replay: 0 }, goal = state.profile.goal || 20;
-  const next = CONCEPTS.find(c => !state.studied[c.id]?.quiz), s = stats(), main = GUIDES[state.profile.strategy] ? state.profile.strategy : 'mslsd';
+  const s = stats(), key = pathKey(), st = key && status(key);
   const chartEl = h('div', { class: 'chart hero-chart', 'aria-hidden': 'true' });
   const hello = state.profile.name ? `Your move, ${state.profile.name}.` : 'Your move.';
   const net = h('p', { class: 'netline' });
-  const stop = off.watch(st => { net.hidden = st.state === 'ready' || st.state === 'idle'; net.textContent = off.label(st) || ''; });
-  root.append(
-    h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`)), h('a', { href: '#/you', 'aria-label': 'Your profile' }, avatar(48))),
-    h('a', { class: 'hero', href: '#/practice/trade/mix' }, chartEl,
-      h('div', { class: 'hero-calls', 'aria-hidden': 'true' }, h('span', { class: 'sell' }, 'Sell'), h('span', {}, 'Wait'), h('span', { class: 'buy' }, 'Buy')),
-      h('div', { class: 'hero-text' }, h('strong', {}, 'Trade the next chart'), h('span', {}, s.graded ? `${s.read}% correct reads over ${s.graded} chart${s.graded === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))),
-    h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })),
-    net,
-    h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
-    h('h2', { class: 'section' }, 'Today'), h('div', { class: 'list' },
-      next ? row(`#/learn/concept/${next.id}`, `Learn: ${next.title}`, next.short) : row('#/learn/concepts', 'Every concept checked off', 'Review any of them'),
-      row('#/drill/daily', 'Skill reps', dailyPlan().map(x => x.name).join(', ')),
-      row(`#/replay/strategy/${main}`, `Replay ${/^[AEM]/.test(GUIDES[main].name) ? 'an' : 'a'} ${GUIDES[main].name} session`, d.replay ? `${d.replay} replay trades today` : 'Apply it candle by candle'),
-      row('#/journal', 'Write it down', state.journal.length ? `${state.journal.length} trades in your journal` : 'Log your first trade')),
-    h('h2', { class: 'section' }, 'Your strategies'), h('div', { class: 'list' }, Object.entries(GUIDES).map(([k, g]) => row(`#/learn/strategy/${k}`, g.name, g.tagline))));
+  const stop = off.watch(x => { net.hidden = x.state === 'ready' || x.state === 'idle'; net.textContent = off.label(x) || ''; });
+  root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`)), h('a', { href: '#/you', 'aria-label': 'Your profile' }, avatar(48))),
+    h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
+  if (!st) {
+    root.append(h('div', { class: 'hero' }, chartEl, h('div', { class: 'hero-text' }, h('strong', {}, 'Learn one strategy, step by step'),
+      h('span', {}, 'Pick DTR, M15 Pro Trend, ORB or MS-LSD. The app builds your path and moves you on as your scores show you are ready.'),
+      h('a', { class: 'btn primary wide', href: '#/start' }, 'Pick your strategy'))));
+  } else {
+    root.append(nextCard(st),
+      h('div', { class: 'path-head' }, h('h2', { class: 'section' }, `Your ${GUIDES[key].name} path`), h('a', { class: 'btn small', href: '#/start' }, 'Switch')),
+      h('p', { class: 'sub' }, `${st.done} of ${st.total} steps done. Tap any step to look ahead.`), stepList(st),
+      h('a', { class: 'hero', href: `#/practice/trade/${key}` }, chartEl,
+        h('div', { class: 'hero-calls', 'aria-hidden': 'true' }, h('span', { class: 'sell' }, 'Sell'), h('span', {}, 'Wait'), h('span', { class: 'buy' }, 'Buy')),
+        h('div', { class: 'hero-text' }, h('strong', {}, `Trade a ${GUIDES[key].name} chart`), h('span', {}, s.graded ? `${s.read}% correct reads over ${s.graded} chart${s.graded === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))));
+  }
+  root.append(h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
+    h('h2', { class: 'section' }, 'Jump to'), h('div', { class: 'list' },
+      key ? row(`#/guided/${key}`, 'Guided chart', 'The coach walks you through every rule') : '',
+      row('#/drill/daily', 'Daily skill reps', dailyPlan().map(x => x.name).join(', ')),
+      row('#/learn', 'All lessons', `${CONCEPTS.length} concepts and the strategy guides`),
+      row('#/replay', 'Market replay', 'A full session, candle by candle'),
+      row('#/journal', 'Journal', state.journal.length ? `${state.journal.length} trades logged` : 'Log your first trade')));
 
   // the hero is a real recent chart, so it looks like the thing you are about to do
   let chart = null, dead = false;
