@@ -1,0 +1,132 @@
+/* v2 look: obsidian and champagne. Layered surfaces, hairline light on top edges, quiet depth.
+   Loaded after app.css. Green and red still belong to the market only. */
+:root{--bg:#090b10;--surface:#11151d;--surface2:#1a202b;--line:#232a37;--text:#f2f0ea;--muted:#98a0ae;--accent:#e2c17c;--accent2:#b9904a;--on-accent:#171103;--up:#3fce9f;--down:#f0707f;--buy:#127a5b;--sell:#b23b51;--chart-bg:#0b0e14;--chart-grid:#151a24;
+  --lift:0 1px 0 rgba(255,255,255,.045) inset,0 18px 40px -28px rgba(0,0,0,.9);--r:18px}
+[data-theme=light]{--bg:#f6f4ef;--surface:#fff;--surface2:#efebe2;--line:#e4dfd3;--text:#141720;--muted:#5d6472;--accent:#7d5a17;--accent2:#a37b2c;--on-accent:#fff;--chart-bg:#fdfcf9;--chart-grid:#f0ede5;--lift:0 1px 2px rgba(30,24,10,.05),0 16px 34px -28px rgba(30,24,10,.35)}
+
+body{font-size:15.5px;line-height:1.6;background:radial-gradient(900px 420px at 50% -140px,color-mix(in srgb,var(--accent) 11%,transparent),transparent 70%) no-repeat,var(--bg);letter-spacing:-.003em}
+body.full{background:var(--bg)}
+#view{padding-left:20px;padding-right:20px}
+h1{font-size:34px;font-weight:520;letter-spacing:-.022em}
+h2{letter-spacing:-.015em}
+.section{font-size:20px;margin:38px 0 14px;font-weight:540}
+.eyebrow{letter-spacing:.14em;font-size:10.5px}
+.page-head p,.lead,.sub{color:var(--muted)}
+
+/* floating navigation */
+#nav{inset:auto 12px calc(10px + env(safe-area-inset-bottom)) 12px;max-width:560px;margin:0 auto;border:1px solid var(--line);border-radius:22px;padding:6px;background:color-mix(in srgb,var(--surface) 86%,transparent);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);box-shadow:0 20px 44px -18px rgba(0,0,0,.65)}
+#nav a:not(.brand){padding:7px 0 5px;border-radius:16px;transition:background .18s,color .18s}
+#nav a.on{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+
+/* surfaces */
+.card,.next-card,.hero,.banner,.verdict,.brushup,.checklist{box-shadow:var(--lift)}
+.card{border-radius:var(--r);padding:18px;margin-bottom:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--text) 2.5%,var(--surface)),var(--surface))}
+a.card{transition:transform .16s,border-color .16s}
+a.card:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));transform:translateY(-2px)}
+.list{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden;box-shadow:var(--lift)}
+.row{padding:14px 16px}
+.list .row:last-child{border-bottom:0}
+a.row:hover{background:var(--surface2)}
+.ledger{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.ledger>div{padding:12px 14px}.ledger>div+div{padding-left:14px}
+.callout,.note,.warn{border-radius:14px}
+.searchlink{border-radius:999px;padding:0 18px}
+
+/* the next step */
+.next-card{position:relative;overflow:hidden;border-radius:26px;padding:24px 22px;border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:radial-gradient(520px 220px at 100% 0,color-mix(in srgb,var(--accent) 22%,transparent),transparent 70%),linear-gradient(180deg,var(--surface2),var(--surface))}
+.next-card h2{font-size:28px}
+.progress{height:6px;background:color-mix(in srgb,var(--text) 9%,transparent)}
+.progress i{background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:6px}
+.hero{border-radius:24px;border-color:var(--line)}
+.pathbar{border-color:color-mix(in srgb,var(--accent) 34%,var(--line));background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 12%,var(--surface)),var(--surface));box-shadow:var(--lift)}
+.steps{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:6px 10px;box-shadow:var(--lift)}
+.step-row.now{background:var(--surface2)}
+.step-row .dot{background:var(--surface)}
+
+/* learn, guided, drill, replay */
+.flow-rail{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
+.flow-rail a{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-size:12px;font-weight:600;transition:border-color .16s,background .16s}
+.flow-rail a:hover{border-color:var(--accent)}
+.flow-rail b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--line));color:var(--accent);font-size:11.5px}
+.flow-rail a.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.flow-rail a.on b{background:var(--accent);color:var(--on-accent)}
+.strat-hub h3{font-family:var(--display);font-size:21px;font-weight:560;margin:0}
+.strat-hub p{color:var(--muted);font-size:13.5px;margin-top:4px}
+.strat-hub .flow-rail{margin:14px 0 0}
+.strat-hub .flow-rail a{background:var(--surface2);border-color:transparent}
+
+/* controls */
+.btn{border-radius:14px;min-height:48px;transition:transform .12s,border-color .16s,filter .16s;box-shadow:0 1px 0 rgba(255,255,255,.05) inset}
+.btn.primary{background:linear-gradient(180deg,color-mix(in srgb,#fff 16%,var(--accent)),var(--accent) 55%,var(--accent2));border-color:transparent;box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 12px 26px -16px var(--accent)}
+.btn.primary:hover{filter:brightness(1.05)}
+.btn.buy{background:linear-gradient(180deg,color-mix(in srgb,#fff 10%,var(--buy)),var(--buy))}
+.btn.sell{background:linear-gradient(180deg,color-mix(in srgb,#fff 10%,var(--sell)),var(--sell))}
+.btn.quiet{box-shadow:none;background:none}
+.btn.small{border-radius:11px;min-height:36px}
+.seg{border-radius:16px}.seg button{border-radius:12px}
+.seg button.on{box-shadow:0 1px 0 rgba(255,255,255,.06) inset;color:var(--accent)}
+.chips button{background:var(--surface)}
+.tfs{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px}
+.tfs button{min-height:36px}
+
+/* charts and lessons */
+.chart{border-radius:16px}
+.player{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:14px;box-shadow:var(--lift);margin:12px 0 16px}
+.player-chart{height:320px}
+.player .caption{min-height:104px}
+.walk-text{padding:14px 16px;margin:10px 0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.figs{display:grid;gap:14px;margin:14px 0 22px}
+.figs figure{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface);box-shadow:var(--lift)}
+.figs button{display:block;width:100%;padding:0;border:0;background:#fff;cursor:zoom-in}
+.figs img{display:block;width:100%;height:auto;min-height:160px}
+.figs figcaption{padding:10px 14px;font-size:13px;color:var(--muted)}
+.lightbox{position:fixed;inset:0;z-index:50;background:rgba(4,5,8,.95);overflow:auto;padding:calc(env(safe-area-inset-top) + 10px) 10px 30px;text-align:center;color:#eee}
+.lightbox .btn{position:sticky;top:0;left:0;z-index:2;background:#1a202b;color:#fff;margin-bottom:10px}
+.lightbox img{display:block;width:100%;max-width:900px;height:auto;margin:0 auto;border-radius:10px;cursor:zoom-in}
+.lightbox img.big{width:240%;max-width:none;cursor:zoom-out}
+.lightbox p{font-size:13px;margin-top:10px;color:#aaa}
+.pipeline li::before{background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+
+/* the checklist that stays with you */
+.checklist{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:0 0 6px;flex:none}
+.checklist summary{display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:46px}
+.checklist summary::after{margin-left:0}
+.cl-title{display:flex;gap:7px;align-items:center;font-weight:650;font-size:14px}
+.checklist summary>.cl-bar{flex:1;height:5px;border-radius:5px;margin:0;background:var(--surface2);overflow:hidden}
+.cl-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .2s}
+.checklist summary>.cl-count{margin:0;font:600 12px "JetBrains Mono",monospace;color:var(--muted)}
+.checklist.full .cl-count{color:var(--up)}
+.cl-body{padding:0 14px 10px;border-top:1px solid var(--line)}
+.run .cl-body{max-height:38dvh;overflow-y:auto;overscroll-behavior:contain}
+.cl-body h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin:12px 0 2px}
+.cl-item{display:flex;gap:11px;align-items:flex-start;padding:8px 6px;border-radius:10px;cursor:pointer;font-size:13.5px;line-height:1.4}
+.cl-item input{width:21px;height:21px;flex:none;accent-color:var(--accent)}
+.cl-item b{display:block;font-weight:580}
+.cl-item small{display:block;color:var(--muted);font-size:12px}
+.cl-item input:checked+span b{color:var(--accent)}
+.cl-item.right{background:color-mix(in srgb,var(--up) 12%,transparent)}
+.cl-item.wrong{background:color-mix(in srgb,var(--down) 14%,transparent)}
+.cl-item.right.met b::after,.cl-item.wrong.met b::after{content:" · was met";color:var(--muted);font-weight:500}
+.cl-item.right.unmet b::after,.cl-item.wrong.unmet b::after{content:" · was not met";color:var(--muted);font-weight:500}
+.guided .checklist{margin-bottom:10px}
+.step.hint{font-size:12.5px;color:var(--muted);font-weight:500}
+.coach{border-radius:6px 14px 14px 6px}
+.order .btn{min-height:56px}
+.banner{border-radius:18px;padding:14px}
+.feedback{border-radius:16px}
+.sheet{background:var(--surface);border-radius:26px 26px 0 0}.sheet-head{background:var(--surface)}
+
+@media (min-width:900px){
+  #nav{inset:0 auto 0 0;margin:0;max-width:none;border:0;border-right:1px solid var(--line);border-radius:0;padding:26px 14px;box-shadow:none;background:var(--surface)}
+  .run{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto auto auto minmax(0,1fr) auto}
+  .run>.checklist{grid-column:2;grid-row:4;align-self:start;max-height:100%;overflow-y:auto;z-index:2}
+  .run:has(>.checklist)>.panel{grid-row:5;grid-column:2}
+  .run:has(>.checklist)>.tools{grid-row:5}
+}
+/* on a phone an open checklist lets the drill screen scroll instead of crushing the chart */
+@media (max-width:899px){
+  .run:has(>.checklist[open]){height:auto;min-height:calc(100dvh - 16px)}
+  .run:has(>.checklist[open])>.chart{flex:none;height:340px}
+  .run:has(>.checklist[open])>.panel{max-height:none;overflow:visible}
+  .run .cl-body{max-height:none}
+}
