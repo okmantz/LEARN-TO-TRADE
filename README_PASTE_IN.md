@@ -1,13 +1,10 @@
-# v8: paste-in update
+# v9: paste-in update
 
-Unzip over the repo (same folder structure), commit and push. Nothing needs deleting.
-The service worker is now `ltt-v8`; if the old look lingers, close the app fully and reopen it.
+Unzip over the repo (same folder structure), commit and push.
 
-- **Chess avatars:** six pieces under You > Choose your piece. Uploading your own photo still works.
-- **Look:** glowing art cards for concepts, videos, drills, library, home and lesson pages (`css/glow.css`, `js/art.js`).
-- **More drills:** 13 new ones in `js/drills2.js`, ready-made mixed sets, more rule flashcards,
-  and options for set length, market, timeframe, timer and auto-advance. Retry just the ones you missed.
-- **Grading fixes:** unconfirmed or already-taken levels are no longer marked wrong, borderline
-  zone, premium/discount, displacement, sweep and CHoCH cases are no longer asked.
-
-Check with `node tools/test.mjs`. After editing files, run `node tools/build.mjs offline`.
+- Displacement drill: tap selects a candle, arrows nudge it, "Lock it in" grades it. Any candle in the leg counts.
+- DTR drills now use real sequences: 4H macro, M30 half point, M3 displacement, 0.50 retrace.
+- Fib drill: draw the fib yourself. Close counts, and it snaps to candle bodies (0 / 0.50 / 1 only).
+- New: DTR Sniper (Home and Practice). Candle-by-candle entry timing with a trigger profile.
+- Visuals: aurora background, rounded candles, M30 area with half line, glowing displacement, animated reveals.
+- American English throughout.
