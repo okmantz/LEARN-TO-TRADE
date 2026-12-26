@@ -13,7 +13,7 @@ globalThis.fetch = async u => {
 const imp = n => import(path.join(root, 'js', n));
 const E = await imp('engine.js'), D = await imp('data.js');
 const { SCENES } = await imp('scenes.js'), { CONCEPTS, GROUPS } = await imp('concepts.js'), { GUIDES } = await imp('guides.js');
-const { SETUPS, market, analyze } = await imp('setups.js'), { simulate } = await imp('outcome.js'), { DRILLS } = await imp('drills.js'), { CARDS, VIDEOS } = await imp('content.js');
+const { SETUPS, market, analyze, pt } = await imp('setups.js'), { simulate, playModel } = await imp('outcome.js'), { DRILLS } = await imp('drills.js'), { CARDS, VIDEOS } = await imp('content.js');
 let fails = 0, checks = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('FAIL', m); } };
 const bars = id => SCENES[id].candles.map(([o, h, l, c], i) => ({ t: i * 300, o, h, l, c, v: 1 }));
@@ -111,7 +111,8 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
   const list = bank[key][cls];
   ok(list.length >= 20, `${key} ${cls} has only ${list.length}`);
   for (let i = 0; i < n; i++) {
-    const [sym, day, t, macro] = list[Math.floor(i * list.length / n)];
+    if (i >= list.length) break;
+    const [sym, day, t, macro] = list[n >= list.length ? i : Math.floor(i * list.length / n)];
     const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
     const a = analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), macro || null);
     ok(a.answer === cls, `${key} ${cls} ${sym} ${day}: rules now say ${a.answer}`);
@@ -119,6 +120,12 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
       const cut = analyze(key, market(m1.slice(0, cur + 1), cur, D.SYMBOLS[sym].tick), macro || null);
       ok(cut.answer === a.answer, `${key} ${cls} ${day}: lookahead leak, truncated says ${cut.answer}`);
       if (key === 'dtr' && cls === 'long') ok(analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), 'short').answer !== 'long', 'dtr macro restriction');
+    }
+    // the practice promise: every valid moment wins, and no wait moment's tempting trade does
+    if (a.best.plan) {
+      const r = playModel(key, m1, cur, a.best.side, a.best.plan, D.SYMBOLS[sym].tick, pt);
+      const won = r.result === 'target' || (r.result === 'stop' && r.r >= 1);
+      ok(cls === 'wait' ? !won : won, `${key} ${cls} ${sym} ${day} ${t}: ${r.result} ${r.r}R`);
     }
     if (cls !== 'wait' && a.best.plan) {
       const p = a.best.plan, long = cls === 'long';

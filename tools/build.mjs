@@ -5,13 +5,17 @@ import { readFileSync, writeFileSync, renameSync, readdirSync, statSync } from '
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { decodeMonth, SYMBOLS, etMin, tradingDay } from '../js/data.js';
-import { SETUPS, market, analyze, pt } from '../js/setups.js';
+import { SETUPS, market, analyze, macroOf, pt } from '../js/setups.js';
+import * as E from '../js/engine.js';
+import { playModel } from '../js/outcome.js';
 
-const PER = 60; // scenarios per setup and answer class
+const PER = +(process.env.PER || 60); // scenarios per setup and answer class
+// a winner reached its target, or (MS-LSD only, which trails its stop) was taken out at least 1R ahead
+const won = x => x.result === 'target' || (x.result === 'stop' && x.r >= 1);
 const ONLY = process.env.KEYS?.split(','), OUT = process.env.OUT || 'data/scenarios.json'; // build some setups on their own
 
 function scenarios() {
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let seed = +(process.env.SEED || 7); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const months = {};
   const load = (s, ym) => { const k = s + ym; if (!months[k]) { const b = gunzipSync(readFileSync(`data/${s}/${ym}.bin.gz`)); months[k] = decodeMonth(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), SYMBOLS[s].tick); } return months[k]; };
   const bank = Object.fromEntries(Object.keys(SETUPS).map(k => [k, { long: [], short: [], wait: [] }]));
@@ -25,7 +29,7 @@ function scenarios() {
   let n = 0; const deadline = Date.now() + (+process.env.MINUTES || 9) * 60e3;
   for (const [sym, day] of pool) {
     if (Object.keys(SETUPS).every(full)) break;
-    if (++n > 4000 || Date.now() > deadline) break;
+    if (++n > +(process.env.DAYS || 6000) || Date.now() > deadline) break;
     const [y, mo] = day.slice(0, 7).split('-').map(Number);
     const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
     let m1; try { m1 = [...load(sym, prev), ...load(sym, day.slice(0, 7))]; } catch { continue; }
@@ -40,20 +44,28 @@ function scenarios() {
       const marks = [];
       for (let i = a; i < z - 60; i++) { const m = pt(m1[i].t); if (m >= from && m < to && etMin(m1[i].t) % cfg.tf === cfg.tf - 1) marks.push(i); }
       if (!marks.length) continue;
-      const offset = Math.floor(rnd() * marks.length), macro = rnd() < .5 ? 'long' : 'short';
-      let near = null, valid = null;
-      const stride = 1;
-      const tries = Math.ceil(marks.length / stride);
-      for (let j = 0; j < tries && !valid; j++) {
-        const i = marks[(offset + j * stride) % marks.length];
+      const offset = Math.floor(rnd() * marks.length);
+      // Practice rule: a valid moment is kept only when its model plan went on to reach the target,
+      // and a wait moment only when the tempting trade did not.
+      let near = null, valid = null, scanned = 0;
+      for (let j = 0; j < marks.length && !valid; j++) {
+        const i = marks[(offset + j) % marks.length];
         const mk = market(m1, i, tick);
-        const r = analyze(key, mk, key === 'dtr' ? macro : null);
-        if (r.answer === 'long' || r.answer === 'short') { if (bank[key][r.answer].length < PER) valid = [sym, day, m1[i].t, key === 'dtr' ? macro : 0]; }
-        else if (r.answer === 'wait' && r.best.failed === 1 && !near) near = [sym, day, m1[i].t, key === 'dtr' ? macro : 0];
-        if (valid) bank[key][r.answer].push(valid);
+        // MS-LSD needs a clear 4H trend, so skip the costly checks when there is none
+        if (key === 'mslsd' && E.trend(mk.tf(240, 120), 1) === 'range') continue;
+        const macro = key === 'dtr' ? macroOf(mk) : null;
+        if (key === 'dtr' && !macro) continue;
+        const r = analyze(key, mk, macro);
+        const play = () => playModel(key, m1, i, r.best.side, r.best.plan, tick, pt);
+        if (r.answer === 'long' || r.answer === 'short') {
+          if (bank[key][r.answer].length < PER && won(play())) { valid = [sym, day, m1[i].t, macro || 0]; bank[key][r.answer].push(valid); }
+        } else if (r.answer === 'wait' && r.best.failed === 1 && !near && bank[key].wait.length < PER) {
+          const x = r.best.plan ? play() : null;
+          if (!x || (!won(x) && x.r <= .25)) near = [sym, day, m1[i].t, macro || 0];
+        }
+        if (++scanned > 900) break;
       }
-      if (!valid && near && bank[key].wait.length < PER) bank[key].wait.push(near);
-      else if (valid && near && rnd() < .5 && bank[key].wait.length < PER && near[2] !== valid[2]) bank[key].wait.push(near);
+      if (near && bank[key].wait.length < PER && (!valid || rnd() < .5)) bank[key].wait.push(near);
     }
     if (n % 100 === 0) console.log(n, Object.entries(bank).map(([k, v]) => `${k}:${v.long.length}/${v.short.length}/${v.wait.length}`).join(' '));
     while (Object.keys(months).length > 40) delete months[Object.keys(months)[0]];
