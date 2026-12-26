@@ -86,6 +86,24 @@ ok(r.result === 'stop', 'stop wins when both are inside one candle');
 r = simulate(series, 0, { side: 'long', entry: 80, sl: 75, tp: 95 }, { tick: .25, minute: () => 600 });
 ok(r.result === 'unfilled', 'far limit is not filled');
 
+// strategy management simulation (taught rules must be the simulated rules)
+{
+  const up = [m(100,100,100,100,0), m(100,104,100,103,1), m(103,105,102,104,2), m(104,105,100,101,3), m(101,101,99,100,4)];
+  // DTR halfway BE: halfway to 106 is 103, reached bar1, then back to entry -> breakeven, not target/stop
+  let x = simulate(up, 0, { side:'long', entry:100, sl:98, tp:106 }, { tick:.25, minute:()=>600, manage:'dtr' });
+  ok(x.result === 'breakeven' && Math.abs(x.r) < .2, `dtr halfway BE ${JSON.stringify(x)}`);
+  // ORB leave-alone: same path without management does not stop at entry
+  x = simulate(up, 0, { side:'long', entry:100, sl:98, tp:106 }, { tick:.25, minute:()=>600, manage:null });
+  ok(x.result !== 'breakeven', `orb unmanaged ${JSON.stringify(x)}`);
+  // M15 partial: half banked halfway (103 = +1.5R on 2pt risk -> +0.75R), rest stopped at entry after swing break
+  x = simulate(up, 0, { side:'long', entry:100, sl:98, tp:106 }, { tick:.25, minute:()=>600, manage:'m15', beTrigger:104 });
+  ok(x.partial && x.r > .4 && x.r < 1.1, `m15 partial+BE ${JSON.stringify(x)}`);
+}
+// brush-up cards exist for every graded setup, with traps and sources
+{
+  const { BRUSHUP } = await imp('brushup.js');
+  for (const k of Object.keys(SETUPS)) ok(BRUSHUP[k]?.recap && BRUSHUP[k].checklist.length >= 3 && BRUSHUP[k].traps.length >= 2 && BRUSHUP[k].example && BRUSHUP[k].source, `brushup ${k}`);
+}
 // drill bank: every sampled answer must be reproduced by the rules
 const bank = JSON.parse(fs.readFileSync(path.join(root, 'data/scenarios.json')));
 const n = +(process.argv[2] || 12);
@@ -97,6 +115,11 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
     const a = analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), macro || null);
     ok(a.answer === cls, `${key} ${cls} ${sym} ${day}: rules now say ${a.answer}`);
+    if (i === 0) { // no lookahead: truncating at the decision bar must not change the verdict
+      const cut = analyze(key, market(m1.slice(0, cur + 1), cur, D.SYMBOLS[sym].tick), macro || null);
+      ok(cut.answer === a.answer, `${key} ${cls} ${day}: lookahead leak, truncated says ${cut.answer}`);
+      if (key === 'dtr' && cls === 'long') ok(analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), 'short').answer !== 'long', 'dtr macro restriction');
+    }
     if (cls !== 'wait' && a.best.plan) {
       const p = a.best.plan, long = cls === 'long';
       ok(long ? p.sl < p.entry && p.tp > p.entry : p.sl > p.entry && p.tp < p.entry, `${key} ${cls} ${day} plan is on the wrong side`);

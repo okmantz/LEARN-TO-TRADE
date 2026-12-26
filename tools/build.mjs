@@ -1,7 +1,7 @@
 // Rebuilds data/scenarios.json (trade drill bank) and offline.json (files to keep for offline use).
 // Run from the repository root:  node tools/build.mjs            (both)
 //                                node tools/build.mjs offline    (file list only)
-import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { decodeMonth, SYMBOLS, etMin, tradingDay } from '../js/data.js';
@@ -54,10 +54,12 @@ function scenarios() {
     }
     if (n % 100 === 0) console.log(n, Object.entries(bank).map(([k, v]) => `${k}:${v.long.length}/${v.short.length}/${v.wait.length}`).join(' '));
     while (Object.keys(months).length > 40) delete months[Object.keys(months)[0]];
-    if (n % 25 === 0) writeFileSync('data/scenarios.json', JSON.stringify(bank));
+    if (n % 25 === 0) { writeFileSync('data/scenarios.json.tmp', JSON.stringify(bank)); renameSync('data/scenarios.json.tmp', 'data/scenarios.json'); }
   }
   console.log(n, Object.entries(bank).map(([k, v]) => `${k}:${v.long.length}/${v.short.length}/${v.wait.length}`).join(' '));
-  writeFileSync('data/scenarios.json', JSON.stringify(bank));
+  writeFileSync('data/scenarios.json.tmp', JSON.stringify(bank)); renameSync('data/scenarios.json.tmp', 'data/scenarios.json');
+  const thin = Object.entries(bank).flatMap(([k, v]) => Object.entries(v).filter(([, a]) => a.length < 20).map(([c, a]) => `${k} ${c}=${a.length}`));
+  if (thin.length) { console.error('BANK TOO THIN (<20):', thin.join(', ')); process.exitCode = 1; }
 }
 
 function offline() {
