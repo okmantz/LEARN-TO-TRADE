@@ -9,6 +9,8 @@ import { CASES } from './cases.js';
 import { CONCEPTS, GROUPS, concept } from './concepts.js';
 import { GUIDES } from './guides.js';
 import { player } from './anim.js';
+import { figures } from './figures.js';
+import { flowRail } from './flow.js';
 import { DRILLS } from './drills.js';
 import { CARDS, VIDEOS } from './content.js';
 import { SETUPS, market, analyze, analyzeSide } from './setups.js';
@@ -70,7 +72,7 @@ function conceptPage(root, c, sub) {
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
     if (tab === 'read') {
-      body.append(h('article', { class: 'prose' }, h('div', { html: c.what }), h('h2', {}, 'Why it matters'), h('div', { html: c.why }),
+      body.append(h('article', { class: 'prose' }, h('div', { html: c.what }), figures(c.id), h('h2', {}, 'Why it matters'), h('div', { html: c.why }),
         h('h2', {}, 'How to identify it'), h('ol', {}, c.find.map(x => h('li', {}, x))), h('h2', {}, 'How to use it'), h('div', { html: c.trade }),
         h('h2', {}, 'Common mistakes'), h('ul', {}, c.mistakes.map(x => h('li', {}, x))),
         h('h2', {}, 'Questions people ask'), c.faq.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))));
@@ -147,11 +149,15 @@ function guidePage(root, key, sub) {
   const g = GUIDES[key];
   let cleanup = [];
   const body = h('div');
-  const tabs = [['map', 'Overview'], ['walk', 'Example'], ['decide', 'You decide'], ['rules', 'Rules']];
+  const tabs = [['map', 'Overview'], ['charts', 'Charts'], ['walk', 'Example'], ['decide', 'Guided'], ['rules', 'Rules']];
   let tab = tabs.some(t => t[0] === sub) ? sub : 'map';
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
-    if (tab === 'map') {
+    if (tab === 'charts') {
+      const p = player(g.scene); cleanup.push(p); body.append(h('h2', { class: 'section' }, 'Watch the whole trade'), p.el);
+      if (g.scene2) { const p2 = player(g.scene2); cleanup.push(p2); body.append(p2.el); }
+      body.append(h('h2', { class: 'section' }, 'From your handbooks'), h('p', { class: 'sub' }, 'Tap any page to enlarge it.'), figures(key === 'orb' ? 'guide-orb' : 'guide-' + key));
+    } else if (tab === 'map') {
       body.append(h('article', { class: 'prose', html: g.idea }), h('h2', { class: 'section' }, 'How the parts connect'),
         h('ol', { class: 'pipeline' }, g.steps.map(s => h('li', {}, h('div', { class: 'pipe-head' }, h('strong', {}, s.t), s.tf ? h('span', {}, s.tf) : ''),
           h('p', { class: 'ask' }, s.ask), h('p', {}, s.do), h('p', { class: 'stopif' }, h('b', {}, 'Stop here if: '), s.no), s.link ? h('p', { class: 'link' }, s.link) : '', h('a', { href: `#/learn/concept/${s.c}` }, `Lesson: ${concept(s.c).title}`)))),
@@ -161,9 +167,8 @@ function guidePage(root, key, sub) {
       const v = decideView(g.setup, { coach: true }); cleanup.push(v);
       body.append(h('p', { class: 'sub' }, 'Run the whole checklist yourself on a real moment. Each rule is marked as you go, then you make the call. Some moments are valid, many are one rule short.'), v.el);
     } else if (tab === 'walk') {
-      const w = walkthrough(g.setup), p = player(g.scene); cleanup.push(w, p);
-      body.append(h('p', { class: 'sub' }, 'A real moment from the data where every rule the app checks was met. Step through them in order. This shows what a setup looks like, not that it wins.'), w.el,
-        h('h2', { class: 'section' }, 'The key pattern, animated'), p.el);
+      const w = walkthrough(g.setup); cleanup.push(w);
+      body.append(h('p', { class: 'sub' }, 'A real moment from the data where every rule the app checks was met. Step through them in order. This one went on to reach its target.'), w.el);
     } else {
       body.append(h('h2', { class: 'section' }, 'Do not trade'), h('ul', { class: 'plain' }, g.avoid.map(x => h('li', {}, x))),
         h('h2', { class: 'section' }, 'What the written rules leave open'), h('p', { class: 'sub' }, 'Where the course does not set a number, this is what the app does. Your judgment may differ.'),
@@ -171,10 +176,12 @@ function guidePage(root, key, sub) {
         h('h2', { class: 'section' }, 'Check yourself'), quiz(CARDS[key].q.slice(0, 5).map(q => q.slice(0, 4)), () => { prog('guide-' + key).quiz = today(); save(); }),
         g.docs.length ? h('h2', { class: 'section' }, 'Source documents') : '', g.docs.length ? h('div', { class: 'list' }, g.docs.map(id => row(`#/library/${id}`, id.replace(/-/g, ' ').replace(/^\w/, x => x.toUpperCase()).replace(/dtr|mslsd|m15/i, x => x.toUpperCase()), 'In the library'))) : '');
     }
-    body.append(h('h2', { class: 'section' }, 'Practise it'), h('a', { class: 'btn primary wide', href: `#/practice/trade/${g.setup}` }, 'Trade drills'),
-      h('a', { class: 'btn wide', href: `#/replay/strategy/${key}` }, 'Replay a session'), h('a', { class: 'btn wide', href: `#/drill/rules-${key}` }, 'Rule flashcards'));
+    const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
+    if (after) body.append(h('button', { class: 'btn primary wide', onclick: () => { tab = after[0]; location.hash = `#/learn/strategy/${key}/${tab}`; } }, `Next: ${after[1]}`, icon('next', 16)));
+    else body.append(h('a', { class: 'btn primary wide', href: `#/practice/trade/${g.setup}` }, 'Next: drill it on your own', icon('next', 16)));
+    body.append(h('h2', { class: 'section' }, 'More practice'), h('a', { class: 'btn wide', href: `#/replay/strategy/${key}` }, 'Replay a session'), h('a', { class: 'btn wide', href: `#/drill/rules-${key}` }, 'Rule flashcards'));
   };
-  root.append(head(g.name, g.tagline, '#/learn/strategies'), seg(tabs, tab, v => { tab = v; show(); }), body);
+  root.append(head(g.name, g.tagline, '#/learn/strategies'), flowRail(key, tab === 'decide' ? 2 : 1), seg(tabs, tab, v => { tab = v; show(); }), body);
   show();
   return () => cleanup.forEach(x => x.destroy());
 }

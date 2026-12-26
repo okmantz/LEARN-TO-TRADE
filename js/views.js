@@ -1,4 +1,6 @@
 // Home, practice hub and library.
+import { CORE } from './path.js';
+import { flowRail } from './flow.js';
 import { h, icon, state, today, streak, head, row, avatar } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
@@ -25,7 +27,7 @@ export function home(root) {
       h('span', {}, 'Pick DTR, M15 Pro Trend, ORB or MS-LSD. The app builds your path and moves you on as your scores show you are ready.'),
       h('a', { class: 'btn primary wide', href: '#/start' }, 'Pick your strategy'))));
   } else {
-    root.append(nextCard(st),
+    root.append(nextCard(st), flowRail(key),
       h('div', { class: 'path-head' }, h('h2', { class: 'section' }, `Your ${GUIDES[key].name} path`), h('a', { class: 'btn small', href: '#/start' }, 'Switch')),
       h('p', { class: 'sub' }, `${st.done} of ${st.total} steps done. Tap any step to look ahead.`), stepList(st),
       h('a', { class: 'hero', href: `#/practice/trade/${key}` }, chartEl,
@@ -55,7 +57,9 @@ export function home(root) {
 export function practice(root, params) {
   const s = stats();
   const choice = (href, title, text, meta) => h('a', { class: 'card choice-card', href }, h('h3', {}, title), h('p', {}, text), h('span', { class: 'sub' }, meta));
-  root.append(head('Practice', 'Three ways to get reps, from single decisions to whole sessions.'),
+  root.append(head('Practice', 'Go in order for each strategy: learn, guided, drill, replay.'),
+    ...CORE.map(k => h('section', { class: 'card strat-hub' }, h('h3', {}, GUIDES[k].name), h('p', {}, GUIDES[k].tagline), flowRail(k))),
+    h('h2', { class: 'section' }, 'Other reps'),
     choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills`),
     choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026'));

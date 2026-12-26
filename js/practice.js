@@ -8,7 +8,8 @@ import { toolbar, place, expander } from './tools.js';
 import { CASES } from './cases.js';
 import { SETUPS, market, analyze } from './setups.js';
 import { loadBank } from './tradedrill.js';
-import { simulate } from './outcome.js';
+import { playModel } from './outcome.js';
+import { checklistPanel } from './checklist.js';
 import { pt } from './setups.js';
 import { COACH } from './coach.js';
 
@@ -191,7 +192,8 @@ export const RULE_TF = { orb: { range: 5, break: 5, chase: 5 }, mslsd: { trend: 
 
 export function decideView(key, { coach = false } = {}) {
   const view = lessonChart(), tfs = h('div', { class: 'tfs' }), panel = h('div', { 'aria-live': 'polite' }), cap = h('p', { class: 'sub' });
-  let q = null, step = 0, score = 0, run = 0, ov = [], lines = [];
+  let q = null, step = 0, score = 0, run = 0, ov = [], lines = [], cl = null;
+  const listBox = h('div');
   async function load() {
     const mine = ++run; view.loading('Loading a real moment'); panel.replaceChildren(); step = 0; score = 0; ov = []; lines = [];
     const bank = await loadBank(), classes = ['long', 'short', 'wait'], cls = classes[rnd(3)], list = bank[key][cls].length ? bank[key][cls] : bank[key].wait;
@@ -201,6 +203,7 @@ export function decideView(key, { coach = false } = {}) {
     const a = analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), macro || null);
     q = { sym, day, m1, cur, t, macro, tick: D.SYMBOLS[sym].tick, side: a.best.side, rules: a.best.rules, plan: a.best.plan, valid: a.best.valid, tf: SETUPS[key].tf, answers: [] };
     view.make({ decimals: sym === 'GC' ? 1 : 2, hideDate: true });
+    cl = checklistPanel(key); listBox.replaceChildren(cl.el);
     tfs.replaceChildren(...SETUPS[key].tfs.map(v => h('button', { 'data-tf': v, onclick: () => paint(v) }, tfName(v))));
     ask();
   }
@@ -216,7 +219,7 @@ export function decideView(key, { coach = false } = {}) {
     paint(RULE_TF[key][r.id] || SETUPS[key].tf);
     cap.textContent = `${q.sym}. You are checking a possible ${side()}.${q.macro ? ` Assume your macro is ${q.macro === 'long' ? 'bullish' : 'bearish'}.` : ''} Change timeframes and draw as much as you like.`;
     const answer = said => {
-      const ok = said === r.pass; if (ok) score++; ov = r.ov; paint(q.tf); logRep(`r-${key}-${r.id}`, ok);
+      const ok = said === r.pass; if (ok) score++; ov = r.ov; cl.set(r.id, r.pass); paint(q.tf); logRep(`r-${key}-${r.id}`, ok);
       panel.replaceChildren(h('p', { class: 'sub' }, `Rule ${step + 1} of ${q.rules.length}`), h('p', { class: 'ask' }, r.label),
         h('div', { class: `feedback ${ok ? 'good' : 'bad'}` }, h('strong', {}, `${ok ? 'Correct' : 'Not quite'}: this rule is ${r.pass ? 'met' : 'not met'}`), h('p', {}, r.detail || (r.pass ? 'The chart satisfies it.' : 'The chart does not satisfy it.'))),
         h('button', { class: 'btn primary wide', onclick: () => { step++; step < q.rules.length ? ask() : verdict(); } }, step < q.rules.length - 1 ? 'Next rule' : 'Make the call'));
@@ -250,10 +253,10 @@ export function decideView(key, { coach = false } = {}) {
       let result = '';
       let to = q.cur;
       if (q.plan) {
-        const res = simulate(q.m1, q.cur, { side: q.side, entry: q.plan.entry, sl: q.plan.sl, tp: q.plan.tp }, { tick: D.SYMBOLS[q.sym].tick, breakeven: key === 'dtr', minute: pt, maxBars: 480, manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null });
+        const res = playModel(key, q.m1, q.cur, q.side, q.plan, D.SYMBOLS[q.sym].tick, pt);
         lines = [{ price: q.plan.entry, color: '#6b7a99', label: 'Entry', fit: true }, { price: q.plan.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: q.plan.tp, color: '#23a07c', label: 'Target', fit: true }];
         to = Math.min(q.m1.length - 1, Math.max(res.end, q.cur + q.tf * 10) + q.tf * 3);
-        result = `${q.valid ? 'The trade' : `Had you taken the ${side()} anyway, it`} finished at ${res.r > 0 ? '+' : ''}${res.r.toFixed(2)}R.${q.valid && res.r < 0 ? ' It lost, and taking it was still right: every rule was met.' : !q.valid && res.r > 0 ? ' It happened to win. That does not make it a setup.' : ''}`;
+        result = `${q.valid ? 'The trade' : `Had you taken the ${side()} anyway, it`} finished at ${res.r > 0 ? '+' : ''}${res.r.toFixed(2)}R.${!q.valid && res.r > 0 ? ' It crept ahead but never reached its target, and it was not a setup.' : ''}`;
       }
       paint(q.tf, to);
       const missing = q.rules.filter(r => !r.pass);
@@ -265,7 +268,7 @@ export function decideView(key, { coach = false } = {}) {
       h('div', { class: 'actions' }, h('button', { class: 'btn grow', onclick: () => call(false) }, 'Wait'), h('button', { class: `btn grow ${q.side === 'long' ? 'buy' : 'sell'}`, onclick: () => call(true) }, q.side === 'long' ? 'Buy' : 'Sell')));
   }
   const fail = e => { console.error(e); cap.textContent = e.message; };
-  const node = h('div', {}, cap, tfs, view.box, panel);
+  const node = h('div', { class: 'guided' }, cap, listBox, tfs, view.box, panel);
   queueMicrotask(() => load().catch(fail));
   return { el: node, destroy() { run++; view.destroy(); } };
 }

@@ -54,3 +54,14 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
   }
   return done(last, entry === null ? null : m1[last].c, entry === null ? 'unfilled' : 'time');
 }
+
+// The swing whose break moves an M15 stop to entry: the extreme of the 30 minutes before the entry.
+export function beTriggerFor(m1, cur, side) {
+  const w = m1.slice(Math.max(0, cur - 30), cur + 1);
+  return side === 'long' ? Math.max(...w.map(b => b.h)) : Math.min(...w.map(b => b.l));
+}
+// The one way a model plan is played out. The drill bank, the drills and the tests all use it,
+// so a moment stored as a winner is shown as a winner.
+export function playModel(key, m1, cur, side, plan, tick, minute) {
+  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp }, { tick, minute, maxBars: 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger: key === 'm15' ? beTriggerFor(m1, cur, side) : null });
+}
