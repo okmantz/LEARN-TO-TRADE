@@ -1,17 +1,17 @@
 // Plain-language coaching: how to check each strategy rule, and a hint for each drill.
 export const COACH = {
   dtr: {
-    h4: 'Look at the last two completed H4 candles. Did at least one close in the macro direction?',
-    mid: 'On M30, find a large candle that agrees with the macro. Take (open + close) / 2. Has price just come back to that area?',
+    h4: 'Has any H4 candle closed back through the whole M30 candle? A pullback short of that is fine.',
+    mid: 'On M30, scroll back days. Find a large candle that agrees with the macro, take (open + close) / 2. Is this the first return?',
     disp: 'On M3, look for large bodies with little overlap moving in the macro direction.',
     retrace: 'Fib the leg body to body. Did price touch 0.50, and has a candle closed back your way without running off?',
     valid: 'Has any candle closed beyond the start of the leg? If so the setup is dead.',
     room: 'Mark the opposing M30 swing. Is there still somewhere realistic for price to go?',
   },
   m15: {
-    trend: 'On M15, find the last close through a confirmed swing. Above a high is bullish, below a low is bearish.',
+    trend: 'On M15, find the protected swing: the low that launched the last break up, or the high that launched the last break down. A close through it flips the trend.',
     window: 'Check the time at the top. The window is 02:00 to 10:00 New York.',
-    poi: 'Turn on Levels. Was a session or prior-day level just swept? If not, is price on a fresh M5 order block or zone?',
+    poi: 'Turn on Levels. Was an Asia, Frankfurt or London level just run and reclaimed? In New York, is price back on a London order block?',
     trigger: 'On 1m, find a candle that CLOSED beyond a swing in the M15 direction.',
     tap: 'Mark the 1m order block or gap left by that move. Has price come back into it and turned?',
     room: 'Measure your stop, then look for a swing or session level at least three times as far.',
@@ -24,7 +24,7 @@ export const COACH = {
     chase: 'Compare the distance past the edge with the height of the box. More than half is late.',
   },
   mslsd: {
-    trend: 'On 4H, was the last close through a swing above a high or below a low?',
+    trend: 'Which way is 4H major structure? Then check the 15m has not closed through its protected swing against you.',
     zone: 'On 15m, find the order block before a move that broke structure. Is this price\u2019s first visit?',
     sweep: 'On 5m, did a wick run a minor swing and close back? A close through does not count.',
     choch: 'On 1m, has a candle closed beyond the last opposing swing, after that sweep?',

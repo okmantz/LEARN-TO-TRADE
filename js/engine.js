@@ -206,3 +206,44 @@ export function openingRange(m1, etMinute, open = 570, mins = 15) {
 export const midpoint = b => (b.o + b.c) / 2;
 export const retrace50 = (a, b) => (a + b) / 2;
 export const roundTick = (x, tick) => Math.round(Math.round(x / tick) * tick * 100) / 100;
+// ---- External (major) structure, T58 Framework Part 1 section 3 ----
+// The indicator's 3-candle swings split into the major structure that sets direction and the internal
+// swings inside it. After a break in the trend's direction the PROTECTED swing is the extreme of the pullback
+// that launched it, and the next external level is the swing that forms after the break. A pullback that
+// breaks internal swings changes nothing: only a close beyond the protected swing is a change of character.
+const majorMemo = new WeakMap();
+export function major(bars) {
+  const hit = majorMemo.get(bars); if (hit && hit.n === bars.length && hit.end === bars[bars.length - 1]) return hit.out;
+  const sw = smc(bars).swings, events = [];
+  let bias = 0, streak = 0, prot = null, ext = null, next = 0, firstH = null, firstL = null;
+  // highest high (s=1) or lowest low (s=-1) of bars a..b
+  const extreme = (s, a, b) => { let at = a; for (let k = a + 1; k <= b; k++) if (s > 0 ? bars[k].h >= bars[at].h : bars[k].l <= bars[at].l) at = k; return { i: at, price: s > 0 ? bars[at].h : bars[at].l }; };
+  for (let k = 0; k < bars.length; k++) {
+    const c = bars[k].c;
+    if (!bias) {
+      const up = firstH && c > firstH.price, down = firstL && c < firstL.price;
+      if (up || down) {
+        const lv = up ? firstH : firstL; bias = up ? 1 : -1; streak = 0;
+        events.push({ k, from: lv.i, price: lv.price, dir: up ? 'up' : 'down', type: 'CHoCH' });
+        prot = extreme(-bias, lv.i, k); ext = null;
+      }
+    } else if (ext && (c - ext.price) * bias > 0) {
+      events.push({ k, from: ext.i, price: ext.price, dir: bias > 0 ? 'up' : 'down', type: 'BOS' });
+      streak++; prot = extreme(-bias, ext.i, k); ext = null;
+    } else if ((c - prot.price) * bias < 0) {
+      events.push({ k, from: prot.i, price: prot.price, dir: bias > 0 ? 'down' : 'up', type: 'CHoCH' });
+      const from = prot.i; bias = -bias; streak = 0; prot = extreme(-bias, from, k); ext = null;
+    }
+    // swings confirmed on this candle
+    for (; next < sw.length && sw[next].at <= k; next++) {
+      const p = sw[next];
+      if (p.type === 'H') firstH = p; else firstL = p;
+      if (!bias || p.type !== (bias > 0 ? 'H' : 'L') || p.i <= prot.i) continue;
+      // only a swing price has not already closed beyond can be the level to break
+      if ((!ext || (p.price - ext.price) * bias > 0) && !bars.slice(p.i + 1, k + 1).some(b => (b.c - p.price) * bias > 0)) ext = { i: p.i, price: p.price };
+    }
+  }
+  const out = { bias, streak, events, protected: prot, level: ext };
+  if (bars.length) majorMemo.set(bars, { n: bars.length, end: bars[bars.length - 1], out });
+  return out;
+}

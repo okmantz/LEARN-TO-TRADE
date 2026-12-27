@@ -19,7 +19,7 @@ const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0
 const RISK = 300; // the fixed dollar risk used to put R into money
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
-  dtr: 'DTR’s macro is a news judgment that price data cannot supply. This test uses H4 direction in its place, so it is not a test of your macro reads. New setups 02:00 to 15:00 ET.',
+  dtr: 'DTR’s macro is a news judgment that price data cannot supply. This test takes the direction of the M30 candle price returned to, so it is not a test of your macro reads. New setups 02:00 to 15:00 ET.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
   mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, at least 3R away. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',

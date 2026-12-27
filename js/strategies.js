@@ -4,13 +4,13 @@ import * as E from './engine.js';
 
 export const STRATEGIES = {
   dtr: { name: 'DTR', full: 'Dynamic Trading Range', minRR: 0, tfs: [240, 30, 3],
-    check: ['Macro direction declared and trade agrees', 'H4 is delivering or resuming with macro', 'At a significant aligned M30 candle midpoint', 'M3 displacement touched its 0.50 and the candle closed', 'Stop beyond the completed candle extreme', 'Halfway point to target identified for breakeven'] },
+    check: ['Macro direction declared and trade agrees', 'H4 is retracing or resuming, location intact', 'First return to a big aligned M30 candle midpoint', 'M3 displacement touched its 0.50 and the candle closed', 'Stop beyond the completed candle extreme', 'Halfway point to target identified for breakeven'] },
   m15: { name: 'M15 Pro Trend', full: 'M15 Pro Trend Intraday Model', minRR: 3, tfs: [15, 5, 1],
-    check: ['M15 trend is clear and trade follows it', 'At a strong POI or after a session liquidity sweep', 'M1 CHoCH or BOS in the direction of M15', 'M1 to M5 order block or FVG for entry', 'Target is at least 1:3', 'Inside the 02:00 to 10:00 window, no red-folder news'] },
+    check: ['M15 trend is clear and trade follows it', 'A named session setup (sweep, or NY return to a London POI)', 'M1 CHoCH or BOS in the direction of M15', 'M1 to M5 order block or FVG for entry', 'Target is at least 1:3', 'Inside the 02:00 to 10:00 window, no red-folder news'] },
   orb: { name: 'ORB', full: 'Classic Opening Range Breakout', minRR: 0.5, tfs: [15, 5, 1],
     check: ['Yesterday\'s close vs 20-day average gives my side', 'Range candle color matches', 'First 5m close outside, by 11:00', 'No more than half a range past the edge', 'Stop 1 tick beyond the far side, target 0.5R', 'First and only trade today'] },
   mslsd: { name: 'MS-LSD', full: 'Market Structure, Liquidity, Supply and Demand', minRR: 3, tfs: [240, 15, 1],
-    check: ['4H or 1H bias is clear and trade follows it', 'Key liquidity has been swept', 'Entry is from an unmitigated supply or demand zone', 'Lower timeframe CHoCH confirms', 'Stop beyond the zone', 'Target is at least 1:3'] },
+    check: ['4H bias is clear, 15m has not changed character against it', 'Key liquidity has been swept', 'Entry is from an unmitigated supply or demand zone', 'Lower timeframe CHoCH confirms', 'Stop beyond the zone', 'Target is at least 1:3'] },
   free: { name: 'Free practice', full: 'Any approach', minRR: 0, tfs: [60, 15, 5], check: ['I know why I am entering', 'Stop is placed', 'Risk is 1% or less', 'Target is defined'] },
 };
 import { market, analyzeSide } from './setups.js';

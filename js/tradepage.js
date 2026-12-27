@@ -99,9 +99,11 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
       if (hit) go(hit.ref.n);
     };
     // open on the trade, reaching back far enough to see where its zones and leg began
-    const starts = itemsFor(marks, key, tf, focus).filter(o => ['box', 'glow', 'arrow', 'zone'].includes(o.kind)).map(o => at(o.t)).filter(i => tf !== 1440 && a - i < 160 && i <= a);
+    // a DTR level can be days old: the M30 chart reaches back to the candle that made it
+    const wide = key === 'dtr' && tf === 30;
+    const starts = itemsFor(marks, key, tf, focus).filter(o => ['box', 'glow', 'arrow', 'zone'].includes(o.kind)).map(o => at(o.t)).filter(i => tf !== 1440 && a - i < (wide ? 620 : 160) && i <= a);
     const from = Math.min(a - 28, ...starts.map(i => i - 6)), to = z + 12, W = chart.pw || 300;
-    chart.bw = clamp(W / (to - from), 3.4, 12);
+    chart.bw = clamp(W / (to - from), wide ? 1.1 : 3.4, 12);
     const room = W / chart.bw, right = to - from <= room ? to : Math.max(a + Math.round(room * .45), Math.min(to, a + Math.round(room * .55)));
     chart.offset = right - (bars.length - 1);
     paint();

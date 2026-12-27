@@ -1,15 +1,16 @@
-// Real DTR sequences, found in real candles: 4H macro, price comes into a significant M30 candle and
-// taps its half point, M3 displacement launches from there, price retraces to the 0.50 of the leg.
+// Real DTR sequences, found in real candles: price comes back to the half point of a big M30 candle
+// (days or weeks later is fine), M3 displacement launches from there, price retraces to the 0.50 of the leg.
 // The drills and the Sniper trainer are built from these, so every leg shown belongs to the trade.
 import { aggregate } from './data.js';
 import * as E from './engine.js';
+import { bigCandles } from './setups.js';
 
 const cache = new WeakMap();
 const lastAtOrBefore = (bars, t) => { let lo = -1, hi = bars.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].t <= t) lo = m; else hi = m - 1; } return lo; };
 
 export function dtrScenes(m1) {
   let out = cache.get(m1); if (out) return out;
-  const m3 = aggregate(m1, 3), m30 = aggregate(m1, 30), h4 = aggregate(m1, 240), a3 = E.atr(m3), a30 = E.atr(m30);
+  const m3 = aggregate(m1, 3), m30 = aggregate(m1, 30), a3 = E.atr(m3), zones = bigCandles(m30);
   out = [];
   let used = 0;
   for (let i = 60; i < m3.length - 32; i++) {
@@ -17,28 +18,18 @@ export function dtrScenes(m1) {
     if (i <= used || Math.abs(b.c - b.o) < 1.5 * x) continue;
     const g = E.legAt(m3, i, x), { s, e, up } = g, k = up ? 1 : -1;
     if (g.size < 2.5 * x || s < 40) continue;
-    // macro: where the last six 4H candles closed before the leg have traveled
-    const h = lastAtOrBefore(h4, m3[s].t - 14400); if (h < 6 || (h4[h].c - h4[h - 6].c) * k <= 0) continue;
-    // location: a significant aligned M30 candle, not closed through, whose half point was just tapped
+    // location: price is on its first return to the body midpoint of a big M30 candle pointing the same way
     const last30 = lastAtOrBefore(m30, m3[s].t - 1800);
-    const ext = m3.slice(s - 6, s + 2).reduce((a, c) => (up ? Math.min(a, c.l) : Math.max(a, c.h)), up ? Infinity : -Infinity);
-    let mid = null;
-    for (let j = last30; j >= Math.max(1, last30 - 32) && !mid; j--) {
-      const c = m30[j]; if ((c.c - c.o) * k <= 0 || Math.abs(c.c - c.o) < .8 * a30[j - 1]) continue;
-      let broken = false; for (let q = j + 1; q <= last30; q++) if ((m30[q].c - c.o) * k < 0) broken = true;
-      if (broken) continue;
-      const p = E.midpoint(c), w = .25 * a30[j], deep = (ext - p) * k;
-      if (deep > .25 * w || deep < -2 * w || (g.o - p) * k > 2.5 * w) continue;
-      // price has to have traveled into the area, not sat on it
-      // from the far point of that swing it came straight back, without passing through the area first
-      let far = s - 40; for (let q = s - 40; q < s - 5; q++) if (((up ? m3[q].h : m3[q].l) - (up ? m3[far].h : m3[far].l)) * k > 0) far = q;
-      if (((up ? m3[far].h : m3[far].l) - p) * k < 3 * w || m3.slice(far, s).some(q => (q.c - p) * k < -2 * w)) continue;
-      // a fresh arrival, not a long chop inside the area, and the leg has to carry price clear of it
-      let first = far; while (first < s && ((up ? m3[first].l : m3[first].h) - p) * k > w) first++;
-      if (s - first > 18 || (g.c - p) * k < w) continue;
-      mid = { p, w, t: c.t, o: c.o, c: c.c };
+    const ext = m3.slice(Math.max(0, s - 3), s + 2).reduce((a, c) => (up ? Math.min(a, c.l) : Math.max(a, c.h)), up ? Infinity : -Infinity);
+    let mid = null, size = 0;
+    for (const z of zones) {
+      if (z.s !== k || z.i > last30 || z.touch === null || (z.dead !== null && z.dead <= last30) || z.size <= size) continue;
+      const since = m3[s].t - m30[z.touch].t;
+      if (since < 0 || since > 6 * 3600) continue;
+      if ((ext - z.mid) * k > Math.max(z.w, .25 * z.size)) continue;
+      size = z.size; mid = { p: z.mid, w: z.w, t: z.t, o: z.o, c: z.c };
     }
-    if (!mid) continue;
+    if (!mid || Math.abs(g.o - mid.p) > g.size + 4 * mid.w) continue;
     // afterward: retrace to 0.50, then either a rejection close or a close through the whole leg
     let touch = null, confirm = null, invalid = null;
     for (let j = e + 1; j <= e + 30 && j < m3.length; j++) {

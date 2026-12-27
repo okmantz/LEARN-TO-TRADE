@@ -44,7 +44,7 @@ export const TF_NAME = { 1: '1m', 3: '3m', 5: '5m', 15: '15m', 30: 'M30', 240: '
 const WHERE = {
   dtr: { h4: [240], mid: [30, 'entry'], disp: ['entry'], retrace: ['entry'], valid: ['entry'], room: [30, 'entry'] },
   m15: { trend: [15], window: [], poi: [5, 15, 'entry'], trigger: ['entry', 5], tap: ['entry'], room: [5, 15, 'entry'] },
-  mslsd: { trend: [240], zone: [15, 'entry'], sweep: ['entry', 15], choch: ['entry'], tap: ['entry'], asia: [], room: [15, 240, 'entry'] },
+  mslsd: { trend: [240, 15], zone: [15, 'entry'], sweep: ['entry', 15], choch: ['entry'], tap: ['entry'], asia: [], room: [15, 240, 'entry'] },
   orb: { range: ['entry'], trend: [1440], colour: ['entry'], break: ['entry'], chase: ['entry'] },
 };
 
@@ -91,26 +91,27 @@ export function buildMarkup(key, m1, trade, tick) {
 
   // What the rule found, in words, for the pieces that are not a single line or box
   const found = [];
+  const setupName = key === 'm15' && r.rules.find(x => x.id === 'poi')?.detail.split(':')[0];
+  if (setupName && r.rules.find(x => x.id === 'poi').pass) found.push(`Playbook setup: ${setupName}.`);
   const add = (id, on, o) => { const x = rules.find(v => v.id === id); if (x) for (const w of on) x.items.push({ ...o, on: w }); };
   // the candle whose high or low made a level, so a target line starts where the liquidity was left
   const origin = (bars, price) => { for (let k = bars.length - 1; k >= 0; k--) if (Math.abs((long ? bars[k].h : bars[k].l) - price) < tick / 2) return bars[k]; return null; };
   const liquidityTf = key === 'dtr' ? 30 : key === 'orb' ? 0 : 15;
   if (liquidityTf) {
-    const bars = mk.tf(liquidityTf, key === 'dtr' ? 200 : key === 'm15' ? 500 : 300), room = rules.find(x => x.id === 'room');
+    const bars = mk.tf(liquidityTf, key === 'dtr' ? 900 : key === 'm15' ? 500 : 300), room = rules.find(x => x.id === 'room');
     for (const o of room?.items || []) if (o.label === 'Target liquidity') {
       const c = origin(bars, o.price) || (key === 'm15' ? origin(mk.tf(1, 3000), o.price) : null);
       if (c) o.t = c.t;
     }
     const liq = room?.items.find(o => o.label === 'Target liquidity');
-    if (liq && Math.abs(liq.price - trade.tp) > tick * 2) found.push(key === 'dtr' ? 'The M30 swing is more than 5R away, so the target is capped at 5R.'
+    if (liq && Math.abs(liq.price - trade.tp) > tick * 2) found.push(key === 'dtr' ? 'The target sits just in front of the M30 swing.'
       : key === 'm15' ? 'The target is a fixed 3R. The liquidity line is the level that had to sit 3R or further away.' : 'The target sits at the liquidity level shown.');
   }
   if (key === 'dtr') {
-    const h4 = mk.tf(240, 40), now = h4[h4.length - 1], ref = h4[h4.length - 7];
-    if (now && ref) add('h4', [240], { kind: 'seg', t: ref.t, t2: now.t, price: ref.c, label: 'H4 close 6 candles back', color: 'accent' });
     // the M30 candle whose midpoint made the area
     const at = rules.find(x => x.id === 'mid')?.items.find(o => o.kind === 'zone');
-    const c = at && mk.tf(30, 200).find(b => b.t === at.t);
+    const c = at && mk.tf(30, 900).find(b => b.t === at.t);
+    if (c) add('h4', [240, 30], { kind: 'seg', t: c.t, price: c.o, label: 'Location fails beyond', color: 'down' });
     if (c) add('mid', ['entry', 30], { kind: 'box', t: c.t, t2: c.t + 1800 - 60, bot: Math.min(c.o, c.c), top: Math.max(c.o, c.c), label: 'M30 candle', color: 'accent' });
     const leg = r.rules.find(x => x.id === 'disp')?.leg;
     if (leg) {
