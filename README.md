@@ -12,7 +12,7 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 - `js/engine.js` rule definitions (swings, BOS/CHoCH/sweep, FVG, order blocks, patterns)
 - `js/setups.js` the rules trade drills are graded on, `js/outcome.js` how a drill trade is filled
 - `js/backtest.js` backtest screens, `js/btstats.js` totals, `data/backtest/` every valid setup 2019 to 2026 (made by `node tools/backtest.mjs`)
-- `js/tradepage.js` one backtest trade drawn on its charts (`js/trademarkup.js` rebuilds what each rule saw)
+- `js/tradepage.js` the trade viewer: any backtest trade on any timeframe with a position tool (`js/trademarkup.js` rebuilds what each rule saw)
 - `js/forward.js` graded setup log and ORB forward test (`js/fwdstats.js` holds the verdict rules)
 - `docs/preregistration.md` the rule tests and their pass lines, written before they were run
 - `js/tradedrill.js` trade drills, `js/drills.js` skill drills, `js/replay.js` market replay
@@ -37,6 +37,10 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 a step passes at 80% over 10 reps (5 for guided charts and rule-only steps, 70% for solo trading),
 and three misses of the same kind in the last 12 chart reads send you back to the step that teaches it.
 `js/journey.js` draws the screens, `js/coach.js` holds the guided hints.
+
+## v13
+- Backtests have three tabs: Chart, Results, All trades.
+- Every trade is drawn as a long or short position with its strategy marks, on 1m up to H4 or daily. Step through them, filter winners and losers, or jump to a date.
 
 ## v12
 - Every backtest trade has its own page: setup chart, entry chart, rule checklist and timeline.
