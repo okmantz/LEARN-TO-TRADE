@@ -1,5 +1,7 @@
 # Results of the pre-registered tests
 
+> Note: the results written below were measured before the rewrite of M15 Pro Trend, MS-LSD and DTR detection (major structure, named session setups, M30 candle levels). They describe the old rules. The app's Backtests screen shows the current numbers.
+
 Rules and pass lines: `docs/preregistration.md`. Run on 2026-12-27. Average R per trade at twice the costs.
 
 | Test, NQ (decides) | 2019 to 2023 | 2024 to 2026 | 95% range, 2024 to 2026 | Trades |
