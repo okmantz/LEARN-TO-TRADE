@@ -11,6 +11,7 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 ## Layout
 - `js/engine.js` rule definitions (swings, BOS/CHoCH/sweep, FVG, order blocks, patterns)
 - `js/setups.js` the rules trade drills are graded on, `js/outcome.js` how a drill trade is filled
+- `js/backtest.js` backtest screens, `js/btstats.js` totals, `data/backtest/` every valid setup 2019 to 2026 (made by `node tools/backtest.mjs`)
 - `js/tradedrill.js` trade drills, `js/drills.js` skill drills, `js/replay.js` market replay
 - `js/concepts.js`, `js/guides.js`, `js/scenes.js` lessons, strategy guides and animations
 - `js/journal.js`, `js/profile.js`, `js/offline.js`
@@ -19,7 +20,7 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 
 ## After changing files
 - Run `node tools/build.mjs offline` so phones download the changed files. Without Node, the app still updates when online.
-- After changing data or drill rules, run `node tools/build.mjs` (rebuilds the drill moments, takes a while) and `node tools/test.mjs`.
+- After changing data or drill rules, run `node tools/build.mjs` (rebuilds the drill moments, takes a while), `node tools/backtest.mjs` (re-runs the backtests, about 45 minutes) and `node tools/test.mjs`.
 
 ## Notes
 - A public repository publishes `data/` and `docs/` to anyone. Check that you have the right to share both.
