@@ -6,7 +6,7 @@ import { wall } from './data.js';
 import { Chart } from './chart.js';
 import { GUIDES } from './guides.js';
 import { summarize, netUsd, netR, isFlat } from './btstats.js';
-import { tradePage } from './tradepage.js';
+import { tradeViewer, toneOf } from './tradepage.js';
 import { exitName } from './trademarkup.js';
 
 const KEYS = ['dtr', 'm15', 'orb', 'mslsd'], SYMS = ['NQ', 'ES', 'GC'], PAGE = 100;
@@ -29,20 +29,7 @@ const rows = j => j.trades.map((row, n) => ({ ...Object.fromEntries(j.cols.map((
 
 export function backtestView(root, params) {
   if (!GUIDES[params.key] || !KEYS.includes(params.key)) return overview(root);
-  return params.n ? oneTrade(root, params) : strategy(root, params.key, params.sym);
-}
-
-function oneTrade(root, { key, sym, n }) {
-  const host = h('div'), body = h('div', { class: 'loading' }, 'Loading the trade');
-  root.append(body, host);
-  let stop = null, dead = false;
-  (async () => {
-    const market = SYMS.includes(sym) ? sym : 'NQ', trades = rows(await get(`${key}-${market}`));
-    if (dead) return;
-    body.remove();
-    stop = tradePage(host, { key, sym: market, n: Math.min(trades.length, Math.max(1, +n || 1)) - 1, trades });
-  })().catch(e => { console.error(e); body.textContent = e.message; });
-  return () => { dead = true; stop?.(); };
+  return strategy(root, params.key, params.sym, Math.round(+params.n) || 0);
 }
 
 const VERDICT = {
@@ -89,11 +76,13 @@ function overview(root) {
   }).catch(e => body.replaceChildren(h('p', {}, e.message)));
 }
 
-function strategy(root, key, wanted) {
+const TABS = [['chart', 'Chart'], ['results', 'Results'], ['list', 'All trades']];
+
+function strategy(root, key, wanted, number) {
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading seven years of trades'));
-  root.append(h('div', { class: `themed sc-${key}` }, head(`${GUIDES[key].name} backtest`, 'Every setup the app’s rules marked valid, winners and losers.', '#/backtest'), body));
-  let full = null, dead = false;
-  const destroy = () => { dead = true; full?.destroy(); };
+  root.append(h('div', { class: `themed sc-${key}` }, head(`${GUIDES[key].name} backtest`, 'Every setup the rules marked valid, winners and losers, each one marked up.', '#/backtest'), body));
+  let viewer = null, map = null, dead = false;
+  const destroy = () => { dead = true; viewer?.destroy(); map?.destroy(); };
   (async () => {
     const summary = await get('summary'), best = summary[key]?.best || 'NQ';
     const sym = SYMS.includes(wanted) ? wanted : best;
@@ -103,20 +92,24 @@ function strategy(root, key, wanted) {
   })().catch(e => { console.error(e); body.replaceChildren(h('p', {}, e.message)); });
 
   function draw(best, sym, json, daily) {
-    const at = kept[key + sym] ||= { year: 'all', page: 0, size: 'mini' };
-    let { size, year, page } = at;
+    const at = kept[key + sym] ||= { year: 'all', page: 0, size: 'mini', tab: 'chart', n: null };
+    let { size, year, page, tab } = at;
     const trades = rows(json), dec = sym === 'GC' ? 1 : 2, tz = state.settings.tz;
+    if (number) { tab = 'chart'; at.n = Math.min(trades.length, number) - 1; }
     const dayIdx = daily.index, bars = daily.days.map(d => ({ t: d.t, o: d.o, h: d.h, l: d.l, c: d.c, v: d.v }));
-    const usd = t => netUsd(t, sym, size), open = t => (location.hash = `#/backtest/${key}/${sym}/${t.n + 1}`), when = t => `${nice(t.day)} ${clock(t.t + 60, tz)}`;
-    const top = h('div'), eq = h('div'), yearsBox = h('div'), listBox = h('div');
+    const usd = t => netUsd(t, sym, size), when = t => `${nice(t.day)} ${clock(t.t + 60, tz)}`;
+    const viewerHost = h('div'), mapWrap = h('div'), top = h('div'), eq = h('div'), yearsBox = h('div'), listBox = h('div');
     const fullEl = h('div', { class: 'chart bt-full' });
+    let current = at.n ?? trades.length - 1;
 
-    const marks = () => trades.filter(t => dayIdx.has(t.day)).map(t => ({ t, i: dayIdx.get(t.day), price: t.entry, long: t.side > 0, usd: usd(t), tone: isFlat(t) ? 'flat' : usd(t) > 0 ? 'up' : 'down' }));
-    function paintMarks() {
+    const marks = () => trades.filter(t => dayIdx.has(t.day)).map(t => ({ t, i: dayIdx.get(t.day), price: t.entry, sl: t.sl, tp: t.tp, long: t.side > 0, usd: usd(t), tone: toneOf(t, sym) }));
+    function paintMap() {
+      if (!map) return;
       const list = marks();
-      full.overlays = [{ kind: 'trades', list, money }];
-      full.draw();
+      map.overlays = [{ kind: 'trades', list, money, selected: list.find(x => x.t.n === current) }];
+      map.draw();
     }
+    const open = t => { show('chart'); viewer.go(t.n); viewerHost.scrollIntoView({ block: 'start' }); };
     function totals() {
       const s = summarize(trades, sym, size), spec = D.SYMBOLS[sym][size], fees = trades.length * 2 * spec.fee;
       const stat = (k, v, cls = '') => h('div', {}, h('span', {}, k), h('strong', { class: cls }, v));
@@ -127,10 +120,9 @@ function strategy(root, key, wanted) {
           stat('Winners', `${s.win}%`), stat('Won/lost/even', `${s.wins}/${s.losses}/${s.be}`), stat('Profit factor', s.pf === null ? 'n/a' : s.pf.toFixed(2)),
           stat('Deepest drawdown', money(-s.dd), 'down'), stat('Longest losing run', String(s.worstRun)), stat('Commissions paid', `$${Math.round(fees).toLocaleString('en-US')}`))));
       equity(s);
-      const years = Object.entries(s.years);
       yearsBox.replaceChildren(h('div', { class: 'card bt-scroll' }, h('table', { class: 'bt-table' },
         h('thead', {}, h('tr', {}, ['Year', 'Trades', 'Winners', 'R', 'P&L'].map(x => h('th', {}, x)))),
-        h('tbody', {}, years.map(([y, v]) => h('tr', {}, h('td', {}, y), h('td', {}, String(v.n)), h('td', {}, `${Math.round(100 * v.wins / v.n)}%`), h('td', { class: tone(v.r) }, inR(v.r)), h('td', { class: tone(v.usd) }, money(v.usd))))))));
+        h('tbody', {}, Object.entries(s.years).map(([y, v]) => h('tr', {}, h('td', {}, y), h('td', {}, String(v.n)), h('td', {}, `${Math.round(100 * v.wins / v.n)}%`), h('td', { class: tone(v.r) }, inR(v.r)), h('td', { class: tone(v.usd) }, money(v.usd))))))));
     }
     function equity(s) {
       if (!s.n) return eq.replaceChildren();
@@ -151,38 +143,60 @@ function strategy(root, key, wanted) {
       const flip = (d, label) => h('button', { class: 'btn small', disabled: page + d < 0 || page + d >= pages, onclick: () => { page += d; list(); listBox.scrollIntoView(); } }, label);
       listBox.replaceChildren(chips,
         h('p', { class: 'sub' }, `${shown.length.toLocaleString('en-US')} trades, newest first. Tap one to see it marked up on the chart.`),
-        h('div', { class: 'list' }, shown.slice(page * PAGE, (page + 1) * PAGE).map(t => h('button', { class: 'row bt-row', onclick: () => open(t) },
+        h('div', { class: 'list' }, shown.slice(page * PAGE, (page + 1) * PAGE).map(t => h('button', { class: `row bt-row${t.n === current ? ' on' : ''}`, onclick: () => open(t) },
           h('div', { class: 'grow' }, h('div', { class: 'title' }, `${t.side > 0 ? 'Long' : 'Short'} · ${when(t)}`), h('div', { class: 'sub' }, `${t.entry.toFixed(dec)} to ${t.exit.toFixed(dec)} · ${exitName(t)}`)),
           h('div', { class: `bt-pnl ${tone(usd(t))}` }, money(usd(t)), h('div', { class: 'sub' }, inR(netR(t, sym, size))))))),
         pages > 1 ? h('div', { class: 'actions' }, flip(-1, 'Newer'), h('span', { class: 'sub' }, `Page ${page + 1} of ${pages}`), flip(1, 'Older')) : '');
     }
-    body.replaceChildren(
-      seg(SYMS.map(s => [s, s === best ? `${s} (best)` : s]), sym, v => (location.hash = `#/backtest/${key}/${v}`)),
-      seg([['mini', `1 ${D.SYMBOLS[sym].mini.code}`], ['micro', `1 ${D.SYMBOLS[sym].micro.code}`]], size, v => { size = v; totals(); paintMarks(); list(); }),
-      top, eq,
-      h('h2', { class: 'section' }, 'Every setup on the chart'),
-      h('p', { class: 'sub' }, 'Daily candles. Up triangles are longs, down triangles are shorts; green made money, red lost, gray got out at breakeven. Pinch or scroll to zoom in and each day’s profit and loss appears.'),
-      fullEl,
-      h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: () => full.fitAll() }, 'Full history'), h('button', { class: 'btn small', onclick: () => { full.manual = null; full.bw = 16; full.offset = 2; full.draw(); } }, 'Zoom to recent')),
-      h('h2', { class: 'section' }, 'Trade by trade'), h('div', { class: 'actions' }, h('button', { class: 'btn primary', disabled: !trades.length, onclick: () => open(trades[trades.length - 1]) }, 'Latest trade, marked up'), h('button', { class: 'btn', disabled: !trades.length, onclick: () => open(trades[0]) }, 'Start from the first')),
-      h('h2', { class: 'section' }, 'Year by year'), yearsBox,
-      h('h2', { class: 'section' }, 'All trades'), listBox,
-      h('h2', { class: 'section' }, 'How to read this'),
-      h('ul', { class: 'plain' }, [NOTES[key],
-        'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. If the candle that moves the stop to entry also closes back through it, the trade is out at entry. One position at a time, out by 16:00 ET.',
-        'Trade drills only keep moments that went on to win. This page keeps everything, so its win rate is the one to believe.',
-        'These are fixed rules run over past, unadjusted data. It is not your live trading and not a promise about the future.'].map(x => h('li', {}, x))));
 
-    full = new Chart(fullEl, { decimals: dec, tz, minBw: .08, axisFmt: (t, bw) => { const d = new Date((t + 43200) * 1000); return bw < 4 ? `${MON[d.getUTCMonth()]} ’${String(d.getUTCFullYear()).slice(2)}` : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; } });
-    full.tfSec = 86400; full.bars = bars;
-    full.onTap = ({ i, price }) => {
-      const reach = Math.max(1, Math.round(7 / full.bw));
+    const panes = {
+      chart: h('div', {}, viewerHost, mapWrap),
+      results: h('div', {}, top, eq, h('h2', { class: 'section' }, 'Year by year'), yearsBox,
+        h('h2', { class: 'section' }, 'How to read this'),
+        h('ul', { class: 'plain' }, [NOTES[key],
+          'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. If the candle that moves the stop to entry also closes back through it, the trade is out at entry. One position at a time, out by 16:00 ET or after 8 hours, whichever comes first.',
+          'Trade drills only keep moments that went on to win. This page keeps everything, so its win rate is the one to believe.',
+          'These are fixed rules run over past, unadjusted data. It is not your live trading and not a promise about the future.'].map(x => h('li', {}, x)))),
+      list: listBox,
+    };
+    const tabHost = h('div'), pane = h('div');
+    function show(name) {
+      tab = at.tab = name;
+      tabHost.replaceChildren(seg(TABS, tab, show));
+      pane.replaceChildren(panes[tab]);
+      if (tab === 'chart') requestAnimationFrame(() => { viewer?.redraw(); map?.resize(); });
+      if (tab === 'list') list();
+    }
+
+    body.replaceChildren(
+      h('div', { class: 'bt-pick' },
+        seg(SYMS.map(s => [s, s === best ? `${s} (best)` : s]), sym, v => (location.hash = `#/backtest/${key}/${v}`)),
+        seg([['mini', `1 ${D.SYMBOLS[sym].mini.code}`], ['micro', `1 ${D.SYMBOLS[sym].micro.code}`]], size, v => { size = at.size = v; totals(); paintMap(); viewer.setSize(v); if (tab === 'list') list(); })),
+      tabHost, pane);
+    totals(); show(tab);
+    if (!trades.length) return viewerHost.replaceChildren(h('p', {}, 'No trades.'));
+
+    viewer = tradeViewer(viewerHost, { key, sym, trades, n: current, size, onChange: k => {
+      current = at.n = k; paintMap();
+      // the address follows the trade, so it can be shared or reloaded without rebuilding the page
+      history.replaceState(null, '', `#/backtest/${key}/${sym}/${k + 1}`);
+    } });
+
+    mapWrap.replaceChildren(h('h2', { class: 'section' }, 'Full history'),
+      h('p', { class: 'sub' }, 'Daily candles with every trade. Tap one to open it above. Zoom in to see each position and the day’s result.'),
+      fullEl,
+      h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: () => map.fitAll() }, 'Fit all years'),
+        h('button', { class: 'btn small', onclick: () => { map.manual = null; map.bw = 18; map.offset = (dayIdx.get(trades[current].day) ?? bars.length - 1) - (bars.length - 1) + 6; map.clampView(); map.draw(); } }, 'Zoom to this trade')));
+    map = new Chart(fullEl, { decimals: dec, tz, minBw: .08, scrollPage: true, axisFmt: (t, bw) => { const d = new Date((t + 43200) * 1000); return bw < 4 ? `${MON[d.getUTCMonth()]} ’${String(d.getUTCFullYear()).slice(2)}` : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; } });
+    map.tfSec = 86400; map.bars = bars;
+    map.onTap = ({ i, price }) => {
+      const reach = Math.max(1, Math.round(7 / map.bw));
       const near = trades.filter(t => Math.abs((dayIdx.get(t.day) ?? -1e9) - i) <= reach);
-      near.sort((a, b) => Math.hypot((dayIdx.get(a.day) - i) * full.bw, full.y(a.entry) - full.y(price)) - Math.hypot((dayIdx.get(b.day) - i) * full.bw, full.y(b.entry) - full.y(price)));
+      near.sort((a, b) => Math.hypot((dayIdx.get(a.day) - i) * map.bw, map.y(a.entry) - map.y(price)) - Math.hypot((dayIdx.get(b.day) - i) * map.bw, map.y(b.entry) - map.y(price)));
       if (near[0]) open(near[0]);
     };
-    totals(); paintMarks(); list();
-    requestAnimationFrame(() => full?.fitAll());
+    paintMap();
+    requestAnimationFrame(() => map?.fitAll());
   }
   return destroy;
 }

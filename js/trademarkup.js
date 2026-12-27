@@ -4,6 +4,33 @@
 import { market, analyzeSide } from './setups.js';
 import { beTriggerFor } from './outcome.js';
 import { etMin } from './data.js';
+import * as E from './engine.js';
+
+// The timeframes a trade can be read on, and which set of marks each one shows.
+export const VIEWS = {
+  dtr: { tfs: [1, 3, 5, 15, 30, 240], show: { 1: ['entry'], 3: ['entry'], 5: ['entry'], 15: [30], 30: [30], 240: [240], 1440: [240] } },
+  m15: { tfs: [1, 3, 5, 15, 60], show: { 1: ['entry'], 3: ['entry'], 5: [5], 15: [15], 60: [15] } },
+  mslsd: { tfs: [1, 5, 15, 60, 240], show: { 1: ['entry'], 5: ['entry', 15], 15: [15], 60: [240], 240: [240] } },
+  orb: { tfs: [1, 5, 15, 30, 1440], show: { 1: ['entry'], 5: ['entry'], 15: ['entry'], 30: ['entry'], 1440: [1440] } },
+};
+
+// the marks for one timeframe, each drawn once, optionally for a single rule
+export function itemsFor(marks, key, tf, focus = null) {
+  const on = VIEWS[key].show[tf] || ['entry'], seen = new Set();
+  return marks.rules.filter(r => !focus || r.id === focus).flatMap(r => r.items).filter(o => {
+    if (!on.includes(o.on)) return false;
+    const id = JSON.stringify([o.kind, o.t, o.price, o.bot, o.top, o.label]);
+    return !seen.has(id) && seen.add(id);
+  });
+}
+// the timeframe on which a rule is easiest to read
+export function tfForRule(marks, key, id, current) {
+  const items = marks.rules.find(r => r.id === id)?.items || [];
+  const has = tf => (VIEWS[key].show[tf] || []).some(w => items.some(o => o.on === w));
+  if (has(current)) return current;
+  if (has(CHARTS[key].entry)) return CHARTS[key].entry;
+  return VIEWS[key].tfs.find(has) ?? current;
+}
 
 export const CHARTS = {
   dtr: { context: [30, 240], entry: 3, contextNote: 'The M30 location and the target liquidity', entryNote: 'The M3 displacement, its 0.50 retrace and the trade' },
@@ -55,6 +82,7 @@ export function buildMarkup(key, m1, trade, tick) {
     if (hit) ov = ov.map(o => (o.kind === 'seg' ? { ...o, t2: hit.t, label: rule.sweep ? o.label : '' } : o));
     if (rule.sweep) ov = [...ov, { kind: 'arrow', t: rule.sweep.t, price: rule.sweep.price, up: long, color: 'accent', label: 'Sweep' }];
     for (const o of ov) for (const w of where) {
+      if (o.kind === 'focus' && o.label === 'M30') continue; // the M30 candle gets its own box below
       // a focus box on a single candle only makes sense on the timeframe it came from
       if ((o.kind === 'focus' || o.kind === 'mark') && w === 'entry' && !['trigger', 'choch', 'break'].includes(rule.id)) continue;
       items.push({ ...o, on: w });
@@ -63,13 +91,47 @@ export function buildMarkup(key, m1, trade, tick) {
 
   // What the rule found, in words, for the pieces that are not a single line or box
   const found = [];
+  const add = (id, on, o) => { const x = rules.find(v => v.id === id); if (x) for (const w of on) x.items.push({ ...o, on: w }); };
+  // the candle whose high or low made a level, so a target line starts where the liquidity was left
+  const origin = (bars, price) => { for (let k = bars.length - 1; k >= 0; k--) if (Math.abs((long ? bars[k].h : bars[k].l) - price) < tick / 2) return bars[k]; return null; };
+  const liquidityTf = key === 'dtr' ? 30 : key === 'orb' ? 0 : 15;
+  if (liquidityTf) {
+    const bars = mk.tf(liquidityTf, key === 'dtr' ? 200 : key === 'm15' ? 500 : 300), room = rules.find(x => x.id === 'room');
+    for (const o of room?.items || []) if (o.label === 'Target liquidity') {
+      const c = origin(bars, o.price) || (key === 'm15' ? origin(mk.tf(1, 3000), o.price) : null);
+      if (c) o.t = c.t;
+    }
+    const liq = room?.items.find(o => o.label === 'Target liquidity');
+    if (liq && Math.abs(liq.price - trade.tp) > tick * 2) found.push(key === 'dtr' ? 'The M30 swing is more than 5R away, so the target is capped at 5R.'
+      : key === 'm15' ? 'The target is a fixed 3R. The liquidity line is the level that had to sit 3R or further away.' : 'The target sits at the liquidity level shown.');
+  }
+  if (key === 'dtr') {
+    const h4 = mk.tf(240, 40), now = h4[h4.length - 1], ref = h4[h4.length - 7];
+    if (now && ref) add('h4', [240], { kind: 'seg', t: ref.t, t2: now.t, price: ref.c, label: 'H4 close 6 candles back', color: 'accent' });
+    // the M30 candle whose midpoint made the area
+    const at = rules.find(x => x.id === 'mid')?.items.find(o => o.kind === 'zone');
+    const c = at && mk.tf(30, 200).find(b => b.t === at.t);
+    if (c) add('mid', ['entry', 30], { kind: 'box', t: c.t, t2: c.t + 1800 - 60, bot: Math.min(c.o, c.c), top: Math.max(c.o, c.c), label: 'M30 candle', color: 'accent' });
+    const leg = r.rules.find(x => x.id === 'disp')?.leg;
+    if (leg) {
+      const m3 = mk.tf(3, 90), level = (leg.o + leg.c) / 2;
+      const touch = m3.find(b => b.t > leg.t1 && (long ? b.l <= level : b.h >= level));
+      if (touch) add('retrace', ['entry'], { kind: 'arrow', t: touch.t, price: level, up: long, color: 'accent', label: '0.50 touch' });
+      add('retrace', ['entry'], { kind: 'focus', t: m3[m3.length - 1].t, label: 'Rejection' });
+      add('valid', ['entry'], { kind: 'seg', t: leg.t0, price: leg.o, label: 'Invalid beyond', color: 'down' });
+    }
+  }
+  if (key === 'm15' || key === 'mslsd') {
+    const tap = r.rules.find(x => x.id === 'tap');
+    if (key === 'mslsd' && tap?.zones && !tap.zones.some(z => z.label === '1m FVG')) found.push('This impulse left no 1m fair value gap.');
+  }
   if (key === 'm15') {
     const tap = r.rules.find(x => x.id === 'tap');
     if (tap?.zones && !tap.zones.some(z => z.label === '1m FVG')) found.push('This impulse left no 1m fair value gap, so the entry came from the 1m order block.');
   }
 
   // the trade itself, from the saved fills and management events
-  const tfill = trade.t + 60, ev = trade.ev || [], marks = [];
+  const tfill = trade.t, ev = trade.ev || [], marks = [];
   const exitLabel = exitName(trade);
   marks.push({ kind: 'arrow', t: tfill, price: trade.entry, up: long, color: 'ink', label: 'Entry' });
   let stop = trade.sl, from = tfill;
