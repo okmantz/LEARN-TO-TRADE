@@ -46,6 +46,7 @@ export function home(root) {
       tile({ href: '#/drill/mix-weak', toneName: 'Mark up', art: bigIcon('target'), title: 'Weak spots', sub: 'Your six lowest scores, mixed' }),
       tile({ href: '#/learn/concepts', toneName: 'Foundations', art: sceneArt('ob'), title: 'All lessons', sub: `${CONCEPTS.length} concepts and the strategy guides` }),
       tile({ href: '#/learn/videos', toneName: 'Zones', art: sceneArt('sweep'), play: true, title: 'Videos', sub: 'Animated and YouTube' }),
+      tile({ href: '#/backtest', toneName: 'Risk', art: bigIcon('chart'), title: 'Backtests', sub: 'Every setup, 2019 to 2026, with profit and loss' }),
       tile({ href: '#/replay', toneName: 'Market structure', art: sceneArt('trend'), title: 'Market replay', sub: 'A full session, candle by candle' }),
       tile({ href: '#/journal', toneName: 'Strategy tools', art: bigIcon('journal'), title: 'Journal', sub: state.journal.length ? `${state.journal.length} trades logged` : 'Log your first trade' }),
       key ? tile({ href: `#/guided/${key}`, toneName: 'Zones', art: bigIcon('bulb'), title: 'Guided chart', sub: 'The coach walks you through every rule' }) : ''));

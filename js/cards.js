@@ -49,6 +49,7 @@ export function strategyCard(key, { href, onclick, text, note, status, current, 
       h('div', { class: 'sc-meta' }, ladder(key), h('span', { class: 'sc-risk' }, a.risk)),
       status && status.done ? h('div', { class: 'sc-progress' }, h('div', { class: 'progress' }, h('i', { style: `width:${Math.round(100 * status.done / status.total)}%` })), h('span', {}, `${status.done} of ${status.total} steps`)) : '')];
   const cls = `sc sc-${key} ${current ? 'on' : ''}`;
-  if (extra) return h('article', { class: cls }, h('a', { class: 'sc-link', href }, inner), extra);
-  return onclick ? h('button', { type: 'button', class: `${cls} sc-link`, onclick }, inner) : h('a', { class: `${cls} sc-link`, href }, inner);
+  if (onclick) return h('button', { type: 'button', class: `${cls} sc-link`, onclick }, inner);
+  return h('article', { class: cls }, h('a', { class: 'sc-link', href }, inner), extra || '',
+    h('a', { class: 'btn wide sc-backtest', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest'));
 }

@@ -29,6 +29,7 @@ export class Chart {
     this.tool = 'cursor'; this.pending = null; this.draft = null; this.selected = null; this.bw = 8; this.offset = 4; this.manual = null; this.pad = .09;
     this.tz = opts.tz || 'ET'; this.hideDate = !!opts.hideDate; this.decimals = opts.decimals ?? 2; this.magnet = opts.magnet ?? true;
     this.static = !!opts.static; this.axisTime = opts.axisTime !== false; this.fixed = null; this.color = 0; this.history = [];
+    this.minBw = opts.minBw ?? MIN_BW; this.axisFmt = opts.axisFmt; // the backtest chart zooms out to years
     this.scrollPage = !!opts.scrollPage; // lesson charts let a vertical swipe scroll the page
     this.placing = false; // when true a tap always goes to onTap, even on top of a drawing
     this.onTap = opts.onTap; this.onLineDrag = opts.onLineDrag; this.onDrawingsChange = opts.onDrawingsChange;
@@ -64,7 +65,7 @@ export class Chart {
   }
   resetView(visible = 70) { this.stopFling(); this.manual = null; this._auto = null; this.offset = 6; this.bw = clamp(this.pw / visible, 3.5, 14); this.draw(); }
   toEnd() { this.stopFling(); this.offset = 6; this.manual = null; this._auto = null; this.draw(); }
-  fitAll() { this.stopFling(); this.manual = null; this._auto = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), MIN_BW, 24); this.draw(); }
+  fitAll() { this.stopFling(); this.manual = null; this._auto = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), this.minBw, 24); this.draw(); }
   // index <-> screen
   x(i) { return this.pw - (this.bars.length - 1 - i + this.offset) * this.bw; }
   idx(x) { return this.bars.length - 1 + this.offset - (this.pw - x) / this.bw; }
@@ -109,7 +110,7 @@ export class Chart {
     this.offset = clamp(this.offset, Math.min(0, -(n - 6)), Math.max(6, vis - 6));
   }
   zoom(f, x = this.pw) {
-    const i = this.idx(x); this.bw = clamp(this.bw * f, MIN_BW, MAX_BW);
+    const i = this.idx(x); this.bw = clamp(this.bw * f, this.minBw, MAX_BW);
     this.offset = i - (this.bars.length - 1) + (this.pw - x) / this.bw; this.clampView(); this.draw();
   }
   // zoom the way the buttons do: keep the right-hand side of the view still
@@ -275,7 +276,7 @@ export class Chart {
       if (g.mode === 'pinch') {
         if (pts.size < 2) return;
         const [a, b] = [...pts.values()], mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        this.bw = clamp(g.bw * Math.hypot(a.x - b.x, a.y - b.y) / g.d, MIN_BW, MAX_BW);
+        this.bw = clamp(g.bw * Math.hypot(a.x - b.x, a.y - b.y) / g.d, this.minBw, MAX_BW);
         this.offset = g.idx - (this.bars.length - 1) + (this.pw - mid.x) / this.bw;
         this.clampView();
         if (g.manual) { const d = (mid.y - g.mid.y) / this.ph * (g.manual.max - g.manual.min); this.manual = { min: g.manual.min + d, max: g.manual.max + d }; }
@@ -285,7 +286,7 @@ export class Chart {
       if (!g.moved && Math.hypot(dx, dy) < g.slop) return;
       if (!g.moved) { g.moved = true; clearTimeout(this.holdTimer); if (g.mode === 'edit') this.snapshot(); }
       if (g.mode === 'yscale') this.scaleY(Math.exp(dy / 220), g.manual || { min: g.min, max: g.max });
-      else if (g.mode === 'xscale') { this.bw = clamp(g.bw * Math.exp(dx / 200), MIN_BW, MAX_BW); this.offset = g.idx - (this.bars.length - 1) + (this.pw - this.pw * .75) / this.bw; this.clampView(); }
+      else if (g.mode === 'xscale') { this.bw = clamp(g.bw * Math.exp(dx / 200), this.minBw, MAX_BW); this.offset = g.idx - (this.bars.length - 1) + (this.pw - this.pw * .75) / this.bw; this.clampView(); }
       else if (g.mode === 'pan') {
         const dt = Math.max(1, e.timeStamp - g.lastT); g.vx = g.vx * .3 + (p.x - g.last.x) / dt * .7;
         this._gesture = true;
@@ -428,7 +429,7 @@ export class Chart {
       if (i < 0) continue; const x = Math.round(this.x(i)) + .5;
       if (x > pw) continue;
       c.strokeStyle = C.grid; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, ph); c.stroke();
-      c.fillStyle = C.text; if (this.axisTime) c.fillText(this.fmtTime(this.bars[i].t), x, ph + 11);
+      c.fillStyle = C.text; if (this.axisTime) c.fillText(this.axisFmt ? this.axisFmt(this.bars[i].t, this.bw) : this.fmtTime(this.bars[i].t), x, ph + 11);
     }
     c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); this.placed = [];
     this.position(c, C);
@@ -507,7 +508,27 @@ export class Chart {
     const grow = this.reveal ?? 1;
     c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1;
     const X = i => this.x(i), Y = p => this.y(p);
-    if (o.kind === 'zone') {
+    if (o.kind === 'trades') {
+      // one marker per backtest trade at its entry price: up triangle long, down triangle short, color by result
+      const r = clamp(this.bw * .45, 1.7, 6), byDay = new Map();
+      for (const t of o.list) {
+        if (t.i < this.a - 1 || t.i > this.z + 1) continue;
+        const x = X(t.i), y = Y(t.price), s = t.long ? 1 : -1;
+        c.fillStyle = t.tone === 'up' ? C.up : t.tone === 'down' ? C.down : C.text;
+        c.beginPath();
+        if (r < 3) c.arc(x, y, r, 0, 7); else { c.moveTo(x, y - r * s); c.lineTo(x - r, y + r * s); c.lineTo(x + r, y + r * s); c.closePath(); }
+        c.fill();
+        if (t === o.selected) { c.strokeStyle = C.ink; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 4, 0, 7); c.stroke(); c.lineWidth = 1; }
+        byDay.set(t.i, (byDay.get(t.i) || 0) + t.usd);
+      }
+      if (this.bw >= 14) { // close enough to read: the day's net result above its candle
+        c.textAlign = 'center';
+        for (const [i, usd] of byDay) {
+          const text = o.money(usd), x = X(i), y = Math.max(9, Y(this.bars[i].h) - 11);
+          c.fillStyle = usd >= 0 ? C.up : C.down; this.label(c, text, x + c.measureText(text).width / 2, y);
+        }
+      }
+    } else if (o.kind === 'zone') {
       // the higher-timeframe area: a lit violet slab with its half point dashed through the middle
       const x1 = X(o.from) - this.bw / 2, y1 = Y(o.top), hh = Math.max(2, Y(o.bot) - y1), g = c.createLinearGradient(0, y1, 0, y1 + hh);
       g.addColorStop(0, 'rgba(178,128,255,.07)'); g.addColorStop(.5, 'rgba(178,128,255,.24)'); g.addColorStop(1, 'rgba(178,128,255,.07)');
@@ -553,9 +574,9 @@ export class Chart {
   }
   // skip a level label that would print on top of an earlier one
   label(c, text, x, y) {
-    const w = c.measureText(text).width;
+    const w = c.measureText(text).width, at = c.textAlign === 'center' ? x - w / 2 : x;
     if (this.placed.some(p => Math.abs(p.y - y) < 12 && x - w < p.x && x > p.x - p.w)) return;
-    this.placed.push({ x, y, w }); c.fillText(text, x, y);
+    this.placed.push({ x, y, w }); c.fillText(text, at, y);
   }
   drawing(c, d, C, sel) {
     const P = this.screen(d), [a, b] = P, col = C[DRAW_COLORS[d.c || 0]];
