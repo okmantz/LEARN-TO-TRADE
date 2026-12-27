@@ -12,6 +12,7 @@ globalThis.fetch = async u => {
 };
 const imp = n => import(path.join(root, 'js', n));
 const E = await imp('engine.js'), D = await imp('data.js');
+const { floorFor } = await import(path.join(root, 'tools', 'floors.mjs'));
 const { SCENES } = await imp('scenes.js'), { CONCEPTS, GROUPS } = await imp('concepts.js'), { GUIDES } = await imp('guides.js');
 const { SETUPS, market, analyze, pt } = await imp('setups.js'), { simulate, playModel } = await imp('outcome.js'), { DRILLS } = await imp('drills.js'), { CARDS, VIDEOS } = await imp('content.js');
 let fails = 0, checks = 0;
@@ -110,7 +111,8 @@ const bank = JSON.parse(fs.readFileSync(path.join(root, 'data/scenarios.json')))
 const n = +(process.argv[2] || 12);
 for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait']) {
   const list = bank[key][cls];
-  ok(list.length >= 20, `${key} ${cls} has only ${list.length}`);
+  ok(list.length >= floorFor(key, cls), `${key} ${cls} has only ${list.length}`);
+  ok(new Set(list.map(x => `${x[0]}|${x[2]}`)).size === list.length, `${key} ${cls} repeats a moment`);
   for (let i = 0; i < n; i++) {
     if (i >= list.length) break;
     const [sym, day, t, macro] = list[n >= list.length ? i : Math.floor(i * list.length / n)];
@@ -209,6 +211,48 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     ok(JSON.stringify(a) === JSON.stringify(saved), `backtest ${key}: saved trades are what the rules give today`);
   }
   process.chdir(cwd);
+}
+// progress numbers, the review queue, tiers, onboarding, prop rules and journal flags
+{
+  const M = await imp('metrics.js'), P = await imp('prop.js'), O = await imp('onramp.js'), R = await imp('routine.js'), F = await imp('define.js'), Mo = await imp('modes.js'), Mg = await imp('manage.js'), Off = await imp('offline.js'), { REMEDY, MISTAKES } = await imp('remedy.js');
+  ok(M.rate(3, 3).includes('n=3') && M.rate(3, 3).includes('too few') && M.rate(0, 0) === 'no data yet', 'a percentage carries its sample size');
+  const s = {};
+  M.srsNote(s, 'd:trend', false, '2026-01-01'); ok(s.srs['d:trend'].due === '2026-01-02', 'a miss is due tomorrow');
+  M.srsNote(s, 'd:trend', true, '2026-01-01'); ok(s.srs['d:trend'].level === 0, 'right before the due date does not advance');
+  for (const [day, next] of [['2026-01-02', '2026-01-05'], ['2026-01-05', '2026-01-12'], ['2026-01-12', '2026-02-02']]) { M.srsNote(s, 'd:trend', true, day); ok(s.srs['d:trend'].due === next, `review interval after ${day}`); }
+  M.srsNote(s, 'd:trend', true, '2026-02-02'); ok(!s.srs['d:trend'], 'learned items leave the queue');
+  for (let i = 0; i < 15; i++) M.srsNote(s, 'd:x' + i, false, '2026-01-01');
+  ok(M.dueItems(s, '2026-01-09').length === M.DAILY_CAP, 'daily cap');
+  for (let i = 0; i < 20; i++) M.noteTier(s, 'a', true);
+  ok(M.tierOf(s, 'a') === 1, 'promote at 80% over 20');
+  for (let i = 0; i < 20; i++) M.noteTier(s, 'a', i % 2 === 0);
+  ok(M.tierOf(s, 'a') === 0, 'demote under 60%');
+  M.noteDecision(s, true, true); M.noteDecision(s, true, true); ok(s.waits.streak === 2, 'stand-aside streak');
+  M.noteDecision(s, true, false); ok(s.waits.streak === 0 && s.waits.best === 2, 'streak resets');
+  for (const d of Object.values(REMEDY)) ok(drills.has(d), `remedy -> missing drill ${d}`);
+  for (const id of Object.keys(REMEDY)) ok(MISTAKES[id], `remedy for unknown mistake ${id}`);
+  ok(O.placeFrom({ from: 't58' }).key === 'dtr' && O.placeFrom({ from: 'other', point: 'right', r: 'right' }).key === 'orb' && !O.placeFrom({ point: 'right', r: 'right' }).vocab, 'placement picks one first strategy');
+  let p = P.newProp('50k'); P.endDay(p, 2500); ok(P.floor(p) === 50000 && p.status === 'active', 'trailing floor stops at the start');
+  P.endDay(p, 600); ok(p.status === 'active', 'one big day does not pass: consistency and winning days');
+  p = P.newProp('50k'); for (let i = 0; i < 5; i++) P.endDay(p, 650); ok(p.status === 'passed', 'five even winning days pass');
+  p = P.newProp('50k'); P.endDay(p, -2100); ok(p.status === 'failed' && P.restart(p).attempts.length === 1, 'drawdown fails and the attempt is kept');
+  ok(P.overSize(P.newProp('50k'), 6, false) && !P.overSize(P.newProp('50k'), 50, true) && P.inBlackout(511) && !P.inBlackout(600), 'size limit and blackout');
+  const e = { date: '2026-01-01', side: 'short', setup: 'm15', entry: 100, stop: 110, qty: 10, point: 20, time: '11:00' };
+  const flags = R.deviations(e, { settings: { account: 50000, riskPct: 1 }, routine: { '2026-01-01': { macro: 'long', maxRisk: 300 } } });
+  ok(['oversize', 'window', 'macro'].every(f => flags.includes(f)), `journal flags ${flags}`);
+  ok(F.findTerm('the fair value gap held')?.term === 'FVG' && !F.findTerm('a bright idea'), 'glossary matching');
+  ok(Mo.gradeOf({ valid: true, side: 'long' }, 'up') === 'A+' && Mo.gradeOf({ valid: true, side: 'long' }, 'range') === 'A' && Mo.gradeOf({ valid: false, failed: 1 }) === 'B+', 'grading rubric');
+  const bar = (h_, l, i) => ({ t: 1.7e9 + i * 60, o: 100, h: h_, l, c: (h_ + l) / 2 });
+  const path_ = [bar(100, 100, 0), bar(106, 101, 1), bar(101, 99, 2), bar(99, 90, 3)];
+  const hw = Mg.fromHalfway(path_, { t: path_[0].t, tExit: path_[3].t, side: 1, entry: 100, sl: 95, tp: 110 });
+  ok(hw.results.exit === 1 && hw.results.be === 0 && hw.results.hold === -1 && hw.results.half === 0, `management outcomes ${JSON.stringify(hw.results)}`);
+  const files = [['js/app.js'], ['data/NQ/2025-01.bin.gz'], ['data/NQ/2025-03.bin.gz'], ['data/backtest/orb-NQ.json']];
+  const first = Off.firstWave(files, { orb: { long: [['NQ', '2025-01-05', 1]], short: [], wait: [] } }, 'orb');
+  ok(first.has('js/app.js') && first.has('data/NQ/2025-01.bin.gz') && !first.has('data/NQ/2025-03.bin.gz') && !first.has('data/backtest/orb-NQ.json'), 'offline downloads one strategy first');
+  // the app shell lists every script
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  for (const f of fs.readdirSync(path.join(root, 'js'))) ok(sw.includes(`'${f.replace('.js', '')}'`) || sw.includes(`'js/${f}'`), `sw.js does not cache js/${f}`);
+  ok(sw.includes(`ltt-${(await imp('version.js')).VERSION}'`), 'service worker version matches the app');
 }
 console.log(`${checks - fails} of ${checks} checks passed`);
 process.exit(fails ? 1 : 0);

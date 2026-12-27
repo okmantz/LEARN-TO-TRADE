@@ -8,6 +8,7 @@ import { decodeMonth, SYMBOLS, etMin, tradingDay } from '../js/data.js';
 import { SETUPS, market, analyze, macroOf, pt } from '../js/setups.js';
 import * as E from '../js/engine.js';
 import { playModel } from '../js/outcome.js';
+import { floorFor } from './floors.mjs';
 
 const PER = +(process.env.PER || 60); // scenarios per setup and answer class
 // a winner reached its target, or (MS-LSD only, which trails its stop) was taken out at least 1R ahead
@@ -73,8 +74,8 @@ function scenarios() {
   }
   console.log(n, Object.entries(bank).map(([k, v]) => `${k}:${v.long.length}/${v.short.length}/${v.wait.length}`).join(' '));
   writeFileSync(OUT + '.tmp', JSON.stringify(bank)); renameSync(OUT + '.tmp', OUT);
-  const thin = Object.entries(bank).flatMap(([k, v]) => Object.entries(v).filter(([, a]) => a.length < 20 && !(ONLY && !ONLY.includes(k))).map(([c, a]) => `${k} ${c}=${a.length}`));
-  if (thin.length) { console.error('BANK TOO THIN (<20):', thin.join(', ')); process.exitCode = 1; }
+  const thin = Object.entries(bank).flatMap(([k, v]) => Object.entries(v).filter(([c, a]) => a.length < floorFor(k, c) && !(ONLY && !ONLY.includes(k))).map(([c, a]) => `${k} ${c}=${a.length} (floor ${floorFor(k, c)})`));
+  if (thin.length) { console.error('BANK TOO THIN:', thin.join(', ')); process.exitCode = 1; }
 }
 
 function offline() {
