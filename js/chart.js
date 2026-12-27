@@ -428,7 +428,6 @@ export class Chart {
     for (let i = this.a - (this.a % every); i <= this.z; i += every) {
       if (i < 0) continue; const x = Math.round(this.x(i)) + .5;
       if (x > pw) continue;
-      c.strokeStyle = C.grid; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, ph); c.stroke();
       c.fillStyle = C.text; if (this.axisTime) c.fillText(this.axisFmt ? this.axisFmt(this.bars[i].t, this.bw) : this.fmtTime(this.bars[i].t), x, ph + 11);
     }
     c.save(); c.beginPath(); c.rect(0, 0, pw, ph); c.clip(); this.placed = [];
@@ -438,7 +437,8 @@ export class Chart {
     const body = Math.max(1, Math.floor(this.bw * .68));
     for (let i = this.a; i <= this.z; i++) {
       const b = this.bars[i], x = Math.round(this.x(i)), col = b.c >= b.o ? C.up : C.down;
-      c.fillStyle = col; c.fillRect(x, this.y(b.h), 1, Math.max(1, this.y(b.l) - this.y(b.h)));
+      const lit = this.dim == null || i >= this.dim ? 1 : .28;
+      c.globalAlpha = .6 * lit; c.fillStyle = col; c.fillRect(x, this.y(b.h), 1, Math.max(1, this.y(b.l) - this.y(b.h))); c.globalAlpha = lit;
       const t = this.y(Math.max(b.o, b.c)), bt = this.y(Math.min(b.o, b.c)), bh = Math.max(1, bt - t), bx = x - Math.floor(body / 2);
       if (body < 4) c.fillRect(bx, t, body, bh);
       else {
@@ -446,6 +446,7 @@ export class Chart {
         c.beginPath(); c.roundRect(bx, t, body, bh, Math.min(2.5, body / 4, bh / 2)); c.fill();
         if (bh > 5) { c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(bx + 1, t + 1, body - 2, 1); }
       }
+      c.globalAlpha = 1;
     }
     this.emas.forEach((series, n) => {
       c.strokeStyle = n ? C.e2 : C.e1; c.beginPath();
@@ -464,12 +465,17 @@ export class Chart {
       c.textAlign = 'left';
       if (l.label) {
         const wd = c.measureText(l.label).width + 14; const lx = !this.static && y > ph - 46 ? 124 : 6; // clear of the zoom buttons
-        c.fillStyle = l.color; c.fillRect(lx, y - 9, wd, 18); c.fillStyle = '#fff'; c.fillText(l.label, lx + 7, y);
+        c.fillStyle = l.color; c.beginPath(); c.roundRect(lx, y - 9, wd, 18, 9); c.fill(); c.fillStyle = '#fff'; c.fillText(l.label, lx + 7, y);
         if (l.drag) { c.fillStyle = l.color; c.beginPath(); c.arc(pw - 16, y, 8, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(pw - 20, y - 2.5); c.lineTo(pw - 12, y - 2.5); c.moveTo(pw - 20, y + 2.5); c.lineTo(pw - 12, y + 2.5); c.stroke(); }
       }
       this.tag(c, l.price, l.color, '#fff', true);
     }
-    const last = this.bars[this.bars.length - 1]; if (!this.static) this.tag(c, last.c, last.c >= last.o ? C.up : C.down, '#fff');
+    const last = this.bars[this.bars.length - 1];
+    if (!this.static) {
+      const col = last.c >= last.o ? C.up : C.down, y = Math.round(this.y(last.c)) + .5;
+      if (y > 0 && y < ph) { c.strokeStyle = col; c.globalAlpha = .55; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+      this.tag(c, last.c, col, '#fff');
+    }
     if (this.manual && !this.fixed) { c.fillStyle = C.accent; c.textAlign = 'center'; c.fillText('AUTO', pw + AXIS_W / 2, ph + 11); }
     if (this.cross) {
       const { x, y } = this.cross, i = clamp(Math.round(this.idx(x)), 0, this.bars.length - 1), b = this.bars[i];
@@ -528,6 +534,10 @@ export class Chart {
           c.fillStyle = usd >= 0 ? C.up : C.down; this.label(c, text, x + c.measureText(text).width / 2, y);
         }
       }
+    } else if (o.kind === 'session') {
+      // where a session opens: a labelled vertical rule
+      const i = o.t === undefined ? o.from : this.tToIdx(o.t), x = Math.round(X(i) - this.bw / 2) + .5;
+      if (x > 0 && x < this.pw) { c.strokeStyle = C.text; c.globalAlpha = .35; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, this.ph); c.stroke(); c.setLineDash([]); c.globalAlpha = .8; c.fillStyle = C.text; c.textAlign = 'left'; c.fillText(o.label, x + 3, 9); }
     } else if (o.kind === 'zone') {
       // the higher-timeframe area: a lit violet slab with its half point dashed through the middle
       const x1 = X(o.from) - this.bw / 2, y1 = Y(o.top), hh = Math.max(2, Y(o.bot) - y1), g = c.createLinearGradient(0, y1, 0, y1 + hh);
@@ -552,8 +562,11 @@ export class Chart {
       c.strokeStyle = C.accent; c.strokeRect(x - w / 2 + .5, Y(this.bars[o.i].h) - 4, w - 1, Y(this.bars[o.i].l) - Y(this.bars[o.i].h) + 8);
     } else if (o.kind === 'box') {
       const x1 = X(o.from) - this.bw / 2, x2 = o.to === undefined ? this.pw : X(o.to) + this.bw / 2;
-      c.globalAlpha = .16; c.fillRect(x1, Y(o.top), x2 - x1, Y(o.bot) - Y(o.top)); c.globalAlpha = .9; c.strokeRect(x1 + .5, Y(o.top) + .5, x2 - x1, Y(o.bot) - Y(o.top));
-      if (o.label) { c.textAlign = 'left'; c.fillText(o.label, Math.max(4, x1 + 4), Math.max(9, Y(o.top) - 8)); }
+      c.globalAlpha = .14; c.fillRect(x1, Y(o.top), x2 - x1, Y(o.bot) - Y(o.top)); c.globalAlpha = .9; c.strokeRect(x1 + .5, Y(o.top) + .5, x2 - x1, Y(o.bot) - Y(o.top));
+      if (o.label) {
+        const lx = Math.max(4, x1 + 2), ly = Math.max(9, Y(o.top) - 9), wd = c.measureText(o.label).width + 10;
+        c.fillStyle = C.bg; c.globalAlpha = .85; c.beginPath(); c.roundRect(lx, ly - 8, wd, 16, 8); c.fill(); c.globalAlpha = 1; c.strokeStyle = col; c.stroke(); c.fillStyle = col; c.textAlign = 'left'; c.fillText(o.label, lx + 5, ly);
+      }
     } else if (o.kind === 'band') {
       c.globalAlpha = .08; c.fillRect(X(o.from) - this.bw / 2, 0, X(o.to) - X(o.from) + this.bw, this.ph); c.globalAlpha = .8;
       if (o.label) { c.textAlign = 'left'; c.fillText(o.label, X(o.from), this.ph - 8); }

@@ -4,10 +4,11 @@ import { h, $, icon, state, save, sheet, toast, seg, logRep } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
-import { Sim, EVAL, newEval, evalFloor, evalDay } from './sim.js';
+import { Sim } from './sim.js';
+import { newProp, rulesOf, floor, buffer, endDay, violate, overSize, inBlackout, bufferSize, restart, blockers } from './prop.js';
 import { STRATEGIES, evaluate, grade } from './strategies.js';
 
-const LEVELS = { beginner: 'Guided. Overlays and a coach, no pressure.', intermediate: 'Checklist before every entry, hints only when you ask.', advanced: 'Blind date, no overlays, prop evaluation rules.' };
+const LEVELS = { beginner: 'Guided. Overlays and a coach, no pressure.', intermediate: 'Checklist before every entry, hints only when you ask.', advanced: 'Blind date, no overlays, prop-firm rules on a persistent account.' };
 const STARTS = { asia: ['Asia 20:00', -240], london: ['London 02:00', 120], prenY: ['Pre-NY 08:00', 480], ny: ['NY 09:30', 570] };
 const money = v => `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 const ptm = t => { const m = D.etMin(t); return m >= 1080 ? m - 1440 : m; };
@@ -30,7 +31,7 @@ function setup(root, params) {
     try { session = await createSession(cfg); state.lastSetup = { ...cfg, date: undefined }; save(); location.hash = '#/replay/run'; }
     catch (e) { console.error(e); toast(e.message); go.disabled = false; go.textContent = 'Start session'; }
   } }, 'Start session');
-  const ev = state.eval;
+  const ev = state.prop;
   root.append(h('header', { class: 'page-head' }, h('h1', {}, 'Replay'), h('p', {}, 'Trade real futures sessions one candle at a time.')),
     session && !session.done ? h('a', { class: 'card cta', href: '#/replay/run' }, h('div', {}, h('div', { class: 'title' }, 'Resume session'), h('div', { class: 'sub' }, `${session.cfg.sym} ${STRATEGIES[session.cfg.strategy].name}, ${session.cfg.level}`)), icon('play')) : '',
     h('label', { class: 'field' }, 'Strategy'), seg(Object.entries(STRATEGIES).map(([k, s]) => [k, k === 'free' ? 'Free' : s.name]), cfg.strategy, v => (cfg.strategy = v)),
@@ -39,8 +40,8 @@ function setup(root, params) {
     h('label', { class: 'field' }, 'Session starts (ET)'), seg(Object.entries(STARTS).map(([k, v]) => [k, v[0]]), cfg.start, v => (cfg.start = v)),
     h('label', { class: 'field' }, 'Pick sessions'), seg([[true, 'Setup finder'], [false, 'Fully random']], cfg.finder, v => (cfg.finder = v)),
     h('label', { class: 'field' }, 'Or choose a date'), date,
-    ev ? h('div', { class: 'card' }, h('div', { class: 'title' }, `Prop evaluation: ${ev.status}`), h('p', { class: 'sub' }, `Balance ${money(ev.balance)} · target ${money(EVAL.start + EVAL.target)} · floor ${money(evalFloor(ev))} · ${ev.days} days`),
-      h('button', { class: 'btn small', onclick: e => { if (confirm('Start a new evaluation?')) { state.eval = newEval(); save(); e.target.closest('.card').remove(); } } }, 'Reset evaluation')) : '',
+    h('a', { class: 'card', href: '#/prop' }, h('div', { class: 'title' }, ev ? `Prop account: ${rulesOf(ev).name}, ${ev.status}` : 'Prop-firm mode'), h('p', { class: 'sub' }, ev ? `Balance ${money(ev.balance)} · floor ${money(floor(ev))} · ${ev.pnl.length} days` : 'Pick a rule set and trade it day by day. Advanced level uses it.')),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: state.settings.costs !== false, onchange: e => { state.settings.costs = e.target.checked; save(); } }), h('span', {}, 'Count costs: commissions and 1 tick of slippage')),
     go);
 }
 
@@ -64,12 +65,12 @@ async function createSession(cfg) {
   if (!s) throw new Error('Could not find a session, try again');
   s.trades = []; s.tf = STRATEGIES[cfg.strategy].tfs[1] || 5; s.hints = 0; s.macro = null; s.done = false;
   s.show = cfg.level === 'beginner' ? { sessions: true, levels: true, structure: true, fvg: false, ob: false, ema: false, or: cfg.strategy === 'orb', mid: cfg.strategy === 'dtr' } : {};
-  s.sim = new Sim({ tick: D.SYMBOLS[cfg.sym].tick, onClose: t => closeTrade(s, t) });
+  s.sim = new Sim({ tick: D.SYMBOLS[cfg.sym].tick, onClose: t => closeTrade(s, t), costs: state.settings.costs !== false });
   s.ticket = { qty: 1, micro: true, type: 'market', slPts: null, rr: STRATEGIES[cfg.strategy].minRR || 2 };
   const a15 = E.atr(D.aggregate(s.m1, 15, Math.max(0, s.cur - 600), s.cur + 1)).pop();
   s.ticket.slPts = E.roundTick(a15, D.SYMBOLS[cfg.sym].tick);
   s.drawings = [];
-  if (cfg.level === 'advanced' && (!state.eval || state.eval.status !== 'active')) { state.eval = newEval(); save(); }
+  if (cfg.level === 'advanced' && (!state.prop || state.prop.status !== 'active')) { state.prop = state.prop ? restart(state.prop) : newProp(); save(); }
   return s;
 }
 // Picks days where the strategy has something to work with later that session. Nothing about it is shown.
@@ -186,7 +187,7 @@ function runSession(root, s) {
     info.replaceChildren(
       h('div', {}, h('span', { class: 'k' }, p ? 'Open' : 'Position'), h('strong', { class: p ? (open >= 0 ? 'up' : 'down') : '' }, p ? money(open) : 'Flat')),
       h('div', {}, h('span', { class: 'k' }, 'Day'), h('strong', { class: s.sim.realized > 0 ? 'up' : s.sim.realized < 0 ? 'down' : '' }, money(s.sim.realized))),
-      adv ? h('div', {}, h('span', { class: 'k' }, 'To floor'), h('strong', {}, money(state.eval.balance + s.sim.realized + open - evalFloor(state.eval)))) : h('div', {}, h('span', { class: 'k' }, 'Trades'), h('strong', {}, String(s.trades.length))));
+      adv ? h('div', {}, h('span', { class: 'k' }, 'To floor'), h('strong', {}, money(buffer(state.prop, s.sim.realized + open)))) : h('div', {}, h('span', { class: 'k' }, 'Trades'), h('strong', {}, String(s.trades.length))));
     paintTrade();
   }
   function paintTrade() {
@@ -215,6 +216,7 @@ function runSession(root, s) {
       h('label', { class: 'field' }, 'Contract size'), seg([[true, `Micro ${D.SYMBOLS[s.cfg.sym].micro.code}`], [false, `Mini ${D.SYMBOLS[s.cfg.sym].mini.code}`]], t.micro, v => { t.micro = v; upd(); }),
       qtyBox,
       h('button', { class: 'btn small', onclick: () => { t.qty = Math.max(1, Math.floor(maxRisk() / (t.slPts * spec().point))); draw(); upd(); } }, 'Size to my risk limit'),
+      adv ? h('button', { class: 'btn small', onclick: () => { const n = bufferSize(state.prop, t.slPts, spec().point, s.sim.realized); if (!n) toast('The buffer is too small for this stop. Use micros or skip the trade.'); t.qty = Math.max(1, n); draw(); upd(); } }, 'Size to the buffer (10%)') : '',
       num('Stop distance (points)', t.slPts, tick * 4, tick, v => (t.slPts = E.roundTick(v, tick))),
       num('Target (R multiple)', t.rr, .5, .5, v => (t.rr = v)),
       h('label', { class: 'field' }, 'Order type'), seg([['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']], t.type, v => { t.type = v; upd(); }),
@@ -237,6 +239,11 @@ function runSession(root, s) {
   }
   function submit(side, o, reducing) {
     const sp = spec(), qty = reducing ? Math.min(s.ticket.qty, s.sim.pos.qty) : s.ticket.qty, px = o.type === 'market' ? s.m1[s.cur].c : o.price;
+    if (adv && !reducing) {
+      const minute = D.etMin(s.m1[s.cur].t), held = s.sim.pos ? s.sim.pos.qty : 0, R = rulesOf(state.prop);
+      const why = s.locked ? 'The daily loss guard stopped trading for today' : overSize(state.prop, qty + held, s.ticket.micro) ? `Over the ${R.minis} mini (${R.minis * 10} micro) limit` : inBlackout(minute) ? 'No new orders around the 08:30 and 14:00 releases' : '';
+      if (why) { if (!s.locked) { violate(state.prop, why); save(); } return toast(why); }
+    }
     if (!reducing) {
       const long = side === 'long', mkt = s.m1[s.cur].c;
       if (o.type === 'limit' && (long ? o.price >= mkt : o.price <= mkt)) return toast(`A ${long ? 'buy' : 'sell'} limit goes ${long ? 'below' : 'above'} the market`);
@@ -276,7 +283,11 @@ function runSession(root, s) {
       const next = D.bucketKey(s.m1[s.cur + 1].t, s.tf);
       if (!one && !first && next !== D.bucketKey(s.m1[s.cur].t, s.tf)) break;
       s.cur++; first = false; s.sim.onBar(s.m1[s.cur]);
-      if (adv && state.eval.balance + s.sim.realized + (s.sim.pos ? s.sim.open(s.sim.pos.side === 'long' ? s.m1[s.cur].l : s.m1[s.cur].h) : 0) <= evalFloor(state.eval)) { s.sim.flatten(s.m1[s.cur], 'drawdown'); finish(); toast('Trailing drawdown hit. Evaluation failed.'); break; }
+      if (adv) {
+        const worst = s.sim.realized + (s.sim.pos ? s.sim.open(s.sim.pos.side === 'long' ? s.m1[s.cur].l : s.m1[s.cur].h) : 0);
+        if (buffer(state.prop, worst) <= 0) { s.sim.flatten(s.m1[s.cur], 'drawdown'); violate(state.prop, 'Trailing drawdown hit'); state.prop.status = 'failed'; s.breached = true; finish(); toast('Trailing drawdown hit. Attempt failed.'); break; }
+        if (!s.locked && worst <= -rulesOf(state.prop).daily) { s.sim.flatten(s.m1[s.cur], 'daily guard'); s.locked = true; violate(state.prop, 'Daily loss guard reached'); toast('Daily loss guard reached. No more trades today.'); break; }
+      }
       if (one || s.trades.length !== before || had !== !!s.sim.pos) break;
     }
     if (s.cur >= s.end && !s.done) finish();
@@ -288,7 +299,7 @@ function runSession(root, s) {
   function finish() {
     if (s.done) return;
     pause(); s.sim.flatten(s.m1[s.cur], 'session end'); s.done = true; draft = null;
-    if (adv) { evalDay(state.eval, s.sim.realized); save(); }
+    if (adv) { if (s.breached) { state.prop.balance = Math.round((state.prop.balance + s.sim.realized) * 100) / 100; state.prop.pnl.push(Math.round(s.sim.realized * 100) / 100); } else endDay(state.prop, s.sim.realized); save(); }
     if (!s.trades.length) logRep(null, true, 'replay');
     paint(); setTimeout(summary, 50);
   }
@@ -297,7 +308,8 @@ function runSession(root, s) {
     const close = sheet('Session summary', h('div', {},
       h('div', { class: 'result' }, h('div', { class: `big ${net > 0 ? 'up' : net < 0 ? 'down' : ''}` }, money(net)), h('p', { class: 'sub' }, `${s.cfg.sym} · ${s.day} · ${s.trades.length} trade${s.trades.length === 1 ? '' : 's'}${d.spike ? ' · 8:30 release spike day' : ''}`)),
       d.spike && s.cfg.strategy === 'm15' && s.trades.length ? h('p', { class: 'warn' }, 'This session had a large 8:30 release spike. The M15 playbook says to skip CPI, NFP and FOMC sessions, so check the calendar.') : '',
-      adv ? h('p', {}, `Evaluation ${state.eval.status}: balance ${money(state.eval.balance)}, floor ${money(evalFloor(state.eval))}.`) : '',
+      adv ? h('p', {}, `Attempt ${state.prop.status}: balance ${money(state.prop.balance)}, floor ${money(floor(state.prop))}. ${state.prop.status === 'active' ? blockers(state.prop).join(', ') : ''}`) : '',
+      adv ? h('a', { class: 'btn wide', href: '#/prop', onclick: () => { close(); session = null; } }, 'Prop account') : '',
       s.trades.length ? s.trades.map((t, i) => h('details', { class: 'card' }, h('summary', {}, `${i + 1}. ${t.side} ${t.qty} ${t.code} ${money(t.net)}${t.r === null ? '' : ` · ${t.r}R`}${t.checks?.length ? ` · rules ${t.grade}%` : ''}`), t.checks?.length ? checkList(t.checks) : '')) : h('p', {}, 'No trades. Standing aside is a valid result when the setup is not there.'),
       h('button', { class: 'btn wide', onclick: () => { close(); s.show = { sessions: true, levels: true, structure: true, fvg: true, ob: true }; chart.hideDate = false; refresh(); toast('Overlays on. Scroll back and review.'); } }, 'Review on chart'),
       h('button', { class: 'btn primary wide', onclick: () => { close(); session = null; location.hash = '#/replay'; } }, 'New session')));

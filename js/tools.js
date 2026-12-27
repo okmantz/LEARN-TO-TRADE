@@ -49,7 +49,7 @@ export function expander(box, chart) {
 export function place(chart, list) {
   const n = chart.bars.length;
   return list.map(o => {
-    if (o.t === undefined) return o;
+    if (o.t === undefined || o.kind === 'session') return o;
     const i = Math.round(chart.tToIdx(o.t));
     if (o.kind === 'focus' || o.kind === 'mark') return i >= 0 && i < n ? { ...o, i } : null;
     return { ...o, from: i };

@@ -8,7 +8,7 @@ import { Chart } from './chart.js';
 import { CARDS } from './content.js';
 import { HINTS } from './coach.js';
 import { dtrScenes, cut, areaOverlays, legGlow, fibOverlays } from './dtrscene.js';
-import { burst } from './fx.js';
+import { noteDecision, tierOf, TIERS, shortRate } from './metrics.js';
 import { PATHS, pathKey, status, action } from './path.js';
 import { NEW_DRILLS } from './drills2.js';
 import { sceneArt, tile, ring, tone, groupHead, bigIcon } from './art.js';
@@ -168,7 +168,7 @@ export const DRILLS = [
     return { bars: bars.slice(0, i + 1), kind: 'tapPrice', target: mid, tol: Math.abs(b.c - b.o) * .08, prompt: `Tap the DTR area of interest on the marked M30 candle. Open ${fx(b.o)}, close ${fx(b.c)}, high ${fx(b.h)}, low ${fx(b.l)}.`,
       overlays: [{ kind: 'focus', i }], reveal: [seg_(i - 6, undefined, mid, 'accent', `Midpoint ${fx(mid)}`)],
       explain: 'DTR uses the body midpoint, (open + close) / 2. The wicks are not part of the calculation.' };
-  }) },
+  }, 240) }, // a large body with real wicks is rare enough to need more tries
   { id: 'dtr50', group: 'DTR', name: 'Draw the M3 fib', level: 'Intermediate', make: async () => {
     const { sc, meta } = await dtrScene('valid'), w = cut(meta.m1, sc, sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)));
     return { ...meta, bars: w.bars, kind: 'draw', tool: 'fib', fib: { o: sc.o, c: sc.c, level: sc.level },
@@ -313,7 +313,7 @@ export function drillArt(d) {
   const key = d.id.replace('rules-', '');
   return ['dtr', 'm15', 'orb', 'mslsd'].includes(key) ? glyph(key) : sceneArt('risk');
 }
-const drillTile = d => tile({ href: `#/drill/${d.id}`, toneName: d.group, art: drillArt(d), title: d.name, sub: `${d.level}${state.skills[d.id] ? `, ${state.skills[d.id].n} reps` : ''}`, corner: ring(mastery(d.id)) });
+const drillTile = d => tile({ href: `#/drill/${d.id}`, toneName: d.group, art: drillArt(d), title: d.name, sub: `${d.level}${state.skills[d.id] ? `, ${state.skills[d.id].n} reps, ${TIERS[tierOf(state, d.id)]}` : ''}`, corner: ring(mastery(d.id)) });
 
 export function drillsView(root, params) {
   const o = options();
@@ -326,7 +326,7 @@ export function drillsView(root, params) {
     }
   }
   const one = params.id && byId(params.id);
-  if (one) return runner(root, Array.from({ length: +o.len }, () => ({ drill: one })), one.name, null, o);
+  if (one) return runner(root, Array.from({ length: +params.n || +o.len }, () => ({ drill: one })), one.name, null, o);
 
   let level = 'All';
   const list = h('div');
@@ -401,21 +401,29 @@ function runner(root, queue, title, place = null, settings = null) {
     };
     const base = q.overlays || [];
     // guided help: a method hint before answering (never during the placement check)
-    const hint = !place && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
-    if (hint) prompt.append(hint);
+    // tiers: Guided shows the method up front, Standard offers it, Exam removes it and tightens price tolerance
+    const tier = place ? 1 : tierOf(state, drill.id);
+    if (tier === 2 && q.tol) q.tol *= .75;
+    if (!place) prompt.querySelector('.chip').after(h('span', { class: 'tier' }, TIERS[tier]));
+    const hint = !place && tier < 2 && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
+    if (hint) { prompt.append(hint); if (tier === 0 && state.skills[drill.id]?.n) queueMicrotask(() => hint.click()); }
     const finish = (ok, extra = [], note = '') => {
       stopClocks(); timerBar?.remove();
       if (place) { const id = `${place.key}.${place.steps[n]}`; results[id] = (results[id] || 0) + (ok ? 1 : 0); }
       answered = true; n++; if (ok) { correct++; best = Math.max(best, ++streakNow); } else { streakNow = 0; missed.push({ drill, q }); }
       logRep(drill.id, ok); hint?.remove();
       if (chart) { chart.placing = false; chart.setTool('cursor'); chart.lines = []; chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.animate(); }
-      if (ok) burst(stage.querySelector('.chart') || feedback, streakNow >= 3 ? 1.7 : 1);
       feedback.hidden = false;
       feedback.className = `feedback ${ok ? 'good' : 'bad'}`;
-      feedback.replaceChildren(h('strong', {}, ok ? (streakNow >= 3 ? `Correct, ${streakNow} in a row` : 'Correct') : 'Not quite'), note ? h('p', {}, note) : '', h('p', {}, q.explain));
+      // verdict, then the one reason, then what to do next
+      feedback.replaceChildren(h('strong', {}, ok ? (streakNow >= 3 ? `Correct, ${streakNow} in a row` : 'Correct') : 'Not quite'), h('p', { class: 'why' }, note || q.explain), note ? h('p', {}, q.explain) : '');
       const m = moment();
       actions.className = 'actions sticky';
-      actions.replaceChildren(m ? h('button', { class: 'btn', onclick: () => tradeThis(q, moment()) }, 'Trade this chart') : '', h('button', { class: 'btn primary grow', onclick: next }, n >= total ? 'See results' : 'Next'));
+      actions.replaceChildren(
+        h('button', { class: 'btn', onclick: () => { queue.splice(n, 0, { drill }); total = queue.length; next(); } }, 'One more like this'),
+        m ? h('button', { class: 'btn', onclick: () => tradeThis(q, moment()) }, 'Trade this chart') : '',
+        h('button', { class: 'btn primary grow', onclick: next }, n >= total ? 'See results' : 'Next'));
+      actions.append(h('a', { class: 'btn quiet', href: '#/' }, 'Done for today'));
       panel.scrollTop = 0;
       if (ok && settings?.auto) advance = setTimeout(() => { if (!dead) next(); }, 1400);
     };
@@ -530,12 +538,19 @@ function runner(root, queue, title, place = null, settings = null) {
     const [piece, rank] = pct === 100 ? ['king', 'King'] : pct >= 85 ? ['queen', 'Queen'] : pct >= 75 ? ['rook', 'Rook'] : pct >= 65 ? ['bishop', 'Bishop'] : pct >= 50 ? ['knight', 'Knight'] : ['pawn', 'Pawn'];
     const again = list => { queue = list; total = list.length; n = correct = streakNow = best = 0; missed = []; next(); };
     const wrong = missed.slice();
-    stage.replaceChildren(h('div', { class: 'card result' }, h('img', { class: 'rank', src: pieceSrc(piece), alt: '' }), h('span', { class: 'eyebrow' }, `${rank} round`), h('div', { class: 'big' }, `${pct}%`), h('p', {}, `${correct} of ${total} correct, best run ${best}`),
+    stage.replaceChildren(h('div', { class: 'card result' }, h('img', { class: 'rank', src: pieceSrc(piece), alt: '' }), h('span', { class: 'eyebrow' }, `${rank} round`), h('div', { class: 'big' }, `${correct}/${total}`), h('p', {}, `${shortRate(correct, total)} correct, best run ${best}`), h('p', { class: 'sub' }, total < 30 ? 'One short set is a small sample. Watch the trend over weeks, not one round.' : ''),
       h('p', { class: 'sub' }, st ? `Next on your path: ${st.current.title}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
       wrong.length ? h('button', { class: 'btn primary wide', onclick: () => again(wrong) }, `Retry the ${wrong.length} you missed`) : '',
       go ? h('a', { class: `btn wide ${wrong.length ? '' : 'primary'}`, href: go[1], onclick: () => { if (location.hash === go[1]) location.reload(); } }, go[0]) : '',
       h('button', { class: 'btn wide', onclick: () => dispatchEvent(new HashChangeEvent('hashchange')) }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
   }
+  // 1, 2, 3 ... pick the matching answer
+  const onKey = e => {
+    if (wrap.hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
+    const b = stage.querySelectorAll('.actions .choice')[+e.key - 1]; if (b) b.click();
+    else if (e.key === 'Enter' && e.target === document.body) stage.querySelector('.actions.sticky .btn.primary')?.click();
+  };
+  addEventListener('keydown', onKey);
   next();
-  return () => { dead = true; stopClocks(); chart?.destroy(); endTrade?.(); useOptions(null); };
+  return () => { dead = true; removeEventListener('keydown', onKey); stopClocks(); chart?.destroy(); endTrade?.(); useOptions(null); };
 }

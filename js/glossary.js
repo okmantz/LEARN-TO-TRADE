@@ -32,4 +32,10 @@ export const GLOSSARY = [
   ['Tick', '', 'The smallest price step a contract can move.', 'candles'],
   ['Trailing stop', '', 'A stop moved in your favor as new swings form.', 'manage'],
   ['Wick and body', 'shadow', 'The body runs from open to close. Wicks show the high and low.', 'candles'],
+  ['Point', 'points', 'One whole unit of price. What a point is worth depends on the contract: MNQ $2, NQ $20, ES $50.', 'candles'],
+  ['Prop evaluation', 'evaluation', 'A test account with rules. Pass it and a firm funds you; break a rule and the attempt ends.', 'risk'],
+  ['Consistency rule', '', 'A limit on how much of your total profit may come from your best single day.', 'risk'],
+  ['Daily loss limit', 'daily loss guard', 'The most you may lose in one day before you must stop.', 'risk'],
+  ['Stand aside', '', 'Choosing not to trade. It is a decision, and often the right one.', 'risk'],
+  ['Sample size', 'n, variance', 'How many tries a percentage rests on. Small samples swing widely by luck.', 'sample']
 ];

@@ -3,6 +3,8 @@ import { h, icon, state, save, toast, seg, head, today, mastery, sheet } from '.
 import { DRILLS } from './drills.js';
 import { SETUPS } from './setups.js';
 import { stats as drillStats, topMistakes } from './tradedrill.js';
+import { deviations } from './routine.js';
+import { MISTAKES, remedyHref } from './remedy.js';
 
 // ---- screenshots live in IndexedDB, they are too big for localStorage ----
 const DB = () => new Promise((ok, no) => { const r = indexedDB.open('ltt-journal', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -60,7 +62,7 @@ function form(entry, done) {
     h('div', { class: 'two' }, field('Date', input('date', 'date')), field('Market', h('select', { onchange: ev => { e.market = ev.target.value; if (MARKETS[e.market]) { e.point = MARKETS[e.market]; point.value = e.point; } pointField.hidden = e.market !== 'Other'; calc(); } }, Object.keys(MARKETS).map(m => h('option', { value: m, selected: m === e.market }, m))))), pointField,
     seg([['long', 'Buy'], ['short', 'Sell']], e.side, v => { e.side = v; calc(); }),
     field('Setup', h('select', { onchange: ev => (e.setup = ev.target.value) }, Object.entries(STRAT).map(([k, v]) => h('option', { value: k, selected: k === e.setup }, v)))),
-    h('div', { class: 'two' }, field('Entry', input('entry')), field('Stop', input('stop')), field('Target', input('target')), field('Exit', input('exit')), field('Contracts', input('qty')), field('Fees ($)', input('fees'))), out,
+    h('div', { class: 'two' }, field('Entry time (New York)', input('time', 'time')), field('Entry', input('entry')), field('Stop', input('stop')), field('Target', input('target')), field('Exit', input('exit')), field('Contracts', input('qty')), field('Fees ($)', input('fees'))), out,
     h('p', { class: 'field' }, 'Did you follow your rules?'), seg([['yes', 'Yes'], ['part', 'Partly'], ['no', 'No']], e.followed, v => (e.followed = v)),
     h('p', { class: 'field' }, 'How did you feel?'), chips(EMOTIONS, t => e.emotion === t, t => (e.emotion = e.emotion === t ? '' : t)),
     h('p', { class: 'field' }, 'Tags'), chips(TAGS, t => e.tags.includes(t), t => (e.tags = e.tags.includes(t) ? e.tags.filter(x => x !== t) : [...e.tags, t])),
@@ -87,6 +89,12 @@ function curve(values) {
   return h('figure', { class: 'curve' }, h('div', { html: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Cumulative R"><line x1="0" x2="${W}" y1="${zero}" y2="${zero}" stroke="var(--line)" stroke-dasharray="3 4"/><polyline points="${xy.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` }), h('figcaption', {}, `Cumulative ${t > 0 ? '+' : ''}${t.toFixed(2)}R over ${values.length} trades`));
 }
 const download = (name, text, type) => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+function drillCsv() {
+  const cell = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
+  return ['type,when,id,pick,correct,process,r,confidence,mistakes',
+    ...state.tradeDrills.map(x => ['chart', new Date(x.at).toISOString(), x.id, x.pick, x.ok, x.proc, x.r, x.confidence, (x.mistakes || []).join('; ')].map(cell).join(',')),
+    ...(state.drillLog || []).map(([at, skill, ok]) => ['skill', new Date(at).toISOString(), skill, '', !!ok, '', '', '', ''].map(cell).join(','))].join('\n');
+}
 function csv() {
   const cols = ['date', 'market', 'side', 'setup', 'entry', 'stop', 'target', 'exit', 'qty', 'fees', 'r', 'pnl', 'followed', 'emotion', 'tags', 'note', 'lesson'];
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s) && !Number.isFinite(+s)) s = `'${s}`; return `"${s.replaceAll('"', '""')}"`; };
@@ -101,18 +109,21 @@ export function journalView(root, params) {
 
   function trades() {
     body.append(h('button', { class: 'btn primary wide', onclick: () => form(null, show) }, icon('plus', 16), 'Log a trade'));
-    if (!state.journal.length) return body.append(h('div', { class: 'empty' }, h('h3', {}, 'No trades logged yet'), h('p', {}, 'Log every trade, including the ones you regret. Ten honest entries will show you more than a month of charts.')));
+    if (!state.journal.length) { body.replaceChildren(); return body.append(h('div', { class: 'empty' }, h('h3', {}, 'No trades logged yet'), h('p', {}, 'Log every trade, including the ones you regret. Ten honest entries will show you more than a month of charts.'), h('button', { class: 'btn primary', onclick: () => form(null, show) }, 'Log your first trade'))); }
     let last = '';
     for (const e of state.journal.slice(-200).reverse()) {
       if (e.date.slice(0, 7) !== last) { last = e.date.slice(0, 7); body.append(h('h2', { class: 'section' }, new Date(`${last}-15`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }))); }
       const x = results(e), v = outcomeOf(e);
       body.append(h('button', { class: 'entry', onclick: () => form(e, show) },
-        h('span', { class: `side ${e.side}` }, e.side === 'long' ? 'Buy' : 'Sell'),
-        h('span', { class: 'grow' }, h('strong', {}, `${e.market}, ${STRAT[e.setup]}`), h('small', {}, `${e.date}${e.followed ? `, rules: ${{ yes: 'followed', part: 'partly', no: 'broken' }[e.followed]}` : ''}${e.emotion ? `, ${e.emotion.toLowerCase()}` : ''}`)),
+        h('span', { class: `side ${e.side}` }, e.side === 'long' ? '\u25b2 Long' : '\u25bc Short'),
+        h('span', { class: 'grow' }, h('strong', {}, `${e.market}, ${STRAT[e.setup]}`), deviations(e).length ? h('span', { class: 'flags' }, deviations(e).map(f => h('em', {}, MISTAKES[f]))) : '', h('small', {}, `${e.date}${e.followed ? `, rules: ${{ yes: 'followed', part: 'partly', no: 'broken' }[e.followed]}` : ''}${e.emotion ? `, ${e.emotion.toLowerCase()}` : ''}`)),
         e.image ? icon('camera', 14) : '',
         h('span', { class: `result-r ${v > 0 ? 'up' : v < 0 ? 'down' : ''}` }, x.r !== null ? `${x.r > 0 ? '+' : ''}${x.r.toFixed(1)}R` : x.pnl !== null ? money(x.pnl) : 'Open')));
     }
-    body.append(h('button', { class: 'btn wide', onclick: () => download(`journal-${today()}.csv`, csv(), 'text/csv') }, icon('download', 16), 'Export as CSV'));
+    body.append(h('button', { class: 'btn wide', onclick: () => download(`journal-${today()}.csv`, csv(), 'text/csv') }, icon('download', 16), 'Export as CSV'),
+      h('button', { class: 'btn wide', onclick: () => download(`journal-${today()}.json`, JSON.stringify(state.journal.map(e => ({ ...e, ...results(e), deviations: deviations(e) })), null, 2), 'application/json') }, icon('download', 16), 'Export as JSON'),
+      h('button', { class: 'btn wide', onclick: () => download(`drills-${today()}.csv`, drillCsv(), 'text/csv') }, icon('download', 16), 'Export drill data (CSV)'),
+      h('button', { class: 'btn wide', onclick: () => download(`drills-${today()}.json`, JSON.stringify({ charts: state.tradeDrills, skills: state.drillLog }, null, 2), 'application/json') }, icon('download', 16), 'Export drill data (JSON)'));
   }
   function days() {
     const date = h('input', { type: 'date', value: today(), onchange: () => load() });
@@ -132,7 +143,7 @@ export function journalView(root, params) {
     if (!closed.length) return body.append(h('div', { class: 'empty' }, h('h3', {}, 'Nothing to measure yet'), h('p', {}, 'Log trades with an entry, stop and exit and your numbers appear here.')));
     const val = x => x.pnl ?? x.r, rs = closed.filter(x => x.r !== null).map(x => x.r), wins = closed.filter(x => val(x) > 0);
     const gw = rs.filter(r => r > 0).reduce((a, b) => a + b, 0), gl = -rs.filter(r => r < 0).reduce((a, b) => a + b, 0), pnl = closed.reduce((a, x) => a + (x.pnl || 0), 0);
-    body.append(ledger([['Trades', String(closed.length)], ['Win rate', `${Math.round(wins.length / closed.length * 100)}%`], ['Average', rs.length ? `${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(2)}R` : 'n/a']]),
+    body.append(ledger([['Trades', String(closed.length)], ['Win rate', `${Math.round(wins.length / closed.length * 100)}% (n=${closed.length})`], ['Average', rs.length ? `${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(2)}R` : 'n/a']]),
       ledger([['Profit factor', gl ? (gw / gl).toFixed(2) : 'n/a'], ['Net P&L', money(Math.round(pnl)), pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''], ['Sample', closed.length < 30 ? 'Too small' : closed.length < 100 ? 'Early' : 'Useful']]));
     if (rs.length > 1) body.append(curve(rs));
     const group = (title, key) => {
@@ -140,7 +151,7 @@ export function journalView(root, params) {
       const rows = Object.entries(g).map(([k, a]) => [k, a.length, a.reduce((s, r) => s + r, 0) / a.length]).sort((a, b) => b[2] - a[2]);
       if (rows.length) body.append(h('h2', { class: 'section' }, title), h('table', { class: 'table' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'Trades'), h('th', {}, 'Average R')), rows.map(([k, n, a]) => h('tr', {}, h('td', {}, k), h('td', {}, String(n)), h('td', { class: a > 0 ? 'up' : a < 0 ? 'down' : '' }, a.toFixed(2))))));
     };
-    group('By setup', e => STRAT[e.setup]); group('Rules followed', e => ({ yes: 'Followed', part: 'Partly', no: 'Broken' })[e.followed]); group('By feeling', e => e.emotion); group('By tag', e => e.tags);
+    group('By setup', e => STRAT[e.setup]); group('Flagged deviations', e => deviations(e).map(f => MISTAKES[f])); group('Rules followed', e => ({ yes: 'Followed', part: 'Partly', no: 'Broken' })[e.followed]); group('By feeling', e => e.emotion); group('By tag', e => e.tags);
     // calendar
     const cal = h('div');
     const drawCal = () => {
@@ -156,7 +167,7 @@ export function journalView(root, params) {
   }
   function practice() {
     const d = drillStats(), miss = topMistakes(5);
-    body.append(h('h2', { class: 'section' }, 'Trade drills'), d.n ? ledger([['Charts', String(d.n)], ['Win rate', d.win === null ? 'n/a' : `${d.win}%`], ['Correct reads', d.read === null ? 'n/a' : `${d.read}%`], ['Average result', d.avgR === null ? 'n/a' : `${d.avgR.toFixed(2)}R`]]) : h('p', { class: 'sub' }, 'No trade drills yet.'));
+    body.append(h('h2', { class: 'section' }, 'Trade drills'), d.n ? ledger([['Charts', String(d.n)], ['Win rate', d.win === null ? 'n/a' : `${d.win}% (n=${d.trades})`], ['Correct reads', d.read === null ? 'n/a' : `${d.read}% (n=${d.graded})`], ['Average result', d.avgR === null ? 'n/a' : `${d.avgR.toFixed(2)}R`]]) : h('p', { class: 'sub' }, 'No trade drills yet.'));
     if (d.n) body.append(h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'Setup'), h('th', {}, 'Charts'), h('th', {}, 'Correct'), h('th', {}, 'Average R')), Object.entries(SETUPS).map(([k, s]) => { const x = drillStats(k); return x.n ? h('tr', {}, h('td', {}, s.short), h('td', {}, String(x.n)), h('td', {}, x.read === null ? 'n/a' : `${x.read}%`), h('td', {}, x.avgR === null ? 'n/a' : x.avgR.toFixed(2))) : ''; })));
     if (miss.length) body.append(h('h2', { class: 'section' }, 'Most common mistakes, last 100 charts'), h('ul', { class: 'plain' }, miss.map(m => h('li', {}, `${m.label}, ${m.count} times`))));
     const skills = DRILLS.filter(x => state.skills[x.id]);

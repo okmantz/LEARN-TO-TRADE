@@ -1,3 +1,5 @@
+import { REMEDY } from './remedy.js';
+import { srsNote, noteTier } from './metrics.js';
 // Small DOM helpers, inline icons and persistent store.
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -31,13 +33,14 @@ const P = {
 export const icon = (n, s = 20) => h('span', { class: 'ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>` });
 
 const KEY = 'ltt.v1';
-const DEF = { settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null, sniper: [], path: { key: null, passed: {}, placement: {}, fixed: {} } };
+const DEF = { srs: {}, srsDone: {}, tiers: {}, waits: null, seen: {}, prop: null, routine: {}, vocab: {}, onboarded: false, drillLog: [], settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null, sniper: [], path: { key: null, passed: {}, placement: {}, fixed: {} } };
 export let state = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; } catch { /* storage unavailable */ }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; /* quota or private mode */ } }
 export function replaceState(s) { state = { ...structuredClone(DEF), ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; return save(); }
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function logRep(skill, ok, kind = 'drill') {
+  if (skill && kind === 'drill' && !/^(t|walk|r|x)-/.test(skill)) { srsNote(state, 'd:' + skill, ok); if (ok) for (const id of Object.keys(state.srs || {})) if (id.startsWith('m:') && REMEDY[id.split(':')[2]] === skill) srsNote(state, id, true); noteTier(state, skill, ok); state.drillLog = [...(state.drillLog || []), [Date.now(), skill, ok ? 1 : 0]].slice(-2000); }
   if (skill) { const s = state.skills[skill] || (state.skills[skill] = { n: 0, ok: 0, last: [] }); s.n++; if (ok) s.ok++; s.last = [...s.last, ok ? 1 : 0].slice(-20); s.at = Date.now(); s.log = [...(s.log || []), [s.at, ok ? 1 : 0]].slice(-30); }
   const d = state.days[today()] || (state.days[today()] = { drill: 0, ok: 0, replay: 0 });
   if (kind === 'drill') { d.drill++; if (ok) d.ok++; } else d.replay++;

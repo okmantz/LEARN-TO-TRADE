@@ -14,6 +14,9 @@ import * as off from './offline.js';
 import { pathKey, status } from './path.js';
 import { nextCard, stepList } from './journey.js';
 import { sceneArt, tile, tone, bigIcon, groupHead } from './art.js';
+import { dueItems } from './metrics.js';
+import { routineStreak } from './routine.js';
+import { TAUGHT } from './manage.js';
 
 const sniperCard = () => h('a', { class: 'sniper-card', href: '#/practice/sniper' },
   h('h3', {}, 'DTR Sniper'), h('p', {}, 'A real setup plays candle by candle. Pull the trigger at the right moment, or stand aside.'),
@@ -28,16 +31,23 @@ export function home(root) {
   const stop = off.watch(x => { net.hidden = x.state === 'ready' || x.state === 'idle'; net.textContent = off.label(x) || ''; });
   root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`)), h('a', { href: '#/you', 'aria-label': 'Your profile' }, avatar(48))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
+  const due = dueItems(state).length, routineDone = !!state.routine?.[today()];
+  root.append(h('div', { class: 'today list' },
+    row('#/review', due ? `${due} skill${due === 1 ? '' : 's'} due for review` : 'No review due', due ? 'Clear these before anything new' : 'Misses come back here when it is time'),
+    row('#/routine', routineDone ? 'Plan saved for today' : 'Pre-session routine', routineStreak() ? `Streak: ${routineStreak()} day${routineStreak() === 1 ? '' : 's'}` : 'Three minutes before you trade'),
+    row('#/progress', 'Progress', state.waits?.streak ? `Stand-aside streak: ${state.waits.streak}` : 'Waiting, calibration, mistakes, rank')));
   if (!st) {
-    root.append(h('h2', { class: 'section' }, 'Pick your strategy'), h('p', { class: 'sub' }, 'Learn one at a time. The app builds your path and moves you on as your scores show you are ready.'),
-      h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: '#/start' }))));
+    root.append(h('h2', { class: 'section' }, 'Start with one strategy'), h('p', { class: 'sub' }, 'ORB has the shortest rule list. If you came from T58, start with DTR.'),
+      h('div', { class: 'sc-grid' }, strategyCard('orb', { href: '#/start' })),
+      h('a', { class: 'btn primary wide', href: '#/welcome' }, 'Find my starting point (1 minute)'),
+      h('h2', { class: 'section' }, 'Later'), h('div', { class: 'list' }, ['dtr', 'm15', 'mslsd'].map(k => row('#/start', GUIDES[k].name, 'Later, or now if you already know it'))));
   } else {
     root.append(h('div', { class: `themed sc-${key}` }, nextCard(st)), flowRail(key),
       h('div', { class: 'path-head' }, h('h2', { class: 'section' }, `Your ${GUIDES[key].name} path`), h('a', { class: 'btn small', href: '#/start' }, 'Switch')),
       h('p', { class: 'sub' }, `${st.done} of ${st.total} steps done. Tap any step to look ahead.`), stepList(st),
       h('a', { class: 'hero', href: `#/practice/trade/${key}` }, chartEl,
         h('div', { class: 'hero-calls', 'aria-hidden': 'true' }, h('span', { class: 'sell' }, 'Sell'), h('span', {}, 'Wait'), h('span', { class: 'buy' }, 'Buy')),
-        h('div', { class: 'hero-text' }, h('strong', {}, `Trade a ${GUIDES[key].name} chart`), h('span', {}, s.graded ? `${s.read}% correct reads over ${s.graded} chart${s.graded === 1 ? '' : 's'}` : 'A real market moment. Make the call, then see what happened.'))));
+        h('div', { class: 'hero-text' }, h('strong', {}, `Trade a ${GUIDES[key].name} chart`), h('span', {}, s.graded ? s.graded < 10 ? `${s.graded} chart${s.graded === 1 ? '' : 's'} read so far` : `${s.read}% correct reads (n=${s.graded})` : 'A real market moment. Make the call, then see what happened.'))));
   }
   if (!key || key === 'dtr') root.append(sniperCard());
   root.append(h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
@@ -71,7 +81,7 @@ export function practice(root, params) {
     h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, extra: flowRail(k), current: pathKey() === k, status: status(k) }))),
     h('h2', { class: 'section' }, 'Other reps'),
     sniperCard(),
-    choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.trades ? `${s.trades} trades, ${s.win}% won, ${s.total >= 0 ? '+' : ''}${s.total.toFixed(1)}R` : 'Start here', 'Market structure', 'chart'),
+    choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.graded ? `${s.read}% correct reads (n=${s.graded})` : s.trades ? `${s.trades} trades taken` : 'Start here', 'Market structure', 'chart'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills and mixed sets`, 'Liquidity', 'target'),
     choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026', 'Strategy tools', 'play'));
 }

@@ -1,7 +1,7 @@
 // Order execution on 1-minute bars. Conservative fills: 1 tick slippage on market and stop fills,
 // limits fill at price or better, and if a bar touches both stop and target the stop is taken first.
 export class Sim {
-  constructor({ tick, onClose }) { this.tick = tick; this.onClose = onClose; this.pos = null; this.orders = []; this.realized = 0; this.seq = 0; }
+  constructor({ tick, onClose, costs = true }) { this.tick = costs ? tick : 0; this.costs = costs; this.onClose = onClose; this.pos = null; this.orders = []; this.realized = 0; this.seq = 0; }
   pnl(side, entry, exit, qty, spec) { return (exit - entry) * (side === 'long' ? 1 : -1) * spec.point * qty; }
   open(price) { return this.pos ? this.pnl(this.pos.side, this.pos.avg, price, this.pos.qty, this.pos.spec) : 0; }
   place(o, bar) {
@@ -25,12 +25,12 @@ export class Sim {
     } else {
       this.pos = { side: o.side, qty: o.qty, maxQty: o.qty, avg: price, entry: price, spec: o.spec, sl: o.sl ?? null, tp: o.tp ?? null, initSl: o.sl ?? null, initTp: o.tp ?? null, t, meta: o.meta || {}, banked: 0, fees: 0, exitSum: 0, exitQty: 0, beAt: null };
     }
-    this.pos.fees += o.spec.fee * o.qty;
+    this.pos.fees += this.costs ? o.spec.fee * o.qty : 0;
   }
   close(qty, price, t, reason) {
     const p = this.pos; if (!p) return;
     const q = Math.min(qty, p.qty), gross = this.pnl(p.side, p.avg, price, q, p.spec);
-    p.banked += gross; p.fees += p.spec.fee * q; p.exitSum += price * q; p.exitQty += q; p.qty -= q;
+    p.banked += gross; p.fees += this.costs ? p.spec.fee * q : 0; p.exitSum += price * q; p.exitQty += q; p.qty -= q;
     if (p.qty > 0) return;
     this.pos = null;
     const net = p.banked - p.fees, risk = p.initSl == null ? null : Math.abs(p.entry - p.initSl) * p.spec.point * p.maxQty;

@@ -12,6 +12,7 @@ import { playModel } from './outcome.js';
 import { checklistPanel } from './checklist.js';
 import { pt } from './setups.js';
 import { COACH } from './coach.js';
+import { noteDecision } from './metrics.js';
 
 const rnd = n => Math.floor(Math.random() * n);
 const tfName = v => D.TFS.find(x => x[0] === v)[1];
@@ -247,7 +248,7 @@ export function decideView(key, { coach = false } = {}) {
     };
     const call = take => {
       const right = take === q.valid;
-      logRep('walk-' + key, right);
+      noteDecision(state, !q.valid, !take); logRep('walk-' + key, right);
       if (coach && q.valid && q.plan) return stopStep(right);
       outcome(take, right);
     };
@@ -263,7 +264,7 @@ export function decideView(key, { coach = false } = {}) {
       }
       paint(q.tf, to);
       const missing = q.rules.filter(r => !r.pass);
-      panel.replaceChildren(h('div', { class: `feedback ${right ? 'good' : 'bad'}` }, h('strong', {}, `${right ? 'Right call' : 'Wrong call'}: ${q.valid ? `this was a valid ${side()}` : 'the answer was wait'}`),
+      panel.replaceChildren(h('div', { class: `verdict4 ${right ? 'good' : 'break'}` }, h('strong', {}, `${right ? 'Right call' : 'Wrong call'}: ${q.valid ? `this was a valid ${side()}` : 'the answer was wait'}`),
         h('p', {}, `You read ${score} of ${q.rules.length} rules correctly.`), stopNote ? h('p', {}, stopNote) : '', missing.length ? h('p', {}, `Missing: ${missing.map(r => r.label).join('. ')}.`) : h('p', {}, 'Every rule was met.'), result ? h('p', {}, result) : ''),
         h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Another chart'), coach ? h('a', { class: 'btn wide', href: '#/' }, 'Back to my path') : '');
     };

@@ -232,6 +232,17 @@ C('macro', 'Strategy tools', 'Macro bias', 'The fundamental read that chooses DT
   mistakes: ['Flipping bias on a single release.', 'Reading a headline without comparing it to expectations.', 'Treating a lower-timeframe pullback as a new macro direction.'],
   faq: [['Can the app tell me today\'s macro?', 'No. It works offline and has no news feed. In drills the bias is given to you; in replay you declare your own.']],
   quiz: [['In DTR, macro decides', 'direction', 'the stop', 'the size'], ['One weak report against a strong bias usually means', 'assess before changing anything', 'reverse immediately', 'double size']] }),
+
+C('sample', 'Strategy tools', 'Sample size and variance', 'Why twenty trades tell you almost nothing, and what a hundred can.',
+  { drills: ['rmath'] }, {
+  what: `<p>A <b>sample</b> is the set of trades you are judging from. <b>Variance</b> is how far results swing by luck alone. A method that wins half the time will still produce runs of six or seven losses now and then, with nothing wrong.</p>
+<table><tr><th>Trades</th><th>You won half. The true rate is likely between</th></tr><tr><td>10</td><td>24% and 76%</td></tr><tr><td>30</td><td>33% and 67%</td></tr><tr><td>100</td><td>40% and 60%</td></tr><tr><td>400</td><td>45% and 55%</td></tr></table>`,
+  why: `<p>Judged on ten trades, a good method gets thrown away and a bad one gets funded. That is why every percentage in this app shows its <b>n</b>, the number of tries behind it.</p>`,
+  find: ['Find n first, then read the percentage.', 'Under 30, treat the number as a hint.', 'Compare average R as well as win rate: a low win rate can still make money, and a high one can lose.', 'Judge the process on every trade, the results only over many.'],
+  trade: `<p>Set the review point before you start: for example, 50 trades with the rules followed. Until then, change nothing because of results. Fix rule breaks immediately, because those do not need a sample.</p>`,
+  mistakes: ['Changing rules after three losses.', 'Calling a method proven after a good week.', 'Counting rule-breaking trades as evidence about the rules.'],
+  faq: [['How long a losing run should I expect?', 'At a 50% win rate over 100 trades, a run of five or six losses is normal.'], ['Does practice here count?', 'Drill charts are filtered to winners, so they measure your reading, not what a strategy earns. The backtest screens keep every loser.']],
+  quiz: [['You won 7 of your first 10 trades. Your true win rate is', 'still very uncertain', '70%', 'at least 60%'], ['Before judging a change to your method you should', 'collect many trades taken the same way', 'wait for one big winner', 'look at yesterday only'], ['A long losing run in a sound method is', 'possible and normal', 'proof it is broken', 'impossible']] }),
 ];
 
 export const concept = id => CONCEPTS.find(c => c.id === id);

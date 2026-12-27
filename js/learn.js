@@ -43,7 +43,7 @@ export function learnView(root, params) {
       }
       if (!list.children.length) list.append(h('p', { class: 'sub' }, 'Nothing matches. Try a shorter word.'));
     };
-    root.append(h('p', { class: 'sub' }, `${CONCEPTS.filter(c => done(c.id)).length} of ${CONCEPTS.length} checked off. A concept is checked off when you pass its quiz.`), q, list); render();
+    root.append(h('p', { class: 'sub' }, `${CONCEPTS.filter(c => done(c.id)).length} of ${CONCEPTS.length} checked off. A concept is checked off when you pass its quiz.`), h('div', { class: 'list' }, row('#/vocab', 'The words first', 'Contracts, ticks, sessions, R, stops, evaluations'), row('#/map', 'Concept map', 'What builds on what')), q, list); render();
   } else {
     for (const g of GROUPS) {
       const items = CONCEPTS.filter(c => c.group === g && c.scene); if (!items.length) continue;
@@ -92,7 +92,8 @@ function conceptPage(root, c, sub) {
     } else if (tab === 'find') {
       const v = identifyView(c.id, c.example?.tf); cleanup.push(v); body.append(v.el);
     } else if (tab === 'drill') {
-      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded, 10 questions`); }), c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
+      if (c.drills?.length) body.append(h('a', { class: 'btn primary wide', href: `#/drill/${c.drills[0]}/5` }, 'Finish with 5 reps'));
+      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded`); }), c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
     } else body.append(quiz(c.quiz, () => { prog(c.id).quiz = today(); save(); toast('Concept checked off'); }));
     // one obvious way on to the next stage of the lesson
     const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
@@ -157,7 +158,7 @@ function guidePage(root, key, sub) {
   const g = GUIDES[key];
   let cleanup = [];
   const body = h('div');
-  const tabs = [['map', 'Overview'], ['charts', 'Charts'], ['walk', 'Example'], ['decide', 'Guided'], ['rules', 'Rules']];
+  const tabs = [['map', 'Overview'], ['charts', 'Charts'], ['walk', 'Watch one'], ['decide', 'Finish one'], ['rules', 'Rules']];
   let tab = tabs.some(t => t[0] === sub) ? sub : 'map';
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
@@ -186,7 +187,8 @@ function guidePage(root, key, sub) {
     }
     const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
     if (after) body.append(h('button', { class: 'btn primary wide', onclick: () => { tab = after[0]; location.hash = `#/learn/strategy/${key}/${tab}`; } }, `Next: ${after[1]}`, icon('next', 16)));
-    else body.append(h('a', { class: 'btn primary wide', href: `#/practice/trade/${g.setup}` }, 'Next: drill it on your own', icon('next', 16)));
+    else body.append(h('a', { class: 'btn primary wide', href: `#/practice/trade/${g.setup}` }, 'Next: do one on your own', icon('next', 16)));
+    body.append(h('a', { class: 'btn wide', href: `#/lost/${key}` }, 'See a correct read that lost'));
     body.append(h('h2', { class: 'section' }, 'More practice'), h('a', { class: 'btn wide', href: `#/replay/strategy/${key}` }, 'Replay a session'), h('a', { class: 'btn wide', href: `#/drill/rules-${key}` }, 'Rule flashcards'));
   };
   root.append(head(g.name, g.tagline, '#/learn/strategies'), flowRail(key, tab === 'decide' ? 2 : 1), h('a', { class: 'btn wide bt-link', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest, 2019 to 2026'), seg(tabs, tab, v => { tab = v; show(); }), body);

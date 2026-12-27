@@ -13,6 +13,14 @@ import { backtestView } from './backtest.js';
 import { startView, stepView, guidedView } from './journey.js';
 import { placementView } from './drills.js';
 import { pathKey, status, action, markRead } from './path.js';
+import { welcomeView, vocabView, mapView } from './onramp.js';
+import { reviewView, progressView } from './review.js';
+import { modeView, isMode } from './modes.js';
+import { manageView, stopsView, lostView } from './manage.js';
+import { routineView } from './routine.js';
+import { propView } from './propview.js';
+import { selfCheckView } from './selfcheck.js';
+import { watchTerms } from './define.js';
 
 function parse() {
   const [, name = '', a, b, c] = location.hash.split('/');
@@ -21,15 +29,27 @@ function parse() {
     if (a === 'trade') return b ? { view: (m) => tradeRun(m, b), tab: 'practice', full: true, params: {} } : { view: tradeHub, tab: 'practice', params: {} };
     if (a === 'sniper') return { view: sniperView, tab: 'practice', full: true, params: {} };
     if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
+    if (isMode(a)) return { view: modeView, tab: 'practice', full: true, params: { mode: a, key: b } };
+    if (a === 'manage') return { view: manageView, tab: 'practice', full: true, params: { key: b } };
+    if (a === 'stops') return { view: stopsView, tab: 'practice', full: true, params: { key: b } };
     return { view: V.practice, tab: 'practice', params: {} };
   }
+  if (name === 'welcome') return { view: welcomeView, tab: '', full: true, params: {} };
+  if (name === 'vocab') return { view: vocabView, tab: 'learn', bare: true, params: {} };
+  if (name === 'map') return { view: mapView, tab: 'learn', bare: true, params: {} };
+  if (name === 'lost') return { view: lostView, tab: 'learn', bare: true, params: { key: a } };
+  if (name === 'review') return { view: reviewView, tab: '', bare: true, params: { id: a } };
+  if (name === 'progress') return { view: progressView, tab: '', bare: true, params: {} };
+  if (name === 'routine') return { view: routineView, tab: '', bare: true, params: {} };
+  if (name === 'prop') return { view: propView, tab: 'practice', bare: true, params: {} };
+  if (name === 'selfcheck') return { view: selfCheckView, tab: 'you', params: {} };
   if (name === 'start') return { view: startView, tab: '', params: {}, bare: true };
   if (name === 'step') return { view: stepView, tab: '', params: { key: a, id: b }, bare: true };
   if (name === 'guided') return { view: guidedView, tab: 'practice', params: { key: a }, bare: true };
   if (name === 'placement') return { view: m => placementView(m, a), tab: '', full: true, params: {} };
   if (name === 'backtest') return { view: backtestView, tab: 'practice', bare: true, params: { key: a, sym: b } };
   if (name === 'search') return { view: searchView, tab: 'learn', params: {} };
-  if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a } };
+  if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a, n: b } };
   if (name === 'replay') return { view: replayView, tab: 'practice', full: a === 'run', params: a === 'level' ? { level: b } : a === 'strategy' ? { strategy: b } : { id: a } };
   if (name === 'library') return { view: V.library, tab: 'learn', params: { id: a } };
   if (name === 'journal') return { view: journalView, tab: 'journal', params: { id: a } };
@@ -56,7 +76,9 @@ function render() {
 function nav() {
   $('#nav').replaceChildren(h('a', { class: 'brand', href: '#/' }, 'Learn to Trade'), ...TABS.map(([p, label, ic]) => h('a', { href: `#/${p}`, 'data-tab': p }, p === 'you' && state.profile.avatar ? avatar(22) : icon(ic, 22), h('span', {}, label))));
 }
-applyTheme(); nav();
+applyTheme(); nav(); watchTerms($('#view'));
+// someone brand new starts at the front door; anyone with history is left where they are
+if (!location.hash.replace('#/', '') && !state.onboarded && !state.path?.key && !state.tradeDrills.length && !state.journal.length && !Object.keys(state.skills).length) history.replaceState(null, '', '#/welcome');
 addEventListener('hashchange', render);
 addEventListener('profile', () => { nav(); document.querySelector('#nav a[data-tab=you]')?.classList.add('on'); });
 render();

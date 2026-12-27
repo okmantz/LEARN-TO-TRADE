@@ -4,12 +4,12 @@ import { h, icon, state, save, logRep, toast } from './ui.js';
 import { toolbar } from './tools.js';
 import * as D from './data.js';
 import * as E from './engine.js';
+import { noteDecision } from './metrics.js';
 import { Chart } from './chart.js';
 import { dtrScene, rnd } from './drills.js';
 import { cut, judge, areaOverlays, legGlow, fibOverlays } from './dtrscene.js';
 import { simulate } from './outcome.js';
 import { pt } from './setups.js';
-import { burst } from './fx.js';
 
 const BUCKETS = [['early', 'Early', ['early', 'lucky', 'dead']], ['on', 'On time', ['ontime', 'direct', 'skip']], ['late', 'Late', ['late']], ['missed', 'Missed', ['missed']]];
 const ADVICE = {
@@ -68,7 +68,7 @@ export function sniperView(root) {
       k++; chart.setBars(w.bars.slice(0, k + 1), 180);
     };
     const playB = h('button', { class: 'btn', onclick: () => { if (timer) { stop(); playB.textContent = 'Play'; } else { timer = setInterval(step, 850); playB.textContent = 'Pause'; } } }, 'Play');
-    const enter = h('button', { class: `btn grow ${long ? 'buy' : 'sell'}`, onclick: () => answer('enter') }, long ? 'Buy now' : 'Sell now');
+    const enter = h('button', { class: `btn grow ${long ? 'buy' : 'sell'}`, onclick: () => answer('enter') }, long ? '\u25b2 Buy now' : '\u25bc Sell now');
     panel.replaceChildren(h('div', { class: 'actions' }, playB, h('button', { class: 'btn grow', onclick: () => { stop(); playB.textContent = 'Play'; step(); } }, 'Next candle')),
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => answer('skip') }, 'Stand aside'), enter));
 
@@ -88,6 +88,7 @@ export function sniperView(root) {
     function answer(act) {
       if (done) return; done = true; stop(); chartEl.classList.add('done'); tools.replaceChildren();
       const at = k, g = judge(w, sc.kind, at, act);
+      noteDecision(state, sc.kind !== 'valid', act !== 'enter');
       (state.sniper ||= []).push(g.v); state.sniper = state.sniper.slice(-100); save(); logRep('sniper', g.ok);
       streak = g.ok ? streak + 1 : 0;
       const yours = act === 'enter' ? result(at) : null, model = sc.kind === 'valid' ? result(w.confirm) : null;
@@ -97,7 +98,6 @@ export function sniperView(root) {
       chart.overlays = [...areaOverlays(sc), legGlow(w), ...fibOverlays(w, sc), ...(act === 'end' ? [] : [{ kind: 'focus', i: at, label: 'you' }])];
       chart.lines = shown ? [{ price: shown.entryPrice, color: '#6b7a99', label: yours ? 'Your entry' : 'Model entry', fit: true }, { price: shown.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: shown.tp, color: '#23a07c', label: 'Target', fit: true }] : [];
       chart.fitAll(); chart.animate(900);
-      if (g.ok) burst(chartEl, streak >= 3 ? 1.7 : 1.1);
       const stages = [['4H macro', true], ['M30 half tapped', at >= w.s - 1], ['Displacement', at > w.e], ['0.50 touched', w.touch !== null && at >= w.touch], ['Rejection closed', w.confirm !== null && at >= w.confirm]];
       const r = v => `${v > 0 ? '+' : ''}${v.toFixed(2)}R`;
       panel.replaceChildren(h('div', { class: `feedback ${g.ok ? 'good' : 'bad'}` }, h('strong', {}, g.title), h('p', {}, g.why),

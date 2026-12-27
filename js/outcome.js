@@ -2,13 +2,13 @@
 // fills, and when one bar touches both stop and target the stop is taken.
 // manage: 'dtr' halfway-to-target BE (textbook) | 'm15' 50% partial at 50% TP + BE after the
 // entry swing breaks (beTrigger price) | 'mslsd' BE/trail behind new 5m swings | null leave alone (ORB).
-export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBars = 60, breakeven = false, minute, manage = null, beTrigger = null }) {
+export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBars = 60, breakeven = false, minute, manage = null, beTrigger = null, slip = tick }) {
   const long = o.side === 'long', dir = long ? 1 : -1, mkt = m1[cur].c;
   // gold ticks in 0.1, which floating point cannot hold exactly: a touch has to count as a touch
   const atLeast = (x, y) => x >= y - 1e-6, atMost = (x, y) => x <= y + 1e-6;
   const type = Math.abs(o.entry - mkt) <= tick * 2 ? 'market' : (long ? o.entry < mkt : o.entry > mkt) ? 'limit' : 'stop';
   let entry = null, at = cur, stop = o.sl, be = false, mfe = 0, mae = 0, banked = 0, frac = 1, swingsSeen = 0, lastSwing = null;
-  if (type === 'market') entry = mkt + dir * tick;
+  if (type === 'market') entry = mkt + dir * slip;
   const risk0 = () => Math.abs(entry - o.sl);
   const done = (i, exit, result) => {
     const r = entry === null ? 0 : Math.round((banked + frac * (exit - entry) * dir / risk0()) * 100) / 100;
@@ -21,7 +21,7 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
     let fresh = false;
     if (entry === null) {
       const hit = type === 'limit' ? (long ? atMost(b.l, o.entry) : atLeast(b.h, o.entry)) : (long ? atLeast(b.h, o.entry) : atMost(b.l, o.entry));
-      if (hit) { entry = type === 'limit' ? o.entry : (long ? Math.max(b.o, o.entry) : Math.min(b.o, o.entry)) + dir * tick; at = i; fresh = true; }
+      if (hit) { entry = type === 'limit' ? o.entry : (long ? Math.max(b.o, o.entry) : Math.min(b.o, o.entry)) + dir * slip; at = i; fresh = true; }
       else if (i - cur >= fillBars || over) return done(i, null, 'unfilled');
       else continue;
     }
@@ -29,7 +29,7 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
     if (long ? atMost(b.l, stop) : atLeast(b.h, stop)) {
       mae = Math.max(mae, Math.abs(entry - stop) / risk);
       const gap = fresh ? stop : long ? Math.min(b.o, stop) : Math.max(b.o, stop);
-      return done(i, gap - dir * tick, be ? 'breakeven' : 'stop');
+      return done(i, gap - dir * slip, be ? 'breakeven' : 'stop');
     }
     // on the fill bar the order of high and low is unknown, so no target credit
     if (!fresh) {
@@ -52,7 +52,7 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
         }
       }
     }
-    if (over || i === last) return done(i, b.c - dir * tick, 'time');
+    if (over || i === last) return done(i, b.c - dir * slip, 'time');
   }
   return done(last, entry === null ? null : m1[last].c, entry === null ? 'unfilled' : 'time');
 }

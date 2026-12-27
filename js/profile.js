@@ -6,7 +6,7 @@ import * as off from './offline.js';
 export function applyTheme() {
   const t = state.settings.theme;
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f6f4ef' : '#090b10');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f2f4f9' : t === 'blacktie' ? '#050607' : '#0a0f1a');
 }
 
 export function profileView(root) {
@@ -54,10 +54,12 @@ export function profileView(root) {
     field('Main market', h('select', { onchange: e => { p.market = e.target.value; keep(); } }, ['NQ', 'MNQ', 'ES', 'MES', 'GC', 'MGC'].map(m => h('option', { value: m, selected: m === p.market }, m)))),
     field('Main strategy', h('select', { onchange: e => { p.strategy = e.target.value; if (state.path?.key) state.path.key = p.strategy; keep(); } }, [['mslsd', 'MS-LSD'], ['m15', 'M15 Pro Trend'], ['orb', 'ORB'], ['dtr', 'DTR']].map(([v, l]) => h('option', { value: v, selected: v === p.strategy }, l)))),
     num(p, 'goal', 'Daily goal, practice reps', 1, 1),
-    h('h2', { class: 'section' }, 'More'), h('div', { class: 'list' }, row('#/library', 'Course library', 'Playbooks, guides and research'), row('#/journal/practice', 'Practice record', 'Accuracy, mistakes and scorecards')),
+    h('h2', { class: 'section' }, 'More'), h('div', { class: 'list' }, row('#/library', 'Course library', 'Playbooks, guides and research'), row('#/journal/practice', 'Practice record', 'Accuracy, mistakes and scorecards'), row('#/progress', 'Progress', 'Rank, waiting, calibration'), row('#/prop', 'Prop-firm mode', 'Persistent evaluation account'), row('#/selfcheck', 'Self-check', 'Version, data dates and bank counts')),
     h('h2', { class: 'section' }, 'Offline'), h('div', { class: 'card' }, offText, h('div', { class: 'bar' }, offBar), h('p', { class: 'sub' }, 'Lessons, animations, drills, replay, charts and documents all work with no connection once this is full. YouTube and Google Drive links still need one. On iPhone, add the app to your Home Screen so the copy is kept.'), offBtn),
     h('h2', { class: 'section' }, 'Appearance and charts'),
-    seg([['dark', 'Dark'], ['light', 'Light']], s.theme, v => set('theme', v)),
+    seg([['dark', 'Dark'], ['light', 'Light'], ['blacktie', 'Black tie']], s.theme, v => set('theme', v)),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.askFirst !== false, onchange: e => set('askFirst', e.target.checked) }), h('span', {}, 'Ask "was that a good trade?" before showing the result')),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.costs !== false, onchange: e => set('costs', e.target.checked) }), h('span', {}, 'Count commissions and 1 tick of slippage in drills and replay')),
     field('Chart time', seg([['ET', 'New York'], ['CT', 'Chicago']], s.tz, v => set('tz', v))),
     field('Liquidity labels', seg([['conventional', 'BSL above highs'], ['flipped', 'BSL below lows']], s.bsl, v => set('bsl', v))),
     num(s, 'account', 'Practice account size ($)', 1000, 1000), num(s, 'riskPct', 'Maximum risk per trade (%)', .25, .05),
