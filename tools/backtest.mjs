@@ -38,18 +38,14 @@ export function loadAll(sym) {
 // bars the full rule set would reject, so results are the same with or without it (tools/test.mjs).
 function gate(key) {
   const memo = new Map();
-  const min = { mslsd: 240, m15: 15, dtr: 240 }[key], count = { mslsd: 200, m15: 500, dtr: 40 }[key];
+  const min = { mslsd: 240, m15: 15 }[key], count = { mslsd: 200, m15: 500 }[key];
   return mk => {
-    if (!min) return true;
+    if (!min) return true; // ORB and DTR need no shortcut
     const k = bucketKey(mk.now + 60, min);
     let v = memo.get(k);
     if (v === undefined) {
       const bars = mk.tf(min, count);
-      if (key === 'dtr') {
-        const macro = macroOf(mk), s = macro === 'short' ? -1 : 1, h1 = bars[bars.length - 1], h2 = bars[bars.length - 2];
-        const aligned = b => (b.c - b.o) * s > 0;
-        v = !!macro && bars.length > 7 && (h1.c - bars[bars.length - 7].c) * s > 0 && (aligned(h1) || (aligned(h2) && (h1.c - h2.o) * s > 0));
-      } else v = E.smc(bars).bias !== 0;
+      v = E.major(bars).bias !== 0;
       memo.set(k, v);
     }
     return v;

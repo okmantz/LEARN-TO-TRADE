@@ -53,7 +53,7 @@ function scenarios() {
         const i = marks[(offset + j) % marks.length];
         const mk = market(m1, i, tick);
         // MS-LSD needs a clear 4H trend, so skip the costly checks when there is none
-        if (key === 'mslsd' && E.trend(mk.tf(240, 120), 1) === 'range') continue;
+        if (key === 'mslsd' && !E.major(mk.tf(240, 200)).bias) continue;
         const macro = key === 'dtr' ? macroOf(mk) : null;
         if (key === 'dtr' && !macro) continue;
         const r = analyze(key, mk, macro);
