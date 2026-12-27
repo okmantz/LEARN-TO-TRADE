@@ -12,6 +12,9 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 - `js/engine.js` rule definitions (swings, BOS/CHoCH/sweep, FVG, order blocks, patterns)
 - `js/setups.js` the rules trade drills are graded on, `js/outcome.js` how a drill trade is filled
 - `js/backtest.js` backtest screens, `js/btstats.js` totals, `data/backtest/` every valid setup 2019 to 2026 (made by `node tools/backtest.mjs`)
+- `js/tradepage.js` one backtest trade drawn on its charts (`js/trademarkup.js` rebuilds what each rule saw)
+- `js/forward.js` graded setup log and ORB forward test (`js/fwdstats.js` holds the verdict rules)
+- `docs/preregistration.md` the rule tests and their pass lines, written before they were run
 - `js/tradedrill.js` trade drills, `js/drills.js` skill drills, `js/replay.js` market replay
 - `js/concepts.js`, `js/guides.js`, `js/scenes.js` lessons, strategy guides and animations
 - `js/journal.js`, `js/profile.js`, `js/offline.js`
@@ -20,7 +23,7 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 
 ## After changing files
 - Run `node tools/build.mjs offline` so phones download the changed files. Without Node, the app still updates when online.
-- After changing data or drill rules, run `node tools/build.mjs` (rebuilds the drill moments, takes a while), `node tools/backtest.mjs` (re-runs the backtests, about 45 minutes) and `node tools/test.mjs`.
+- After changing data or drill rules, run `node tools/build.mjs` (rebuilds the drill moments, takes a while), `node tools/backtest.mjs` (re-runs the backtests and the rule tests, about 15 to 30 minutes) and `node tools/test.mjs`.
 
 ## Notes
 - A public repository publishes `data/` and `docs/` to anyone. Check that you have the right to share both.
@@ -34,6 +37,12 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 a step passes at 80% over 10 reps (5 for guided charts and rule-only steps, 70% for solo trading),
 and three misses of the same kind in the last 12 chart reads send you back to the step that teaches it.
 `js/journey.js` draws the screens, `js/coach.js` holds the guided hints.
+
+## v12
+- Every backtest trade has its own page: setup chart, entry chart, rule checklist and timeline.
+- MS-LSD targets the nearest untaken 15m swing (3R or more) and trails real 5m swings. A stop moved to entry is filled on the same candle if that candle closes back through it.
+- M15 breakeven and MS-LSD exit tests: both failed on NQ 2024 to 2026 at twice the costs. See the Backtests screen.
+- Forward tests under Practice.
 
 ## v11
 - First run starts with a one-minute placement. Home shows what is due for review, the pre-session routine and progress.
