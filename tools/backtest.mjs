@@ -1,0 +1,141 @@
+// Full-history backtest of the four strategies: every valid setup, winners AND losers, from the same
+// rules (js/setups.js) and the same fill model (js/outcome.js) the drills use.
+//
+//   node tools/backtest.mjs                 all strategies on NQ, ES, GC (takes a while)
+//   node tools/backtest.mjs orb NQ          one strategy on one market
+//
+// Writes data/backtest/<strategy>-<market>.json and data/backtest/summary.json.
+// The drill bank (tools/build.mjs) keeps only winning moments on purpose. This file never filters by
+// result. Each decision is made on closed candles only; the outcome is read afterwards.
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { decodeMonth, SYMBOLS, etMin, tradingDay, bucketKey } from '../js/data.js';
+import { market, analyze, macroOf, pt, SETUPS } from '../js/setups.js';
+import * as E from '../js/engine.js';
+import { playModel } from '../js/outcome.js';
+import { summarize, netUsd } from '../js/btstats.js';
+
+export const KEYS = ['dtr', 'm15', 'orb', 'mslsd'];
+export const SYMS = ['NQ', 'ES', 'GC'];
+// minutes from midnight ET in which a new setup may be taken (same windows as the drill bank)
+export const WINDOWS = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: [120, 900] };
+const OUT = 'data/backtest';
+const r2 = x => Math.round(x * 100) / 100;
+
+export function loadAll(sym) {
+  const out = [];
+  for (const f of readdirSync(`data/${sym}`).filter(f => f.endsWith('.bin.gz')).sort()) {
+    const b = gunzipSync(readFileSync(`data/${sym}/${f}`));
+    for (const x of decodeMonth(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), SYMBOLS[sym].tick)) out.push(x);
+  }
+  return out;
+}
+
+// A cheap test of the higher-timeframe rule, cached per candle of that timeframe. It only ever skips
+// bars the full rule set would reject, so results are the same with or without it (tools/test.mjs).
+function gate(key) {
+  const memo = new Map();
+  const min = { mslsd: 240, m15: 15, dtr: 240 }[key], count = { mslsd: 200, m15: 500, dtr: 40 }[key];
+  return mk => {
+    if (!min) return true;
+    const k = bucketKey(mk.now + 60, min);
+    let v = memo.get(k);
+    if (v === undefined) {
+      const bars = mk.tf(min, count);
+      if (key === 'dtr') {
+        const macro = macroOf(mk), s = macro === 'short' ? -1 : 1, h1 = bars[bars.length - 1], h2 = bars[bars.length - 2];
+        const aligned = b => (b.c - b.o) * s > 0;
+        v = !!macro && bars.length > 7 && (h1.c - bars[bars.length - 7].c) * s > 0 && (aligned(h1) || (aligned(h2) && (h1.c - h2.o) * s > 0));
+      } else v = E.smc(bars).bias !== 0;
+      memo.set(k, v);
+    }
+    return v;
+  };
+}
+
+// Days the playbooks skip for calendar reasons: contract rolls and early closes (all), NFP Friday (M15).
+export function skipDays(sym, key) {
+  const d = JSON.parse(readFileSync(`data/${sym}/daily.json`)), c = Object.fromEntries(d.cols.map((k, i) => [k, i]));
+  const skip = new Set(d.days.filter((x, i) => i <= 40 || x[c.roll] || x[c.rth] <= 300).map(x => x[c.d]));
+  if (key === 'm15') for (const x of d.days) if (+x[c.d].slice(8) <= 7 && new Date(x[c.d] + 'T12:00:00Z').getUTCDay() === 5) skip.add(x[c.d]);
+  return { skip, days: d.days.map(x => x[c.d]) };
+}
+
+export function run(key, sym, m1, { from = 0, to = m1.length, useGate = true, skip = new Set() } = {}) {
+  const tick = SYMBOLS[sym].tick, cfg = SETUPS[key], [a, z] = WINDOWS[key], pass = gate(key);
+  const trades = [];
+  let busy = -1, prev = null, lastDay = null, day = null;
+  for (let i = from; i < to - 1; i++) {
+    const t = m1[i].t, m = pt(t);
+    if (m < a || m >= z || etMin(t) % cfg.tf !== cfg.tf - 1) continue;
+    day = tradingDay(t);
+    if (day !== lastDay) { prev = null; lastDay = day; }
+    if (skip.has(day)) continue;
+    const mk = market(m1, i, tick);
+    if (useGate && !pass(mk)) { prev = null; continue; }
+    const macro = key === 'dtr' ? macroOf(mk) : null;
+    if (key === 'dtr' && !macro) continue;
+    const r = analyze(key, mk, macro);
+    const side = r.answer === 'long' || r.answer === 'short' ? r.answer : null;
+    // a setup that stays valid for several candles is one setup, and only one position is open at a time
+    const fresh = side && side !== prev;
+    prev = side;
+    if (!fresh || i <= busy) continue;
+    const plan = r.best.plan, x = playModel(key, m1, i, side, plan, tick, pt);
+    if (x.result === 'unfilled' || x.entry === null) continue;
+    busy = x.end;
+    const dir = side === 'long' ? 1 : -1, tp = plan.tp;
+    // points per contract, with the M15 half off at halfway averaged in
+    const pts = x.partial ? .5 * ((x.entry + tp) / 2 - x.entry) * dir + .5 * (x.exit - x.entry) * dir : (x.exit - x.entry) * dir;
+    trades.push([t, m1[x.end].t, side === 'long' ? 1 : -1, r2(x.entry), r2(plan.sl), r2(tp), r2(x.exit), x.result, r2(pts), r2(Math.abs(x.entry - plan.sl)), x.partial ? 1 : 0, day]);
+  }
+  return trades;
+}
+
+export const COLS = ['t', 'tExit', 'side', 'entry', 'sl', 'tp', 'exit', 'result', 'pts', 'risk', 'partial', 'day'];
+
+function job(key, sym) {
+  const m1 = loadAll(sym), { skip } = skipDays(sym, key), started = Date.now();
+  const trades = run(key, sym, m1, { skip });
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/${key}-${sym}.json`, JSON.stringify({ key, sym, from: tradingDay(m1[0].t), to: tradingDay(m1[m1.length - 1].t), cols: COLS, trades }));
+  const s = summarize(trades.map(row => Object.fromEntries(COLS.map((k, i) => [k, row[i]]))), sym);
+  console.log(`${key} ${sym}: ${s.n} trades, win ${s.win}%, ${s.r}R, mini $${s.usd}, ${Math.round((Date.now() - started) / 1000)}s`);
+}
+
+export function writeSummary() {
+  const summary = {};
+  for (const key of KEYS) {
+    const by = {};
+    for (const sym of SYMS) {
+      const f = `${OUT}/${key}-${sym}.json`; if (!existsSync(f)) continue;
+      const j = JSON.parse(readFileSync(f));
+      by[sym] = { ...summarize(j.trades.map(row => Object.fromEntries(j.cols.map((k, i) => [k, row[i]]))), sym), from: j.from, to: j.to };
+      delete by[sym].years; delete by[sym].curve;
+    }
+    // best = most net R after costs. R is used because one NQ, ES and GC contract are not the same size.
+    const best = Object.keys(by).sort((x, y) => by[y].r - by[x].r)[0];
+    if (best) summary[key] = { best, markets: by };
+  }
+  writeFileSync(`${OUT}/summary.json`, JSON.stringify(summary));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [key, sym] = process.argv.slice(2);
+  if (key && sym) { job(key, sym); writeSummary(); }
+  else {
+    const queue = KEYS.filter(k => !key || k === key).flatMap(k => SYMS.map(s => [k, s]));
+    const worker = async () => {
+      while (queue.length) {
+        const [k, s] = queue.shift();
+        const code = await new Promise(res => spawn(process.execPath, ['--max-old-space-size=4096', fileURLToPath(import.meta.url), k, s], { stdio: 'inherit' }).on('exit', res));
+        if (code) process.exitCode = 1;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, worker));
+    writeSummary();
+  }
+}

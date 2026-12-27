@@ -190,5 +190,25 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
   log('draw-ob', 10, 10, 9000); ok(P.status('mslsd').current.id === 'breaks', 'drilling it clears the flag');
   state.tradeDrills = [];
 }
+// the published backtest: the files agree with the rules, the shortcut in the runner changes nothing, losers are kept
+{
+  const B = await import(path.join(root, 'tools', 'backtest.mjs')), S = await imp('btstats.js');
+  const cwd = process.cwd(); process.chdir(root);
+  const summary = JSON.parse(fs.readFileSync('data/backtest/summary.json'));
+  for (const key of B.KEYS) for (const sym of B.SYMS) {
+    const j = JSON.parse(fs.readFileSync(`data/backtest/${key}-${sym}.json`)), t = j.trades.map(r => Object.fromEntries(j.cols.map((k, i) => [k, r[i]])));
+    const s = S.summarize(t, sym), m = summary[key].markets[sym];
+    ok(s.n === m.n && s.usd === m.usd && s.r === m.r, `backtest ${key} ${sym}: summary matches its trades`);
+    ok(s.wins < s.n && t.every((x, i) => !i || x.t > t[i - 1].tExit), `backtest ${key} ${sym}: losers kept, one position at a time`);
+  }
+  const m1 = B.loadAll('NQ'), at = d => m1.findIndex(b => D.tradingDay(b.t) >= d), from = at('2023-03-01'), to = at('2023-03-09');
+  for (const key of B.KEYS) {
+    const { skip } = B.skipDays('NQ', key), a = B.run(key, 'NQ', m1, { from, to, skip }), b = B.run(key, 'NQ', m1, { from, to, skip, useGate: false });
+    ok(JSON.stringify(a) === JSON.stringify(b), `backtest ${key}: the shortcut changes nothing`);
+    const saved = JSON.parse(fs.readFileSync(`data/backtest/${key}-NQ.json`)).trades.filter(r => r[0] >= m1[from].t && r[0] < m1[to].t);
+    ok(JSON.stringify(a) === JSON.stringify(saved), `backtest ${key}: saved trades are what the rules give today`);
+  }
+  process.chdir(cwd);
+}
 console.log(`${checks - fails} of ${checks} checks passed`);
 process.exit(fails ? 1 : 0);
