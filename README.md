@@ -44,6 +44,8 @@ and three misses of the same kind in the last 12 chart reads send you back to th
 
 ## v12
 - Every backtest trade has its own page: setup chart, entry chart, rule checklist and timeline.
+- Major structure (`engine.major`) splits the SMC Engine swings into the protected swing that sets direction and the internal swings inside it. MS-LSD needs 4H and 15m major structure on the trade's side; M15 Pro Trend follows 15m alone and takes only its named session setups.
+- DTR levels are the body midpoints of big M30 candles. A level waits up to about three weeks for price to return, and dies when an M30 candle closes back through the whole candle. The macro is taken as the candle's direction, because fundamentals cannot be read offline.
 - MS-LSD targets the nearest untaken 15m swing (3R or more) and trails real 5m swings. A stop moved to entry is filled on the same candle if that candle closes back through it.
 - M15 breakeven and MS-LSD exit tests: both failed on NQ 2024 to 2026 at twice the costs. See the Backtests screen.
 - Forward tests under Practice.
