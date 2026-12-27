@@ -11,8 +11,8 @@ import { playModel } from '../js/outcome.js';
 import { floorFor } from './floors.mjs';
 
 const PER = +(process.env.PER || 60); // scenarios per setup and answer class
-// a winner reached its target, or (MS-LSD only, which trails its stop) was taken out at least 1R ahead
-const won = x => x.result === 'target' || (x.result === 'stop' && x.r >= 1);
+// a winner reached its target, or (MS-LSD only, which trails its stop) was trailed out at least 1R ahead
+const won = x => x.result === 'target' || ((x.result === 'stop' || x.result === 'breakeven') && x.r >= 1);
 const ONLY = process.env.KEYS?.split(','), OUT = process.env.OUT || 'data/scenarios.json'; // build some setups on their own
 
 function scenarios() {

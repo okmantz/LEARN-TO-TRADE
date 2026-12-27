@@ -64,10 +64,11 @@ export function skipDays(sym, key) {
   return { skip, days: d.days.map(x => x[c.d]) };
 }
 
-export function run(key, sym, m1, { from = 0, to = m1.length, useGate = true, skip = new Set() } = {}) {
+// Every fresh setup, before any position management: [bar index, side, plan].
+export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true, skip = new Set() } = {}) {
   const tick = SYMBOLS[sym].tick, cfg = SETUPS[key], [a, z] = WINDOWS[key], pass = gate(key);
-  const trades = [];
-  let busy = -1, prev = null, lastDay = null, day = null;
+  const out = [];
+  let prev = null, lastDay = null, day = null;
   for (let i = from; i < to - 1; i++) {
     const t = m1[i].t, m = pt(t);
     if (m < a || m >= z || etMin(t) % cfg.tf !== cfg.tf - 1) continue;
@@ -80,29 +81,62 @@ export function run(key, sym, m1, { from = 0, to = m1.length, useGate = true, sk
     if (key === 'dtr' && !macro) continue;
     const r = analyze(key, mk, macro);
     const side = r.answer === 'long' || r.answer === 'short' ? r.answer : null;
-    // a setup that stays valid for several candles is one setup, and only one position is open at a time
-    const fresh = side && side !== prev;
+    // a setup that stays valid for several candles is one setup
+    if (side && side !== prev) out.push([i, side, { entry: r.best.plan.entry, sl: r.best.plan.sl, tp: r.best.plan.tp }]);
     prev = side;
-    if (!fresh || i <= busy) continue;
-    const plan = r.best.plan, x = playModel(key, m1, i, side, plan, tick, pt);
+  }
+  return out;
+}
+
+// Plays the setups in order, one open position at a time. `opts` picks a test variant and slippage in ticks.
+export function execute(key, sym, m1, sigs, { beRule = 'shipped', slipTicks = 1 } = {}) {
+  const tick = SYMBOLS[sym].tick, trades = [];
+  let busy = -1;
+  for (const [i, side, plan] of sigs) {
+    if (i <= busy) continue;
+    const x = playModel(key, m1, i, side, plan, tick, pt, { beRule, slip: tick * slipTicks });
     if (x.result === 'unfilled' || x.entry === null) continue;
     busy = x.end;
     const dir = side === 'long' ? 1 : -1, tp = plan.tp;
     // points per contract, with the M15 half off at halfway averaged in
     const pts = x.partial ? .5 * ((x.entry + tp) / 2 - x.entry) * dir + .5 * (x.exit - x.entry) * dir : (x.exit - x.entry) * dir;
-    trades.push([t, m1[x.end].t, side === 'long' ? 1 : -1, r2(x.entry), r2(plan.sl), r2(tp), r2(x.exit), x.result, r2(pts), r2(Math.abs(x.entry - plan.sl)), x.partial ? 1 : 0, day]);
+    trades.push([m1[i].t, m1[x.end].t, dir, r2(x.entry), r2(plan.sl), r2(tp), r2(x.exit), x.result, r2(pts), r2(Math.abs(x.entry - plan.sl)), x.partial ? 1 : 0, tradingDay(m1[i].t),
+      x.mfe, x.mae, x.events.map(([t, k, p]) => [t, k, r2(p)])]);
   }
   return trades;
 }
+export const run = (key, sym, m1, opts = {}) => execute(key, sym, m1, signals(key, sym, m1, opts));
 
-export const COLS = ['t', 'tExit', 'side', 'entry', 'sl', 'tp', 'exit', 'result', 'pts', 'risk', 'partial', 'day'];
+export const COLS = ['t', 'tExit', 'side', 'entry', 'sl', 'tp', 'exit', 'result', 'pts', 'risk', 'partial', 'day', 'mfe', 'mae', 'ev'];
+const objects = rows => rows.map(row => Object.fromEntries(COLS.map((k, i) => [k, row[i]])));
+
+// The pre-registered tests (docs/preregistration.md). 2x costs = 2 ticks of slippage and twice the commission.
+export const ARMS = {
+  m15: [['shipped', 'Current rule'], ['close', 'A: close through swing'], ['none', 'B: no breakeven']],
+  mslsd: [['shipped', 'Playbook exits']],
+};
+export function sliceStats(trades, sym, costMult) {
+  const spec = SYMBOLS[sym].mini, part = (from, to) => {
+    const R = trades.filter(t => t.day >= from && t.day < to).map(t => (t.pts * spec.point - 2 * spec.fee * costMult) / (t.risk * spec.point));
+    const n = R.length, mean = n ? R.reduce((a, b) => a + b, 0) / n : 0;
+    const sd = n > 1 ? Math.sqrt(R.reduce((a, x) => a + (x - mean) ** 2, 0) / (n - 1)) : 0;
+    return { n, avgR: Math.round(mean * 1000) / 1000, ci: n > 1 ? Math.round(1.96 * sd / Math.sqrt(n) * 1000) / 1000 : null };
+  };
+  return { design: part('2019', '2024'), check: part('2024', '2027') };
+}
 
 function job(key, sym) {
   const m1 = loadAll(sym), { skip } = skipDays(sym, key), started = Date.now();
-  const trades = run(key, sym, m1, { skip });
-  mkdirSync(OUT, { recursive: true });
+  const sigs = signals(key, sym, m1, { skip }), trades = execute(key, sym, m1, sigs);
+  mkdirSync(`${OUT}/tests`, { recursive: true });
   writeFileSync(`${OUT}/${key}-${sym}.json`, JSON.stringify({ key, sym, from: tradingDay(m1[0].t), to: tradingDay(m1[m1.length - 1].t), cols: COLS, trades }));
-  const s = summarize(trades.map(row => Object.fromEntries(COLS.map((k, i) => [k, row[i]]))), sym);
+  if (ARMS[key]) {
+    const arms = ARMS[key].map(([beRule, label]) => ({ beRule, label,
+      x1: sliceStats(objects(execute(key, sym, m1, sigs, { beRule })), sym, 1),
+      x2: sliceStats(objects(execute(key, sym, m1, sigs, { beRule, slipTicks: 2 })), sym, 2) }));
+    writeFileSync(`${OUT}/tests/${key}-${sym}.json`, JSON.stringify({ key, sym, arms }));
+  }
+  const s = summarize(objects(trades), sym);
   console.log(`${key} ${sym}: ${s.n} trades, win ${s.win}%, ${s.r}R, mini $${s.usd}, ${Math.round((Date.now() - started) / 1000)}s`);
 }
 
@@ -121,17 +155,23 @@ export function writeSummary() {
     if (best) summary[key] = { best, markets: by };
   }
   writeFileSync(`${OUT}/summary.json`, JSON.stringify(summary));
+  const tests = {};
+  for (const key of Object.keys(ARMS)) for (const sym of SYMS) {
+    const f = `${OUT}/tests/${key}-${sym}.json`;
+    if (existsSync(f)) (tests[key] ||= {})[sym] = JSON.parse(readFileSync(f)).arms;
+  }
+  writeFileSync(`${OUT}/summary-tests.json`, JSON.stringify(tests));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [key, sym] = process.argv.slice(2);
   if (key && sym) { job(key, sym); writeSummary(); }
   else {
-    const queue = KEYS.filter(k => !key || k === key).flatMap(k => SYMS.map(s => [k, s]));
+    const queue = ['m15', 'mslsd', 'dtr', 'orb'].filter(k => !key || k === key).flatMap(k => SYMS.map(s => [k, s])); // slowest first
     const worker = async () => {
       while (queue.length) {
         const [k, s] = queue.shift();
-        const code = await new Promise(res => spawn(process.execPath, ['--max-old-space-size=4096', fileURLToPath(import.meta.url), k, s], { stdio: 'inherit' }).on('exit', res));
+        const code = await new Promise(res => spawn(process.execPath, ['--max-old-space-size=4096', '--max-semi-space-size=64', fileURLToPath(import.meta.url), k, s], { stdio: 'inherit' }).on('exit', res));
         if (code) process.exitCode = 1;
       }
     };

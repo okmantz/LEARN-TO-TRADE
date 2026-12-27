@@ -127,7 +127,7 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     // the practice promise: every valid moment wins, and no wait moment's tempting trade does
     if (a.best.plan) {
       const r = playModel(key, m1, cur, a.best.side, a.best.plan, D.SYMBOLS[sym].tick, pt);
-      const won = r.result === 'target' || (r.result === 'stop' && r.r >= 1);
+      const won = r.result === 'target' || ((r.result === 'stop' || r.result === 'breakeven') && r.r >= 1);
       ok(cls === 'wait' ? !won : won, `${key} ${cls} ${sym} ${day} ${t}: ${r.result} ${r.r}R`);
     }
     if (cls !== 'wait' && a.best.plan) {
@@ -211,6 +211,43 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     ok(JSON.stringify(a) === JSON.stringify(saved), `backtest ${key}: saved trades are what the rules give today`);
   }
   process.chdir(cwd);
+}
+// every saved trade can be redrawn: the same setup, stop and target come back at its decision candle
+{
+  const B = await import(path.join(root, 'tools', 'backtest.mjs')), T = await imp('trademarkup.js'), cwd = process.cwd(); process.chdir(root);
+  for (const sym of B.SYMS) {
+    const all = B.loadAll(sym), month = t => new Date(t * 1000).toISOString().slice(0, 7);
+    for (const key of B.KEYS) {
+      const j = JSON.parse(fs.readFileSync(`data/backtest/${key}-${sym}.json`));
+      let good = 0, tried = 0;
+      for (let n = 0; n < j.trades.length; n += Math.ceil(j.trades.length / 25)) {
+        const t = Object.fromEntries(j.cols.map((k, i) => [k, j.trades[n][i]]));
+        const d = new Date(t.day.slice(0, 7) + '-15T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 3);
+        const m1 = all.filter(b => month(b.t) >= month(d.getTime() / 1000) && D.tradingDay(b.t).slice(0, 7) <= t.day.slice(0, 7));
+        const m = T.buildMarkup(key, m1, t, D.SYMBOLS[sym].tick); tried++;
+        if (m?.valid && Math.abs(m.plan.sl - t.sl) < .006 && Math.abs(m.plan.tp - t.tp) < .006 && m.rules.some(r => r.items.length)) good++;
+      }
+      ok(good === tried, `trade page ${key} ${sym}: ${good} of ${tried} sampled trades redraw`);
+    }
+  }
+  process.chdir(cwd);
+}
+// fill rules added for the tests in docs/preregistration.md
+{
+  const bar = (o, h, l, c, i) => ({ t: 1.7e9 + i * 60, o, h, l, c });
+  // the candle that reaches halfway and closes back through the entry is out at entry, not at a later open
+  const x = simulate([bar(100, 100, 100, 100, 0), bar(100, 104, 99, 99.5, 1), bar(99, 99, 98.5, 99, 2)], 0, { side: 'long', entry: 100, sl: 98, tp: 106 }, { tick: .25, minute: () => 600, manage: 'dtr' });
+  ok(x.result === 'breakeven' && x.end === 1 && x.exit === x.entry - .25, `same-candle breakeven ${JSON.stringify(x)}`);
+  ok(x.mfe === 1.67 && x.events.length === 1 && x.events[0][1] === 'be', `excursion and events are stored ${JSON.stringify(x)}`);
+  const F = await imp('fwdstats.js');
+  const lock = { sym: 'NQ', size: 'micro', risk: 300 };
+  ok(F.contracts(lock, 20000, 19900) === 1 && F.contracts(lock, 20000, 19800) === 0 && F.contracts(lock, 20000, 19970) === 5, 'ORB sizing rounds down');
+  const trades = (n, r) => Array.from({ length: n }, () => ({ outcome: { r, usd: r * 300 } }));
+  ok(F.orbReport(trades(39, .5)).status === 'running' && F.orbReport(trades(40, .05)).status === 'continue' && F.orbReport(trades(40, .049)).status === 'end', 'ORB decision at 40 trades');
+  ok(F.orbReport(trades(13, -1)).status === 'drawdown' && F.orbReport(trades(12, -1)).status === 'running', 'ORB drawdown stop past 12R');
+  const log = (grade, r, n) => Array.from({ length: n }, () => ({ grade, taken: true, outcome: { r }, void: null }));
+  ok(F.gradeReport([...log('A', 1, 25), ...log('B', 0, 24)]).verdict === null && F.gradeReport([...log('A', 1, 25), ...log('B', 0, 25)]).verdict === 'informative' && F.gradeReport([...log('A', 0, 41), ...log('B', 0, 9)]).ready === false, 'graded log reads only at 50, with 10 in each group');
+  ok(F.planError({ side: 'long', entry: 100, stop: 101, target: 105 }) && !F.planError({ side: 'short', entry: 100, stop: 101, target: 95 }), 'a plan needs its stop and target on the right sides');
 }
 // progress numbers, the review queue, tiers, onboarding, prop rules and journal flags
 {
