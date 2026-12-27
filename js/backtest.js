@@ -6,6 +6,8 @@ import { wall } from './data.js';
 import { Chart } from './chart.js';
 import { GUIDES } from './guides.js';
 import { summarize, netUsd, netR, isFlat } from './btstats.js';
+import { tradePage } from './tradepage.js';
+import { exitName } from './trademarkup.js';
 
 const KEYS = ['dtr', 'm15', 'orb', 'mslsd'], SYMS = ['NQ', 'ES', 'GC'], PAGE = 100;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -14,40 +16,84 @@ const inR = v => `${v > 0 ? '+' : ''}${v.toFixed(Math.abs(v) < 10 ? 2 : 1)}R`;
 const tone = v => (v > 0 ? 'up' : v < 0 ? 'down' : '');
 const nice = d => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
 const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0)) * 1000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} ${tz}`; };
-const EXIT = { target: 'Target', stop: 'Stop', breakeven: 'Breakeven stop', time: 'Time exit' };
+const RISK = 300; // the fixed dollar risk used to put R into money
+const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
   dtr: 'DTR’s macro is a news judgment that price data cannot supply. This test uses H4 direction in its place, so it is not a test of your macro reads. New setups 02:00 to 15:00 ET.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
-  mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). The app’s written-rule reading is used where the playbook sets no number.',
+  mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, at least 3R away. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',
 };
 const get = async f => { const r = await fetch(`data/backtest/${f}.json`); if (!r.ok) throw new Error('The backtest has not been saved on this device yet. Connect once and it stays.'); return r.json(); };
 const rows = j => j.trades.map((row, n) => ({ ...Object.fromEntries(j.cols.map((k, i) => [k, row[i]])), n }));
 
 export function backtestView(root, params) {
   if (!GUIDES[params.key] || !KEYS.includes(params.key)) return overview(root);
-  return strategy(root, params.key, params.sym);
+  return params.n ? oneTrade(root, params) : strategy(root, params.key, params.sym);
+}
+
+function oneTrade(root, { key, sym, n }) {
+  const host = h('div'), body = h('div', { class: 'loading' }, 'Loading the trade');
+  root.append(body, host);
+  let stop = null, dead = false;
+  (async () => {
+    const market = SYMS.includes(sym) ? sym : 'NQ', trades = rows(await get(`${key}-${market}`));
+    if (dead) return;
+    body.remove();
+    stop = tradePage(host, { key, sym: market, n: Math.min(trades.length, Math.max(1, +n || 1)) - 1, trades });
+  })().catch(e => { console.error(e); body.textContent = e.message; });
+  return () => { dead = true; stop?.(); };
+}
+
+const VERDICT = {
+  m15: 'M15 Pro Trend breakeven test',
+  mslsd: 'MS-LSD playbook exits test',
+};
+// The pre-registered tests (docs/preregistration.md): pass means average R is not below zero on NQ,
+// 2024 onward, at twice the costs. ES and GC are shown but do not decide.
+function testCard(key, markets) {
+  const arms = markets.NQ;
+  if (!arms) return '';
+  const passed = arms.filter(a => a.beRule !== 'shipped' || key === 'mslsd').filter(a => a.x2.check.avgR >= 0);
+  const cell = x => h('td', { class: tone(x.avgR) }, `${x.avgR > 0 ? '+' : ''}${x.avgR.toFixed(3)}`);
+  return h('div', { class: 'card' },
+    h('div', { class: 'bt-verdict' }, h('h3', {}, VERDICT[key]), h('span', { class: `bt-chip ${passed.length ? 'up' : 'down'}` }, passed.length ? 'Passed: paper trade only' : 'Failed: dropped')),
+    h('div', { class: 'bt-scroll' }, h('table', { class: 'bt-table bt-test' },
+      h('thead', {}, h('tr', {}, ['Rule', '2019–23', '2024–26', 'Trades'].map(x => h('th', {}, x)))),
+      h('tbody', {}, SYMS.filter(s => markets[s]).flatMap(s => [h('tr', { class: 'bt-group' }, h('td', { colspan: 4 }, s === 'NQ' ? 'NQ (decides)' : `${s} (shown only)`)), ...markets[s].map(a => h('tr', {}, h('td', {}, a.label), cell(a.x2.design), cell(a.x2.check), h('td', {}, String(a.x2.check.n))))])))),
+    h('p', { class: 'sub' }, 'Average R per trade after twice the normal slippage and commission. The rule was written before the run, and NQ 2024 to 2026 decides.'));
 }
 
 function overview(root) {
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading'));
-  root.append(head('Backtests', 'Every valid setup from 2019 to 2026, on each strategy’s best market. One mini contract, after costs.', '#/'), body);
-  get('summary').then(sum => {
-    body.replaceChildren(...KEYS.filter(k => sum[k]).map(k => {
-      const { best, markets } = sum[k], s = markets[best];
+  root.append(head('Backtests', 'Every valid setup from 2019 to 2026, winners and losers, each one drawn on its own chart.', '#/'), body);
+  Promise.all([get('summary'), get('summary-tests').catch(() => ({}))]).then(([sum, tests]) => {
+    body.replaceChildren(h('div', { class: 'sc-grid' }, KEYS.filter(k => sum[k]).map(k => {
+      const { markets } = sum[k];
       return h('a', { class: `card sc-${k}`, href: `#/backtest/${k}` },
-        h('h3', {}, `${GUIDES[k].name} on ${best}`), h('div', { class: `bt-total ${tone(s.usd)}` }, money(s.usd)),
-        h('p', { class: 'sub' }, `${inR(s.r)} over ${s.n.toLocaleString('en-US')} trades, ${s.win}% winners`),
-        h('p', { class: 'sub' }, SYMS.filter(x => x !== best && markets[x]).map(x => `${x} ${money(markets[x].usd)} (${inR(markets[x].r)})`).join(' · ')));
-    }), h('p', { class: 'sub' }, 'Best market means the highest total R. It was picked after seeing all three, so treat it as the flattering case.'));
+        h('h3', {}, GUIDES[k].name),
+        h('table', { class: 'bt-table' },
+          h('thead', {}, h('tr', {}, ['Market', 'Trades', 'Total', 'Per trade', `At $${RISK} risk`].map(x => h('th', {}, x)))),
+          h('tbody', {}, SYMS.filter(s => markets[s]).map(s => { const m = markets[s]; return h('tr', {}, h('td', {}, s), h('td', {}, m.n.toLocaleString('en-US')), h('td', { class: tone(m.r) }, inR(m.r)), h('td', { class: tone(m.avgR) }, `${m.avgR > 0 ? '+' : ''}${m.avgR.toFixed(3)}R`), h('td', { class: tone(m.r) }, money(m.r * RISK))); }))),
+        h('p', { class: 'sub bt-go' }, 'See every trade', icon('next', 14)));
+    })),
+    Object.keys(VERDICT).some(k => tests[k]) ? h('h2', { class: 'section' }, 'Tests run on the rules') : '',
+    ...Object.keys(VERDICT).filter(k => tests[k]).map(k => testCard(k, tests[k])),
+    h('h2', { class: 'section' }, 'Still unproven'),
+    h('ul', { class: 'plain' }, [
+      'Your own discretionary versions of these strategies. Only a graded forward log can test them.',
+      'ORB outside the years it was looked at. The forward test is there for that.',
+      'DTR’s news-based macro, and CPI and FOMC filters. The data has no news calendar.',
+    ].map(x => h('li', {}, x))),
+    h('a', { class: 'btn wide primary', href: '#/forward' }, icon('journal', 16), 'Open the forward tests'));
   }).catch(e => body.replaceChildren(h('p', {}, e.message)));
 }
 
 function strategy(root, key, wanted) {
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading seven years of trades'));
   root.append(h('div', { class: `themed sc-${key}` }, head(`${GUIDES[key].name} backtest`, 'Every setup the app’s rules marked valid, winners and losers.', '#/backtest'), body));
-  let full = null, one = null, dead = false, ask = 0;
-  const destroy = () => { dead = true; full?.destroy(); one?.destroy(); };
+  let full = null, dead = false;
+  const destroy = () => { dead = true; full?.destroy(); };
   (async () => {
     const summary = await get('summary'), best = summary[key]?.best || 'NQ';
     const sym = SYMS.includes(wanted) ? wanted : best;
@@ -57,17 +103,18 @@ function strategy(root, key, wanted) {
   })().catch(e => { console.error(e); body.replaceChildren(h('p', {}, e.message)); });
 
   function draw(best, sym, json, daily) {
-    let size = 'mini', year = 'all', page = 0, sel = null, tf = key === 'orb' ? 5 : key === 'dtr' ? 3 : 1;
+    const at = kept[key + sym] ||= { year: 'all', page: 0, size: 'mini' };
+    let { size, year, page } = at;
     const trades = rows(json), dec = sym === 'GC' ? 1 : 2, tz = state.settings.tz;
     const dayIdx = daily.index, bars = daily.days.map(d => ({ t: d.t, o: d.o, h: d.h, l: d.l, c: d.c, v: d.v }));
-    const usd = t => netUsd(t, sym, size), when = t => `${nice(t.day)} ${clock(t.t + 60, tz)}`;
-    const top = h('div'), eq = h('div'), yearsBox = h('div'), listBox = h('div'), detail = h('div');
+    const usd = t => netUsd(t, sym, size), open = t => (location.hash = `#/backtest/${key}/${sym}/${t.n + 1}`), when = t => `${nice(t.day)} ${clock(t.t + 60, tz)}`;
+    const top = h('div'), eq = h('div'), yearsBox = h('div'), listBox = h('div');
     const fullEl = h('div', { class: 'chart bt-full' });
 
     const marks = () => trades.filter(t => dayIdx.has(t.day)).map(t => ({ t, i: dayIdx.get(t.day), price: t.entry, long: t.side > 0, usd: usd(t), tone: isFlat(t) ? 'flat' : usd(t) > 0 ? 'up' : 'down' }));
     function paintMarks() {
       const list = marks();
-      full.overlays = [{ kind: 'trades', list, money, selected: sel && list.find(m => m.t === sel) }];
+      full.overlays = [{ kind: 'trades', list, money }];
       full.draw();
     }
     function totals() {
@@ -99,54 +146,30 @@ function strategy(root, key, wanted) {
     function list() {
       const shown = trades.filter(t => year === 'all' || t.day.startsWith(year)).reverse(), pages = Math.max(1, Math.ceil(shown.length / PAGE));
       page = Math.min(page, pages - 1);
+      Object.assign(at, { year, page, size });
       const chips = h('div', { class: 'chips' }, ['all', ...new Set(trades.map(t => t.day.slice(0, 4)))].map(y => h('button', { class: y === year ? 'on' : '', onclick: () => { year = y; page = 0; list(); } }, y === 'all' ? 'All years' : y)));
       const flip = (d, label) => h('button', { class: 'btn small', disabled: page + d < 0 || page + d >= pages, onclick: () => { page += d; list(); listBox.scrollIntoView(); } }, label);
       listBox.replaceChildren(chips,
-        h('p', { class: 'sub' }, `${shown.length.toLocaleString('en-US')} trades, newest first. Tap one to see it on the chart.`),
-        h('div', { class: 'list' }, shown.slice(page * PAGE, (page + 1) * PAGE).map(t => h('button', { class: `row bt-row${t === sel ? ' on' : ''}`, onclick: () => select(t, true) },
-          h('div', { class: 'grow' }, h('div', { class: 'title' }, `${t.side > 0 ? 'Long' : 'Short'} · ${when(t)}`), h('div', { class: 'sub' }, `${t.entry.toFixed(dec)} to ${t.exit.toFixed(dec)} · ${EXIT[t.result] || t.result}`)),
+        h('p', { class: 'sub' }, `${shown.length.toLocaleString('en-US')} trades, newest first. Tap one to see it marked up on the chart.`),
+        h('div', { class: 'list' }, shown.slice(page * PAGE, (page + 1) * PAGE).map(t => h('button', { class: 'row bt-row', onclick: () => open(t) },
+          h('div', { class: 'grow' }, h('div', { class: 'title' }, `${t.side > 0 ? 'Long' : 'Short'} · ${when(t)}`), h('div', { class: 'sub' }, `${t.entry.toFixed(dec)} to ${t.exit.toFixed(dec)} · ${exitName(t)}`)),
           h('div', { class: `bt-pnl ${tone(usd(t))}` }, money(usd(t)), h('div', { class: 'sub' }, inR(netR(t, sym, size))))))),
         pages > 1 ? h('div', { class: 'actions' }, flip(-1, 'Newer'), h('span', { class: 'sub' }, `Page ${page + 1} of ${pages}`), flip(1, 'Older')) : '');
     }
-    async function trade() {
-      const t = sel, mine = ++ask;
-      one?.destroy(); one = null;
-      if (!t) return detail.replaceChildren(h('p', { class: 'sub' }, 'Tap a marker on the chart above, or a row below, to open that trade candle by candle.'));
-      const el = h('div', { class: 'chart bt-one' }), u = usd(t);
-      const step = (d, label) => h('button', { class: 'btn small', disabled: !trades[t.n + d], onclick: () => select(trades[t.n + d]) }, label);
-      detail.replaceChildren(h('div', { class: `banner ${u >= 0 ? 'up' : 'down'}` }, h('strong', {}, `${money(u)} (${inR(netR(t, sym, size))})`), h('span', {}, ` ${t.side > 0 ? 'Long' : 'Short'}, ${when(t)}`)),
-        h('p', { class: 'sub' }, `Entry ${t.entry.toFixed(dec)} · stop ${t.sl.toFixed(dec)} · target ${t.tp.toFixed(dec)} · out ${t.exit.toFixed(dec)} (${EXIT[t.result] || t.result})${t.partial ? ' · half taken at the halfway point, so dollars are the average per contract' : ''}`),
-        seg([[1, '1m'], [3, '3m'], [5, '5m'], [15, '15m']], tf, v => { tf = v; trade(); }), el,
-        h('div', { class: 'actions' }, step(-1, 'Previous trade'), step(1, 'Next trade')));
-      const m1 = await D.loadWindow(sym, t.day, 1);
-      if (dead || mine !== ask) return;
-      const all = D.aggregate(m1, tf), find = x => { let lo = 0, hi = all.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (all[m].t <= x) lo = m; else hi = m - 1; } return lo; };
-      const a = find(t.t), z = find(t.tExit), from = Math.max(0, a - 90), view = all.slice(from, z + 40);
-      one = new Chart(el, { decimals: dec, tz });
-      one.tfSec = tf * 60; one.bars = view;
-      one.lines = [{ key: 'entry', from: a - from, price: t.entry, color: '#7d8799', label: 'Entry', fit: true }, { key: 'sl', price: t.sl, color: '#d65a68', label: 'Stop', fit: true, dash: true }, { key: 'tp', price: t.tp, color: '#2aa57c', label: 'Target', fit: true, dash: true }];
-      one.overlays = [{ kind: 'focus', i: a - from, label: 'In' }, { kind: 'focus', i: z - from, label: `Out ${money(u)}` }];
-      one.bw = Math.max(2.5, Math.min(12, one.pw / (Math.min(view.length, (z - a) + 110) + 4))); one.offset = Math.max(2, view.length - 1 - (z - from) - 25); one.draw();
-    }
-    function select(t, scroll) {
-      sel = t; paintMarks(); trade(); list();
-      if (scroll) detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
     body.replaceChildren(
       seg(SYMS.map(s => [s, s === best ? `${s} (best)` : s]), sym, v => (location.hash = `#/backtest/${key}/${v}`)),
-      seg([['mini', `1 ${D.SYMBOLS[sym].mini.code}`], ['micro', `1 ${D.SYMBOLS[sym].micro.code}`]], size, v => { size = v; totals(); paintMarks(); trade(); list(); }),
+      seg([['mini', `1 ${D.SYMBOLS[sym].mini.code}`], ['micro', `1 ${D.SYMBOLS[sym].micro.code}`]], size, v => { size = v; totals(); paintMarks(); list(); }),
       top, eq,
       h('h2', { class: 'section' }, 'Every setup on the chart'),
       h('p', { class: 'sub' }, 'Daily candles. Up triangles are longs, down triangles are shorts; green made money, red lost, gray got out at breakeven. Pinch or scroll to zoom in and each day’s profit and loss appears.'),
       fullEl,
       h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: () => full.fitAll() }, 'Full history'), h('button', { class: 'btn small', onclick: () => { full.manual = null; full.bw = 16; full.offset = 2; full.draw(); } }, 'Zoom to recent')),
-      h('h2', { class: 'section' }, 'One trade'), detail,
+      h('h2', { class: 'section' }, 'Trade by trade'), h('div', { class: 'actions' }, h('button', { class: 'btn primary', disabled: !trades.length, onclick: () => open(trades[trades.length - 1]) }, 'Latest trade, marked up'), h('button', { class: 'btn', disabled: !trades.length, onclick: () => open(trades[0]) }, 'Start from the first')),
       h('h2', { class: 'section' }, 'Year by year'), yearsBox,
       h('h2', { class: 'section' }, 'All trades'), listBox,
       h('h2', { class: 'section' }, 'How to read this'),
       h('ul', { class: 'plain' }, [NOTES[key],
-        'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. One position at a time, out by 16:00 ET.',
+        'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. If the candle that moves the stop to entry also closes back through it, the trade is out at entry. One position at a time, out by 16:00 ET.',
         'Trade drills only keep moments that went on to win. This page keeps everything, so its win rate is the one to believe.',
         'These are fixed rules run over past, unadjusted data. It is not your live trading and not a promise about the future.'].map(x => h('li', {}, x))));
 
@@ -156,9 +179,9 @@ function strategy(root, key, wanted) {
       const reach = Math.max(1, Math.round(7 / full.bw));
       const near = trades.filter(t => Math.abs((dayIdx.get(t.day) ?? -1e9) - i) <= reach);
       near.sort((a, b) => Math.hypot((dayIdx.get(a.day) - i) * full.bw, full.y(a.entry) - full.y(price)) - Math.hypot((dayIdx.get(b.day) - i) * full.bw, full.y(b.entry) - full.y(price)));
-      if (near[0]) select(near[0], true);
+      if (near[0]) open(near[0]);
     };
-    totals(); paintMarks(); trade(); list();
+    totals(); paintMarks(); list();
     requestAnimationFrame(() => full?.fitAll());
   }
   return destroy;

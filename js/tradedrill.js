@@ -401,7 +401,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     if (res.result === 'unfilled') return { title: 'Not filled', cls: '', big: '0R', small: 'Price never reached your entry, so there was no trade.' };
     const spec = sym$(q.sym).micro, risk = Math.abs(res.entry - q.sl), max = state.settings.account * state.settings.riskPct / 100;
     const size = Math.max(1, Math.floor(max / (risk * spec.point))), usd = res.r * risk * spec.point * size;
-    const title = res.result === 'breakeven' ? 'Breakeven' : res.r > 0 ? 'You won' : res.r < 0 ? 'You lost' : 'Flat';
+    const title = res.result === 'breakeven' && res.r < 1 ? 'Breakeven' : res.r > 0 ? 'You won' : res.r < 0 ? 'You lost' : 'Flat';
     const how = { target: 'Target hit', stop: 'Stop hit', breakeven: 'Stopped at entry', time: 'Still open at the cut-off, closed there' }[res.result];
     const fees = state.settings.costs === false ? 0 : 2 * spec.fee * size;
     return { title, cls: res.r > 0 ? 'up' : res.r < 0 ? 'down' : '', big: r2(res.r), small: `${how}. ${money(usd - fees)} on ${size} ${spec.code}, ${fees ? `after $${fees.toFixed(0)} commissions and 1 tick slippage` : 'with no costs counted'}.` };

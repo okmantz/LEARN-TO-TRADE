@@ -18,9 +18,9 @@ import { dueItems } from './metrics.js';
 import { routineStreak } from './routine.js';
 import { TAUGHT } from './manage.js';
 
-const sniperCard = () => h('a', { class: 'sniper-card', href: '#/practice/sniper' },
+const sniperCard = () => h('a', { class: 'card choice-card sniper-card tone-violet', href: '#/practice/sniper' },
   h('h3', {}, 'DTR Sniper'), h('p', {}, 'A real setup plays candle by candle. Pull the trigger at the right moment, or stand aside.'),
-  h('span', { class: 'reticle' }, icon('target', 58)));
+  h('span', { class: 'big-icon' }, h('span', { class: 'reticle' }, icon('target', 32))));
 
 export function home(root) {
   const d = state.days[today()] || { drill: 0, ok: 0, replay: 0 }, goal = state.profile.goal || 20;
@@ -83,7 +83,8 @@ export function practice(root, params) {
     sniperCard(),
     choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.graded ? `${s.read}% correct reads (n=${s.graded})` : s.trades ? `${s.trades} trades taken` : 'Start here', 'Market structure', 'chart'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills and mixed sets`, 'Liquidity', 'target'),
-    choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026', 'Strategy tools', 'play'));
+    choice('#/replay', 'Market replay', 'A full session one candle at a time, with orders, a position and prop evaluation rules.', 'NQ, ES and gold, 2019 to 2026', 'Strategy tools', 'play'),
+    choice('#/forward', 'Forward tests', 'Log graded setups and ORB trades as they happen, with the pass and fail lines written in advance.', 'The part a backtest cannot tell you', 'Risk', 'journal'));
 }
 
 let manifest;

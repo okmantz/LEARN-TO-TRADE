@@ -6,8 +6,9 @@ export const netUsd = (t, sym, size = 'mini') => { const s = SYMBOLS[sym][size];
 // the same result in R: net of commissions, divided by the dollars risked to the stop
 export const netR = (t, sym, size = 'mini') => netUsd(t, sym, size) / (t.risk * SYMBOLS[sym][size].point);
 
-// stopped at the entry price: costs a tick and commissions, not a full stop
-export const isFlat = t => t.result === 'breakeven' && !t.partial;
+// stopped at the entry price: costs a tick and commissions, not a full stop. A trailed stop that locked
+// in points is a win, not a flat trade.
+export const isFlat = t => t.result === 'breakeven' && !t.partial && !(t.pts > 0);
 
 export function summarize(trades, sym, size = 'mini') {
   let usd = 0, r = 0, wins = 0, losses = 0, be = 0, gain = 0, loss = 0, peak = 0, dd = 0, peakR = 0, ddR = 0, run = 0, worstRun = 0;

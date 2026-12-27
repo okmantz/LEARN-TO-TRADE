@@ -5,7 +5,7 @@ import { SETUPS, market, analyze, macroOf, pt } from './setups.js';
 import { playModel } from './outcome.js';
 
 const WINDOWS = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: [120, 900], sweep: [120, 900], fvg: [120, 900], ob: [120, 900] };
-export const won = x => x.result === 'target' || (x.result === 'stop' && x.r >= 1);
+export const won = x => x.result === 'target' || ((x.result === 'stop' || x.result === 'breakeven') && x.r >= 1);
 
 export async function freshMoment(key, cls, seen, budget = 2500) {
   const stop = Date.now() + budget, [from, to] = WINDOWS[key], tf = SETUPS[key].tf;

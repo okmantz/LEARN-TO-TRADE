@@ -460,7 +460,7 @@ export class Chart {
     c.restore();
     for (const l of this.lines) {
       let y = Math.round(this.y(l.price)) + .5;
-      if (y < 0 || y > ph) { if (!l.drag) continue; y = clamp(y, 9, ph - 9); }
+      if (y < 0 || y > ph) { if (!l.drag && !l.pin) continue; y = clamp(y, 9, ph - 9); }
       c.strokeStyle = l.color; c.setLineDash(l.dash ? [5, 4] : []); c.lineWidth = l.drag ? 1.5 : 1; c.beginPath(); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
       c.textAlign = 'left';
       if (l.label) {
@@ -564,15 +564,31 @@ export class Chart {
       const x1 = X(o.from) - this.bw / 2, x2 = o.to === undefined ? this.pw : X(o.to) + this.bw / 2;
       c.globalAlpha = .14; c.fillRect(x1, Y(o.top), x2 - x1, Y(o.bot) - Y(o.top)); c.globalAlpha = .9; c.strokeRect(x1 + .5, Y(o.top) + .5, x2 - x1, Y(o.bot) - Y(o.top));
       if (o.label) {
-        const lx = Math.max(4, x1 + 2), ly = Math.max(9, Y(o.top) - 9), wd = c.measureText(o.label).width + 10;
+        const wd = c.measureText(o.label).width + 10, lx = Math.max(4, Math.min(x1 + 2, this.pw - wd - 2)), ly = Math.max(9, Y(o.top) - 9);
         c.fillStyle = C.bg; c.globalAlpha = .85; c.beginPath(); c.roundRect(lx, ly - 8, wd, 16, 8); c.fill(); c.globalAlpha = 1; c.strokeStyle = col; c.stroke(); c.fillStyle = col; c.textAlign = 'left'; c.fillText(o.label, lx + 5, ly);
       }
     } else if (o.kind === 'band') {
       c.globalAlpha = .08; c.fillRect(X(o.from) - this.bw / 2, 0, X(o.to) - X(o.from) + this.bw, this.ph); c.globalAlpha = .8;
       if (o.label) { c.textAlign = 'left'; c.fillText(o.label, X(o.from), this.ph - 8); }
     } else if (o.kind === 'seg') {
-      c.setLineDash(o.dash ? [4, 3] : []); c.beginPath(); c.moveTo(X(o.from), Y(o.price)); const full = o.to === undefined ? this.pw : X(o.to), x2 = X(o.from) + (full - X(o.from)) * grow; c.lineTo(x2, Y(o.price)); c.stroke(); c.setLineDash([]);
+      c.setLineDash(o.dash ? [4, 3] : []); c.lineWidth = o.thick ? 2.5 : 1; c.beginPath(); c.moveTo(X(o.from), Y(o.price)); const full = o.to === undefined ? this.pw : X(o.to), x2 = X(o.from) + (full - X(o.from)) * grow; c.lineTo(x2, Y(o.price)); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
       if (o.label) { c.textAlign = 'right'; this.label(c, o.label, x2 - 2, Y(o.price) - 8); }
+    } else if (o.kind === 'arrow') {
+      // an exact fill or event: the tip touches the price, the label sits away from the candle
+      if (!this.bars[o.i]) return;
+      const x = X(o.i), y = Y(o.price), d = o.up ? 1 : -1;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x - 6, y + 10 * d); c.lineTo(x + 6, y + 10 * d); c.closePath(); c.fill();
+      c.strokeStyle = C.bg; c.lineWidth = 1.5; c.stroke(); c.lineWidth = 1;
+      if (o.label) {
+        const wd = c.measureText(o.label).width + 12; let ly = y + 21 * d;
+        const lx = clamp(x - wd / 2, 2, this.pw - wd - 2);
+        // step further out until the pill does not cover another one
+        for (let k = 0; k < 6 && this.placed.some(p => Math.abs(p.y - ly) < 17 && lx < p.x && lx + wd > p.x - p.w); k++) ly += 17 * d;
+        ly = clamp(ly, 9, this.ph - 9);
+        this.placed.push({ x: lx + wd, y: ly, w: wd });
+        c.fillStyle = C.bg; c.globalAlpha = .9; c.beginPath(); c.roundRect(lx, ly - 8, wd, 16, 8); c.fill(); c.globalAlpha = 1;
+        c.strokeStyle = col; c.stroke(); c.fillStyle = col; c.textAlign = 'left'; c.fillText(o.label, lx + 6, ly);
+      }
     } else if (o.kind === 'mark') {
       if (!this.bars[o.i]) { c.globalAlpha = 1; return; }
       const up = o.pos !== 'below', y = up ? Y(this.bars[o.i].h) - 10 : Y(this.bars[o.i].l) + 10, x = X(o.i);

@@ -10,6 +10,7 @@ import { sniperView } from './sniper.js';
 import { tradeHub, tradeRun } from './tradedrill.js';
 import { download } from './offline.js';
 import { backtestView } from './backtest.js';
+import { forwardView } from './forward.js';
 import { startView, stepView, guidedView } from './journey.js';
 import { placementView } from './drills.js';
 import { pathKey, status, action, markRead } from './path.js';
@@ -47,7 +48,8 @@ function parse() {
   if (name === 'step') return { view: stepView, tab: '', params: { key: a, id: b }, bare: true };
   if (name === 'guided') return { view: guidedView, tab: 'practice', params: { key: a }, bare: true };
   if (name === 'placement') return { view: m => placementView(m, a), tab: '', full: true, params: {} };
-  if (name === 'backtest') return { view: backtestView, tab: 'practice', bare: true, params: { key: a, sym: b } };
+  if (name === 'backtest') return { view: backtestView, tab: 'practice', bare: true, params: { key: a, sym: b, n: c } };
+  if (name === 'forward') return { view: forwardView, tab: 'practice', bare: true, params: { page: a } };
   if (name === 'search') return { view: searchView, tab: 'learn', params: {} };
   if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a, n: b } };
   if (name === 'replay') return { view: replayView, tab: 'practice', full: a === 'run', params: a === 'level' ? { level: b } : a === 'strategy' ? { strategy: b } : { id: a } };
