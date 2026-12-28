@@ -914,17 +914,17 @@ body.noscroll #nav{display:none}
 .tp-result .tp-facts strong{color:var(--text)}
 .tv-which .tv-date{width:11.5em}
 
-/* ---- the stage: premium candles at the top, fading into a solid floor ---- */
-body::before{content:"";position:absolute;left:0;right:0;top:0;height:460px;pointer-events:none;z-index:-1;
-  background:url(../img/backdrop.svg) center top/cover no-repeat;opacity:.34;
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 38%,rgba(0,0,0,.14) 70%,transparent 96%);mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 38%,rgba(0,0,0,.14) 70%,transparent 96%)}
-body::after{content:"";position:absolute;left:0;right:0;top:0;height:520px;pointer-events:none;z-index:-2;
-  background:radial-gradient(820px 360px at 68% -8%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 72%),
-    radial-gradient(620px 320px at 8% -10%,color-mix(in srgb,var(--violet) 11%,transparent),transparent 72%)}
+/* ---- the stage: one fixed scene behind everything. It never scrolls with the page. ---- */
+body::before{content:"";position:fixed;inset:0;height:100lvh;pointer-events:none;z-index:-2;background:url(../img/bg.svg) center/cover no-repeat}
+/* a soft veil so text stays easy to read over the scene */
+body::after{content:"";position:fixed;inset:0;height:100lvh;pointer-events:none;z-index:-1;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 12%,transparent),color-mix(in srgb,var(--bg) 34%,transparent) 55%,color-mix(in srgb,var(--bg) 52%,transparent))}
 body{position:relative;min-height:100dvh}
-[data-theme=light] body::before{opacity:.16}
-[data-theme=blacktie] body::before{opacity:.13;filter:grayscale(.85) sepia(.3)}
-body.full::before,body.full::after{display:none}
+[data-theme=light] body::before{opacity:.22}
+[data-theme=light] body::after{background:color-mix(in srgb,var(--bg) 35%,transparent)}
+[data-theme=blacktie] body::before{opacity:.3;filter:grayscale(.85) sepia(.35)}
+body.full::before{opacity:.4}
+[data-theme=light] body.full::before{opacity:.12}
 #view.enter{animation:view-in .26s var(--ease) backwards}
 
 /* ---- breathing room between the big cards ---- */
@@ -934,7 +934,7 @@ body.full::before,body.full::after{display:none}
 #view>.searchlink{margin-top:20px!important}
 .sc-grid{margin-bottom:16px}
 .card,.list,.ledger,.steps,.tile,.sc{border-color:color-mix(in srgb,var(--text) 11%,transparent)}
-.card,.list,.ledger,.steps{background-color:color-mix(in srgb,var(--surface) 90%,transparent)}
+.card,.list,.ledger,.steps{background-color:color-mix(in srgb,var(--surface) 84%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .card{margin-bottom:14px}
 .card.tone-violet{border-color:color-mix(in srgb,var(--violet) 40%,transparent)}
 .tile-grid{gap:14px}
@@ -1006,3 +1006,7 @@ body.full #view{padding-top:calc(env(safe-area-inset-top) + 24px)}
 @media (min-width:900px){ #nav a:not(.brand){padding:11px 14px;border-radius:12px} }
 /* on a phone the install button steps out of the way once you scroll, so it never covers a control */
 @media (max-width:899px){ #dock{transition:opacity .2s,transform .2s} body.scrolled #dock{opacity:0;transform:translateY(12px);pointer-events:none} }
+
+/* marking and logging */
+.tool.log{color:var(--accent)}
+.tools .tool{flex:1 0 46px}
