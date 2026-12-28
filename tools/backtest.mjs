@@ -12,11 +12,12 @@ import { gunzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { decodeMonth, SYMBOLS, etMin, tradingDay, bucketKey } from '../js/data.js';
+import { decodeMonth, SYMBOLS, etOffset, etMin, tradingDay, bucketKey } from '../js/data.js';
 import { market, analyze, macroOf, pt, SETUPS } from '../js/setups.js';
 import * as E from '../js/engine.js';
 import { playModel } from '../js/outcome.js';
-import { createDTR } from '../js/dtr.js';
+import { createDTR, zoneHistory } from '../js/dtr.js';
+import { gradeOf } from '../js/grade.js';
 import { summarize, netUsd } from '../js/btstats.js';
 
 export const KEYS = ['dtr', 'm15', 'orb', 'mslsd'];
@@ -86,16 +87,31 @@ export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true
   return out;
 }
 
-// DTR: each entry the streaming machine confirms on a closed candle is one signal. A trade the daily
-// trend (the macro stand-in) opposes is not taken, as the handbook requires macro alignment.
+// DTR: each resting limit the streaming machine sees filled is one signal. The bar index is the one
+// before the fill, so the fill model places the order there and fills it on the next candle. No trade is
+// dropped for a macro reason: the daily trend is only recorded on the trade.
 function dtrSignals(sym, m1, { from, to, skip }) {
   const M = createDTR(SYMBOLS[sym].tick), out = [], z3 = z => [z.t, z.o, z.c];
   for (let i = 0; i < to; i++) for (const f of M.push(m1[i])) {
-    if (i < from || f.macro < 0 || skip.has(tradingDay(m1[i].t))) continue;
-    out.push([i, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
-      { h4: f.h4, tap: f.tapT, tpT: f.tpT, zone: z3(f.zone), others: f.others.map(z3), leg: [f.leg.t0, f.leg.t1, f.leg.o, f.leg.c, f.leg.origin, 0], style: f.style, phase: f.phase, macro: f.macro, tpw: f.tpWhat }]);
+    if (i <= from || skip.has(tradingDay(m1[i].t))) continue;
+    out.push([i - 1, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
+      { h4: f.h4, tap: f.tapT, tpT: f.tpT, zone: z3(f.zone), others: f.others.map(z3), leg: [f.leg.t0, f.leg.t1, f.leg.o, f.leg.c, f.leg.origin, 0], style: f.style, phase: f.phase, macro: f.macro, tpw: f.tpWhat,
+        placed: f.placed, facts: f.facts, ...gradeOf(f.facts, etMin(m1[i].t)) }]);
   }
   return out;
+}
+
+// Every zone ever marked, with what was traded from it, as a spreadsheet.
+export function zoneLedger(sym, m1, trades) {
+  const by = new Map();
+  for (const t of trades) { const k = t[15]?.zone?.[0]; if (k) (by.get(k) || by.set(k, []).get(k)).push(t); }
+  const stamp = t => new Date((t + etOffset(t)) * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const rows = zoneHistory(m1).map(z => {
+    const list = by.get(z.t) || [];
+    return [stamp(z.t), z.s > 0 ? 'buy' : 'sell', z.o, z.c, r2(z.mid), z.end ? stamp(z.end) : 'still live', list.length,
+      list.map(t => t[15].grade).join(' '), list.map(t => `${t[11]} ${t[7]} ${r2(t[8] / t[9])}R`).join('; ')].join(',');
+  });
+  return ['candle_time_ET,side,body_open,body_close,midpoint,zone_ended_ET,trades,grades,results', ...rows].join('\n') + '\n';
 }
 
 // Plays the setups in order, one open position at a time. `opts` picks a test variant and slippage in ticks.
@@ -104,7 +120,7 @@ export function execute(key, sym, m1, sigs, { beRule = 'shipped', slipTicks = 1 
   let busy = -1;
   for (const [i, side, plan, meta = null] of sigs) {
     if (i <= busy) continue;
-    const x = playModel(key, m1, i, side, plan, tick, pt, { beRule, slip: tick * slipTicks });
+    const x = playModel(key, m1, i, side, plan, tick, pt, { beRule, slip: tick * slipTicks, resting: key === 'dtr' });
     if (x.result === 'unfilled' || x.entry === null) continue;
     busy = x.end;
     const dir = side === 'long' ? 1 : -1, tp = plan.tp;
@@ -140,6 +156,7 @@ function job(key, sym) {
   const sigs = signals(key, sym, m1, { skip }), trades = execute(key, sym, m1, sigs);
   mkdirSync(`${OUT}/tests`, { recursive: true });
   writeFileSync(`${OUT}/${key}-${sym}.json`, JSON.stringify({ key, sym, from: tradingDay(m1[0].t), to: tradingDay(m1[m1.length - 1].t), cols: COLS, trades }));
+  if (key === 'dtr') writeFileSync(`${OUT}/dtr-zones-${sym}.csv`, zoneLedger(sym, m1, trades));
   if (ARMS[key]) {
     const arms = ARMS[key].map(([beRule, label]) => ({ beRule, label,
       x1: sliceStats(objects(execute(key, sym, m1, sigs, { beRule })), sym, 1),
