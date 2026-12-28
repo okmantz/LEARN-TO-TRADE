@@ -191,7 +191,7 @@ export function identifyView(conceptId, tf = 15) {
 
 // ---- run a strategy's checklist yourself on a real chart ----
 // the timeframe each rule is read on
-export const RULE_TF = { orb: { range: 5, trend: 1440, colour: 15, break: 5, chase: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, tap: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1, tap: 1, room: 15 }, dtr: { h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3, room: 30 } };
+export const RULE_TF = { orb: { range: 5, trend: 1440, colour: 15, break: 5, chase: 5 }, mslsd: { trend: 240, zone: 15, sweep: 5, choch: 1, tap: 1, asia: 1, room: 15 }, m15: { trend: 15, window: 15, poi: 5, trigger: 1, tap: 1, room: 15 }, dtr: { macro: 240, h4: 240, mid: 30, disp: 3, retrace: 3, valid: 3, close: 3, room: 30 } };
 
 export function decideView(key, { coach = false } = {}) {
   const view = lessonChart(), tfs = h('div', { class: 'tfs' }), panel = h('div', { 'aria-live': 'polite' }), cap = h('p', { class: 'sub' });
@@ -212,10 +212,10 @@ export function decideView(key, { coach = false } = {}) {
     ask();
   }
   function paint(tf, to = q.cur) {
-    const chart = view.chart; q.tf = tf;
+    const chart = view.chart, at = tf !== q.tf ? chart.anchor() : null; q.tf = tf;
     [...tfs.children].forEach(b => b.classList.toggle('on', +b.dataset.tf === tf));
-    chart.bars = D.aggregate(q.m1, tf, Math.max(0, q.cur - Math.max(2500, tf * 200)), to + 1); chart.tfSec = tf * 60;
-    chart.resetView(64); chart.overlays = place(chart, ov); chart.lines = lines; chart.draw();
+    chart.bars = D.aggregate(q.m1, tf, 0, to + 1); chart.tfSec = tf * 60;
+    chart.resetView(64); chart.keepAt(at); chart.overlays = place(chart, ov); chart.lines = lines; chart.draw();
   }
   const side = () => (q.side === 'long' ? 'buy' : 'sell');
   function ask() {

@@ -27,8 +27,9 @@ export function chartBox(m, { tfs = [1, 5, 15, 60], tf = 5, marks = true, hideDa
   function paint(nextTf = cur, nextTo = to, reset = false) {
     cur = nextTf; to = nextTo;
     [...tfRow.children].forEach(b => b.classList.toggle('on', +b.dataset.tf === cur));
-    chart.bars = D.aggregate(m.m1, cur, Math.max(0, to - Math.max(3000, cur * 300)), to + 1); chart.tfSec = cur * 60;
-    if (reset) chart.resetView(56);
+    const at = reset ? chart.anchor() : null;
+    chart.bars = D.aggregate(m.m1, cur, 0, to + 1); chart.tfSec = cur * 60;
+    if (reset) { chart.resetView(56); chart.keepAt(at); }
     chart.overlays = place(chart, [...(marks && cur <= 30 ? sessionMarks(m.m1, to) : []), ...over]); chart.lines = lines; chart.draw();
   }
   tfRow.append(...tfs.map(v => h('button', { 'data-tf': v, onclick: () => paint(v, to, true) }, D.TFS.find(x => x[0] === v)[1])));

@@ -2,11 +2,11 @@
 // Textbook governs; desk/Owen account rules are labeled as such, never as textbook.
 export const BRUSHUP = {
   dtr: {
-    recap: 'Box a big M30 candle and mark its body midpoint. Price leaves, then comes back. An M3 leg of 2.5 ATR or more pushes away from the midpoint: rest a limit at its 0.50. Stop just past the leg origin, target M30 liquidity paying at least 1R, stop to entry halfway. H4 structure grades it A or B.',
-    checklist: ['M30 body is 1.4 ATR+, 2.4 times usual, 47%+ of range', 'Price left by three quarters of a body and came back to the midpoint', 'M3 leg of 2.5 ATR or more, measured body to body', 'Limit at 0.50; stop 2 ticks past the leg origin', 'Target pays at least 1R; halfway price noted', 'H4 grade noted'],
-    traps: ['Entering because price arrived at the midpoint', 'Chasing a leg that never retraced to 0.50', 'Fib from wicks, or using 0.618/0.786', 'A third try on the same box'],
-    example: 'M30 bullish body 100 to 110, midpoint 105. Price runs to 130, then returns to 105 and wicks 104. An M3 leg runs body 105 to 113: 0.50 is 109. Limit 109, stop 103.5, target the 122 swing (2.4R), stop to entry at 115.5.',
-    source: 'DTR Handbook and textbook for the structure of the method; numeric thresholds and the resting limit are measured from marked charts. See the DTR rulebook.',
+    recap: 'Macro picks the side. H4 gives the phase. A big M30 body midpoint gives the place, and it stays until a close beyond the candle open. Price leaves, comes back, and an M3 displacement pushes away. Retrace to its 0.50, wait for the candle to CLOSE, then enter. Stop past the completed retracement, take the nearest realistic objective, stop to entry halfway.',
+    checklist: ['Macro stated; news read against expectations', 'H4 phase: delivering, retracing or resuming', 'Price left a big M30 midpoint and came back (hours or days)', 'Clean M3 displacement, body to body', 'Completed rejection, reclaim or direct-touch candle at 0.50', 'Not chasing; target realistic and pays 1R+; halfway noted'],
+    traps: ['Entering because price touched a level before the candle closed', 'Chasing a move that already left 0.50', 'Fib from wicks, or using 0.618/0.786', 'A far target because the ratio looks good'],
+    example: 'Macro bullish. M30 body 100 to 110, midpoint 105. Price runs to 130, returns days later and wicks 104. M3 displaces body 105 to 113: 0.50 is 109. Price dips to 108.75 and closes 109.5, a rejection. Enter 109.5, stop under the rejection candle, take the nearest realistic high.',
+    source: 'DTR Handbook and textbook for the sequence. Numeric thresholds (candle size, leg size, target reach) are the app’s own. See the DTR rulebook.',
   },
   m15: {
     recap: 'M15 trend is the bias: a close through the protected swing is a change of character and flips it. Area of interest = one of the named session setups: a session liquidity sweep, or New York back at a London Strong POI. Weak POI (OB without BOS), broad cluster and No POI do not qualify; an FVG alone is an entry zone, not the POI. Trigger: M1 CHoCH or BOS aligned with M15, then a pullback into the M1 OB/FVG it left. Target the nearest untaken liquidity: 1:3 is the aim, 1:1 the floor. BE after the entry swing breaks; close 50% at 50% of target.',

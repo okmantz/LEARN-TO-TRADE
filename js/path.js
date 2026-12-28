@@ -23,10 +23,10 @@ const finish = key => [
 export const PATHS = {
   dtr: [
     trend([]),
-    skill('h4', 'Macro and the H4 phase', 'Macro picks the side. H4 says whether price is delivering or still pulling back.', ['State the macro in one sentence first.', 'A supporting H4 candle means delivering or resuming. Candles against the macro mean retracing.'], concept('macro'), ['dtr-h4'], ['h4'], ['h4', 'macro']),
+    skill('h4', 'Macro and the H4 phase', 'Macro picks the side. H4 says whether price is delivering or still pulling back.', ['State the macro in one sentence first. No view, no trade.', 'A supporting H4 candle means delivering or resuming. Candles against the macro mean retracing.'], concept('macro'), ['dtr-h4'], ['h4'], ['h4', 'macro']),
     skill('mid', 'M30 body midpoints', 'This is the only place DTR looks for a trade.', ['Pick a significant M30 candle that agrees with the macro.', 'Midpoint = (open + close) / 2. Wicks are left out.'], concept('midpoint'), ['dtrmid'], ['mid'], ['mid']),
     skill('disp', 'M3 displacement', 'It shows force in your direction at the location.', ['Large bodies, little overlap, moving away from the origin.', 'A structure break adds confidence but is not required.'], concept('displacement'), ['tap-displacement'], ['disp'], ['disp']),
-    skill('half', 'The 0.50 retracement and rejection', 'This is the entry. No retracement, no trade.', ['Measure body extreme to body extreme.', 'Wait for the touch or rejection candle to CLOSE.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr50', 'draw-half', 'dtr-valid'], ['retrace', 'valid'], ['retrace', 'valid']),
+    skill('half', 'The 0.50 retracement and the close', 'This is the entry. No retracement, no trade.', ['Measure body extreme to body extreme.', 'Wait for the touch or rejection candle to CLOSE.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr50', 'draw-half', 'dtr-valid'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
     { ...risk(['stop-tight', 'stop-wide', 'room']), drills: ['dtrbe', 'size'], rules: ['room'], title: 'Stop, target and halfway rule' },
     rulesStep('dtr'), ...finish('dtr')],
   m15: [

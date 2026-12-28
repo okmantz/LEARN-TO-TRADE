@@ -333,7 +333,7 @@ function sessionSetup(mk, long, m5) {
 // normal range and twice the usual body of the last several days) or one of a strong pair. The level stays on the chart for up to
 // DTR_AGE M30 candles (about three weeks) until price returns to it or an M30 candle closes back through
 // the whole candle.
-const DTR_AGE = 1200, DTR_HOLD = 6 * 3600;
+const DTR_AGE = 1200;
 export const bigCandles = once(bars => {
   const a = E.atr(bars), out = [], body = b => Math.abs(b.c - b.o);
   let sum = 0;
@@ -389,47 +389,44 @@ function dtrAt(mk) {
   for (let i = mk.cur; i >= 0 && i > mk.cur - 3; i--) if (etMin(mk.m1[i].t) % 3 === 2) return states.get(i) || [];
   return [];
 }
-const nearEnough = (mk, x) => {
-  const o = x.order, s = x.side;
-  if (!o) return false;
-  const away = (mk.price - o.entry) * s;
-  return away >= 0 && away <= .3 * Math.abs(x.leg.c - x.leg.o);
-};
-// The zone in play for one side: a live order first, then a ready leg, then the biggest candle.
+// The zone in play for one side: a confirmed order first, then a touched leg, a ready leg, the biggest candle.
 export function dtrZone(mk, side) {
-  const s = side === 'long' ? 1 : -1, rank = x => (nearEnough(mk, x) ? 2 : x.leg ? 1 : 0);
+  const s = side === 'long' ? 1 : -1, rank = x => (x.order ? 3 : x.touched ? 2 : x.leg ? 1 : 0);
   return dtrAt(mk).filter(x => x.side === s).sort((a, b) => rank(b) - rank(a) || b.size - a.size)[0] || null;
 }
 
-// The DTR macro is fundamental and cannot be read offline. Drills state one that agrees with the M30
-// level price has just returned to; with both sides in play the H4 structure decides.
+// The macro is fundamental and cannot be read offline. Drills state one: the side with a confirmed
+// entry, otherwise the side the daily trend does not oppose.
 export function macroOf(mk) {
   const l = dtrZone(mk, 'long'), s = dtrZone(mk, 'short');
   if (!l && !s) return null;
   if (!s) return 'long';
   if (!l) return 'short';
-  const live = [l, s].filter(x => nearEnough(mk, x));
-  if (live.length === 1) return live[0] === l ? 'long' : 'short';
-  if (l.h4) return l.h4 > 0 ? 'long' : 'short';
+  const score = x => (x.order ? 4 : 0) + x.macro * 2 + (x.h4 > 0 ? 1 : 0);
+  if (score(l) !== score(s)) return score(l) > score(s) ? 'long' : 'short';
   return l.size >= s.size ? 'long' : 'short';
 }
 
+const PHASE = { delivering: 'H4 is actively delivering your way: a completed touch candle is enough.', resuming: 'H4 shows a supporting candle after a pullback: potential resumption. Wait for the M3 rejection close.', retracing: 'H4 is retracing against the trade. Allowed, but wait for the M3 rejection close.', unclear: 'H4 phase is not clear. Wait for the M3 rejection close.' };
 function dtr(mk, side) {
   const long = side === 'long', dir = long ? 'up' : 'down', z = dtrZone(mk, side), leg = z?.leg, o = z?.order;
   const h4 = mk.tf(240, 40);
-  const rules = [rule('h4', 'The M30 candle still holds (no M30 close beyond its open)', z, !z ? 'No M30 location is in play, so there is nothing to protect.' : z.h4 > 0 ? 'H4 structure agrees with the trade: the higher grade.' : z.h4 < 0 ? 'H4 structure is against this trade: allowed, but the lower grade.' : 'H4 structure is not decided.', h4.length ? [mark(last(h4).t, 'H4')] : [], 'dtr')];
+  const rules = [
+    rule('macro', 'The macro read does not oppose the trade', z && z.macro >= 0, !z ? 'No location is in play yet.' : z.macro > 0 ? 'The daily trend (the app’s stand-in for macro) agrees.' : z.macro < 0 ? 'The daily trend (the app’s stand-in for macro) points the other way.' : 'The daily trend is flat. State your own thesis first.', [], 'macro'),
+    rule('h4', 'The H4 phase is read', z, z ? PHASE[z.phase] : 'No M30 location is in play, so there is no trade to time.', h4.length ? [mark(last(h4).t, 'H4')] : [], 'dtr'),
+  ];
   const midOv = z ? [mark(z.t, 'M30'), line(z.t, z.mid, 'M30 midpoint', 'accent')] : [];
   rules.push(rule('mid', 'Price has come back to the body midpoint of a big M30 candle', z, z ? `Midpoint ${fx(z.mid)} of a ${fx(Math.abs(z.c - z.o))} point M30 ${long ? 'bullish' : 'bearish'} candle, ${Math.max(1, Math.round((mk.now - z.t) / 3600))} hours ago.` : 'No big M30 candle midpoint is being revisited.', midOv, 'midpoint'));
   const level = leg ? (leg.o + leg.c) / 2 : null;
   const dov = leg ? [zone(leg.t0, Math.min(leg.o, leg.c), Math.max(leg.o, leg.c), 'Displacement', 'accent'), line(leg.t0, leg.o, '1.00 (leg start)'), line(leg.t0, level, 'M3 0.50', 'accent'), line(leg.t0, leg.c, '0.00 (leg end)')] : [];
-  rules.push(rule('disp', `An M3 displacement ${dir} of at least ${DTR.legAtr} ATR has left the M30 midpoint`, leg, !z ? 'Wait for price to reach an M30 location first.' : !leg ? 'Price is at the level but no strong M3 leg has left it yet.' : `Body leg ${fx(leg.o)} to ${fx(leg.c)}.`, dov, 'displacement'));
+  rules.push(rule('disp', `An M3 displacement ${dir} has left the M30 midpoint`, leg, !z ? 'Wait for price to reach an M30 location first.' : !leg ? 'Price is at the level but no clean, strong M3 leg has left it yet.' : `Body leg ${fx(leg.o)} to ${fx(leg.c)}.`, dov, 'displacement'));
   rules[rules.length - 1].leg = leg ? { ...leg } : null;
-  const live = z && nearEnough(mk, z);
-  rules.push(rule('retrace', 'Price is back at the 0.50: the limit order is in reach', live, !leg ? 'Nothing to measure yet.' : live ? `Limit ${long ? 'buy' : 'sell'} at ${fx(level)}.` : 'Price is not near the 0.50. Do not chase.', dov, 'dtr'));
-  rules.push(rule('valid', 'The start of the leg has not been broken', !!leg, leg ? 'The stop sits just past it.' : 'No displacement to protect yet.', dov, 'dtr'));
-  rules.push(rule('room', 'M30 liquidity (or the leg extreme) pays at least 1R', !!o, o ? `Target ${fx(o.tp)} is ${(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl)).toFixed(1)}R from the limit.` : 'No target pays the risk yet.', o ? [line(o.tpT, o.tp, 'Target liquidity', 'accent')] : [], 'liquidity'));
-  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 10) / 10, why: 'Limit at the M3 0.50, stop just past the leg origin, target M30 liquidity, stop to entry halfway there.' }
-    : { sl: mk.price - (long ? 1 : -1) * 40 * mk.tick, rr: 2, why: 'No order is live.' };
+  rules.push(rule('retrace', 'Price has retraced to the 0.50', z?.touched, !leg ? 'Nothing to measure yet.' : z.touched ? `0.50 is ${fx(level)}.` : 'Price has not come back to the 0.50. Do not chase.', dov, 'dtr'));
+  rules.push(rule('valid', 'The start of the leg has not been closed through', !!leg, leg ? 'A close beyond the leg start cancels it.' : 'No displacement to protect yet.', dov, 'dtr'));
+  rules.push(rule('close', 'A completed M3 candle confirms: rejection, reclaim, or a touch in active H4', !!o, o ? (o.style === 'reclaim' ? 'Price went past 0.50 and closed back: a reclaim.' : o.style === 'direct' ? 'The touch candle closed during active H4 delivery: direct entry.' : 'A rejection candle closed back off the 0.50.') : 'No completed candle has confirmed an entry yet.', dov, 'dtr'));
+  rules.push(rule('room', 'A realistic objective pays at least 1R', z?.room, o ? `Target ${fx(o.tp)}, ${o.tpWhat}, is ${(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl)).toFixed(1)}R away.` : z?.room ? 'There is room from the 0.50.' : 'No realistic objective pays the risk.', o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'liquidity'));
+  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 10) / 10, why: 'Enter after the candle closes, stop past the completed retracement, take the nearest realistic objective, stop to entry halfway there.' }
+    : { sl: mk.price - (long ? 1 : -1) * 40 * mk.tick, rr: 2, why: 'No entry is confirmed.' };
   return { rules, plan };
 }
 

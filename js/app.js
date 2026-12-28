@@ -22,6 +22,7 @@ import { routineView } from './routine.js';
 import { propView } from './propview.js';
 import { selfCheckView } from './selfcheck.js';
 import { watchTerms } from './define.js';
+import { shell } from './shell.js';
 
 function parse() {
   const [, name = '', a, b, c] = location.hash.split('/');
@@ -76,9 +77,11 @@ function render() {
   window.scrollTo(0, 0);
 }
 function nav() {
-  $('#nav').replaceChildren(h('a', { class: 'brand', href: '#/' }, 'Learn to Trade'), ...TABS.map(([p, label, ic]) => h('a', { href: `#/${p}`, 'data-tab': p }, p === 'you' && state.profile.avatar ? avatar(22) : icon(ic, 22), h('span', {}, label))));
+  $('#nav').replaceChildren(h('a', { class: 'brand', href: '#/' },
+    h('span', { class: 'brand-mark', html: '<svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 8v12M12 4v13M19 3v11"/><rect x="3.4" y="11" width="3.2" height="6" rx="1"/><rect x="10.4" y="7" width="3.2" height="7" rx="1"/><rect x="17.4" y="5" width="3.2" height="6" rx="1"/></svg>' }),
+    h('span', {}, 'Learn to ', h('em', {}, 'Trade'))), ...TABS.map(([p, label, ic]) => h('a', { href: `#/${p}`, 'data-tab': p }, p === 'you' && state.profile.avatar ? avatar(22) : icon(ic, 22), h('span', {}, label))));
 }
-applyTheme(); nav(); watchTerms($('#view'));
+applyTheme(); nav(); shell(); watchTerms($('#view'));
 // someone brand new starts at the front door; anyone with history is left where they are
 if (!location.hash.replace('#/', '') && !state.onboarded && !state.path?.key && !state.tradeDrills.length && !state.journal.length && !Object.keys(state.skills).length) history.replaceState(null, '', '#/welcome');
 addEventListener('hashchange', render);

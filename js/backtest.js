@@ -19,7 +19,7 @@ const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0
 const RISK = 300; // the fixed dollar risk used to put R into money
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
-  dtr: 'Every limit order the DTR rules would have rested, at any hour, one position at a time. Grade A trades agree with H4 structure, grade B do not. The thresholds were fitted to ten hand-marked trades from 2026, so those months are not an independent test. News is not filtered.',
+  dtr: 'Every entry the DTR rules would have confirmed on a closed candle, at any hour, one position at a time. The macro is stood in for by the daily trend: trades it opposes are skipped. Candle-size and target-reach numbers are the app’s own, so read this as a test of this reading of DTR, not of your own.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
   mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, paying at least 1:1. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',

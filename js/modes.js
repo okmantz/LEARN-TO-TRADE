@@ -168,15 +168,14 @@ function multi(root, params) {
   } });
 }
 
-// ---- advanced: counter-macro reversal (sweep, displacement, 0.50 hold) ----
+// ---- advanced: counter-macro reversal (displacement against the macro, 0.50 hold) ----
 export function reversalScene(m1, macro, from = 0) {
   const m3 = D.aggregate(m1, 3), atr = E.atr(m3), k = macro === 'long' ? -1 : 1; // the trade is against the macro
-  const events = E.smc(m3).events.filter(e => e.type === 'sweep' && e.k >= Math.max(60, from) && e.k < m3.length - 34 && e.dir === (k > 0 ? 'up' : 'down'));
   const out = [];
-  for (const e of events) for (let i = e.k; i <= e.k + 10; i++) {
+  for (let i = Math.max(60, from), last = -1; i < m3.length - 34; i++) {
     const b = m3[i];
-    if ((b.c - b.o) * k < 1.5 * atr[i - 1]) continue;
-    const g = E.legAt(m3, i, atr[i - 1]); if ((g.up ? 1 : -1) !== k || g.size < 2.5 * atr[i - 1] || g.s < e.k - 3) continue;
+    if ((b.c - b.o) * k < 2 * atr[i - 1]) continue; // a large range is what makes the exception worth reading
+    const g = E.legAt(m3, i, atr[i - 1]); if ((g.up ? 1 : -1) !== k || g.size < 4 * atr[i - 1] || g.s <= last) continue;
     let touch = null, confirm = null, invalid = null;
     for (let j = g.e + 1; j <= g.e + 30 && j < m3.length; j++) {
       const q = m3[j];
@@ -184,8 +183,7 @@ export function reversalScene(m1, macro, from = 0) {
       if (touch === null && (k > 0 ? q.l <= g.level : q.h >= g.level)) touch = j;
       if (touch !== null && (q.c - q.o) * k > 0 && (q.c - g.level) * k >= 0 && Math.abs(q.c - g.level) <= .3 * g.size) { confirm = j; break; }
     }
-    if (touch !== null && (confirm !== null || invalid !== null)) out.push({ ...g, k, sweep: e, touch, confirm, invalid });
-    break;
+    if (touch !== null && (confirm !== null || invalid !== null)) { out.push({ ...g, k, touch, confirm, invalid }); last = g.e; }
   }
   return { m3, scenes: out };
 }
@@ -195,7 +193,7 @@ function reversal(root, params) {
     root.append(head('Counter-macro reversal', 'Advanced and gated.', '#/practice/trade'), h('div', { class: 'empty' }, h('h3', {}, 'Locked for now'), h('p', {}, `Opens after 20 correct DTR chart reads. You have ${state.tradeDrills.filter(x => x.key === 'dtr' && x.ok).length}. Get the standard, macro-aligned trade solid first.`), h('a', { class: 'btn primary', href: '#/practice/trade/dtr' }, 'Drill DTR')));
     return;
   }
-  return shell(root, { title: 'Counter-macro reversal', sub: 'Sweep, then displacement, then a 0.50 that holds. The app’s reading, kept apart from your standard stats.', params: { ...params, key: 'dtr' }, keys: ['dtr'], pick: false, async run({ body, next, alive, keep }) {
+  return shell(root, { title: 'Counter-macro reversal', sub: 'Displacement against the macro, then a 0.50 that holds. An advanced exception, kept apart from your standard stats.', params: { ...params, key: 'dtr' }, keys: ['dtr'], pick: false, async run({ body, next, alive, keep }) {
     let m1 = null, sym, sc = null, macro, m3;
     for (let t = 0; t < 20 && !sc; t++) {
       sym = ['NQ', 'ES', 'GC'][rnd(3)];
@@ -208,8 +206,8 @@ function reversal(root, params) {
     if (!alive()) return;
     const stopAt = sc.touch, cur = m1.findIndex(b => b.t >= m3[stopAt].t + 180) - 1;
     const box = keep(chartBox({ sym, m1, cur }, { tfs: [3, 15, 30, 60], tf: 3 })), ask = h('div');
-    body.replaceChildren(h('p', { class: 'context' }, `${sym}. Stated macro: ${macro === 'long' ? 'bullish' : 'bearish'}. A level was swept and price drove the other way. It has just reached the 0.50.`), box.el, ask); box.mount();
-    const t = i => m3[i].t, ov = [{ kind: 'seg', t: t(sc.sweep.from), price: sc.sweep.price, label: 'Swept', color: 'accent', dash: true }, { kind: 'seg', t: t(sc.s), price: sc.level, label: '0.50', color: 'accent' }, { kind: 'seg', t: t(sc.s), price: sc.o, label: 'Leg start', color: 'ink', dash: true }];
+    body.replaceChildren(h('p', { class: 'context' }, `${sym}. Stated macro: ${macro === 'long' ? 'bullish' : 'bearish'}. Price drove hard against that view. It has just reached the 0.50 of the leg.`), box.el, ask); box.mount();
+    const t = i => m3[i].t, ov = [{ kind: 'seg', t: t(sc.s), price: sc.level, label: '0.50', color: 'accent' }, { kind: 'seg', t: t(sc.s), price: sc.o, label: 'Leg start', color: 'ink', dash: true }];
     box.set(ov, []);
     ask.replaceChildren(h('p', { class: 'ask' }, 'Will the 0.50 hold with a rejection close, or will the whole leg be closed through?'), h('div', { class: 'actions' }, [['hold', 'Holds'], ['fail', 'Closed through']].map(([v, l]) => h('button', { class: 'btn grow', onclick: () => {
       const ok = (v === 'hold') === (sc.confirm !== null); tally('reversal', ok);

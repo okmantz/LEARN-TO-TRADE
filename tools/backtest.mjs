@@ -22,7 +22,7 @@ import { summarize, netUsd } from '../js/btstats.js';
 export const KEYS = ['dtr', 'm15', 'orb', 'mslsd'];
 export const SYMS = ['NQ', 'ES', 'GC'];
 // minutes from midnight ET in which a new setup may be taken (same windows as the drill bank)
-export const WINDOWS = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: null }; // DTR rests limit orders at any hour
+export const WINDOWS = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: null }; // DTR takes a confirmed entry at any hour
 const OUT = 'data/backtest';
 const r2 = x => Math.round(x * 100) / 100;
 
@@ -86,13 +86,14 @@ export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true
   return out;
 }
 
-// DTR is a resting limit order: each fill of the streaming machine is one signal, decided on the candle before.
+// DTR: each entry the streaming machine confirms on a closed candle is one signal. A trade the daily
+// trend (the macro stand-in) opposes is not taken, as the handbook requires macro alignment.
 function dtrSignals(sym, m1, { from, to, skip }) {
   const M = createDTR(SYMBOLS[sym].tick), out = [], z3 = z => [z.t, z.o, z.c];
   for (let i = 0; i < to; i++) for (const f of M.push(m1[i])) {
-    if (i <= from || skip.has(tradingDay(m1[i].t))) continue;
-    out.push([i - 1, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
-      { h4: f.h4, tap: f.tapT, tpT: f.tpT, zone: z3(f.zone), others: f.others.map(z3), leg: [f.leg.t0, f.leg.t1, f.leg.o, f.leg.c, f.leg.origin, f.leg.broke] }]);
+    if (i < from || f.macro < 0 || skip.has(tradingDay(m1[i].t))) continue;
+    out.push([i, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
+      { h4: f.h4, tap: f.tapT, tpT: f.tpT, zone: z3(f.zone), others: f.others.map(z3), leg: [f.leg.t0, f.leg.t1, f.leg.o, f.leg.c, f.leg.origin, 0], style: f.style, phase: f.phase, macro: f.macro, tpw: f.tpWhat }]);
   }
   return out;
 }

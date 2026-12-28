@@ -2,7 +2,7 @@
 import { CORE } from './path.js';
 import { flowRail } from './flow.js';
 import { strategyCard, glyph } from './cards.js';
-import { h, icon, state, today, streak, head, row, avatar } from './ui.js';
+import { h, icon, state, today, streak, head, row } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
@@ -29,7 +29,7 @@ export function home(root) {
   const hello = state.profile.name ? `Your move, ${state.profile.name}.` : 'Your move.';
   const net = h('p', { class: 'netline' });
   const stop = off.watch(x => { net.hidden = x.state === 'ready' || x.state === 'idle'; net.textContent = off.label(x) || ''; });
-  root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`)), h('a', { href: '#/you', 'aria-label': 'Your profile' }, avatar(48))),
+  root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${streak()} day streak, ${d.drill} of ${goal} reps today`))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
   const due = dueItems(state).length, routineDone = !!state.routine?.[today()];
   root.append(h('div', { class: 'today list' },

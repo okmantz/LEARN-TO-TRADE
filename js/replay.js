@@ -101,7 +101,7 @@ function runSession(root, s) {
   const chartEl = h('div', { class: 'chart' }), info = h('div', { class: 'pos' }), clock = h('div', { class: 'sub' });
   const trade = h('div', { class: 'trade' }), tools = h('div'), controls = h('div', { class: 'controls' });
   const playBtn = h('button', { class: 'iconbtn', 'aria-label': 'Play or pause', onclick: () => (timer ? pause() : play()) }, icon('play'));
-  const tfRow = h('div', { class: 'tfs' }, D.TFS.map(([v, l]) => h('button', { class: v === s.tf ? 'on' : '', onclick: e => { s.tf = v; [...tfRow.children].forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); refresh(true); } }, l)));
+  const tfRow = h('div', { class: 'tfs' }, D.TFS.map(([v, l]) => h('button', { class: v === s.tf ? 'on' : '', onclick: e => { s.tf = v; [...tfRow.children].forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); const at = chart.anchor(); refresh(true); if (at !== null) { chart.keepAt(at); paint(); } } }, l)));
   const chart = new Chart(chartEl, { decimals: dec, tz: state.settings.tz, hideDate: adv, drawings: s.drawings });
   if (s.cfg.strategy === 'dtr') { chart.fibSet = [0, .5, 1]; chart.bodySnap = true; }
   let bars = [];

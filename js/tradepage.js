@@ -6,6 +6,7 @@ import { wall } from './data.js';
 import { Chart } from './chart.js';
 import { controls, expander } from './tools.js';
 import { netUsd, netR, isFlat } from './btstats.js';
+import { zoneHistory } from './dtr.js';
 import { CHARTS, VIEWS, TF_NAME, buildMarkup, itemsFor, tfForRule, place, exitName } from './trademarkup.js';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -19,7 +20,7 @@ export const toneOf = (t, sym) => (isFlat(t) ? 'flat' : netUsd(t, sym, 'mini') >
 
 export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange }) {
   const tz = state.settings.tz, dec = sym === 'GC' ? 1 : 2, spec = D.SYMBOLS[sym], cfg = CHARTS[key], views = VIEWS[key];
-  let t, marks, m1, daily = null, month = '', tf = cfg.entry, focus = null, filter = 'all', showMarks = true, showOthers = true;
+  let t, marks, m1, zones = [], daily = null, month = '', tf = cfg.entry, focus = null, filter = 'all', showMarks = true, showOthers = true;
   let chart = null, unfull = null, dead = false, token = 0;
 
   const usdOf = x => netUsd(x, sym, size), rOf = x => netR(x, sym, size);
@@ -68,6 +69,21 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
       text: active ? { tp: `TP ${(Math.abs(x.tp - x.entry) / x.risk).toFixed(1)}R`, sl: `SL ${x.risk.toFixed(dec)} pts`, entry: long ? 'Long' : 'Short', exit: `${x.result === 'target' ? 'Target hit' : exitName(x)} ${inR(rOf(x))}` } : { short: tf <= cfg.entry * 5 ? inR(rOf(x)) : '' } };
   };
 
+  // every M30 zone, from the candle that made it until a close beyond its open ended it
+  function slabs() {
+    if (key !== 'dtr' || !showMarks || tf > 240 || (focus && focus !== 'mid')) return [];
+    const mine = t.meta?.zone?.[0];
+    return zones.filter(z => z.t !== mine).map(z => ({ kind: 'zone', t: z.t, t2: z.end ?? bars[bars.length - 1].t, bot: Math.min(z.o, z.c), top: Math.max(z.o, z.c), mid: z.mid, soft: true }));
+  }
+  // the body fib of the other DTR trades on screen, so each one can be read on the entry charts
+  function fibs(others) {
+    if (key !== 'dtr' || !showMarks || focus || tf > 5) return [];
+    return others.flatMap(({ ref: x }) => {
+      if (!x.meta?.leg) return [];
+      const [t0, , o, c] = x.meta.leg;
+      return [[o, '1', 'ink'], [(o + c) / 2, '0.50', 'accent'], [c, '0', 'ink']].map(([price, label, color]) => ({ kind: 'seg', t: t0, t2: x.tExit, price, label: `Fib ${label}`, color }));
+    });
+  }
   function overlays() {
     const end = t.tExit + tf * 60 * 8;
     // levels stop shortly after the trade, so one trade's marks do not run across the next
@@ -76,11 +92,11 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
     const moves = showMarks && tf <= cfg.entry * 5 ? marks.marks.filter(o => (o.kind === 'seg' && t.ev.length) || (o.kind === 'arrow' && /Half|Stop to|Trail/.test(o.label))) : [];
     const a = bars[0].t, z = bars[bars.length - 1].t;
     const others = showOthers ? trades.filter(x => x.n !== n && x.t >= a && x.t <= z).map(x => position(x, false)) : [];
-    return [...others, ...own, position(t, true), ...moves];
+    return [...slabs(), ...others, ...fibs(others), ...own, position(t, true), ...moves];
   }
   function paint() { chart.overlays = place(chart, overlays()); chart.draw(); }
 
-  function frame() {
+  function frame(keepT = null, keepBw = 0) {
     const all = series(tf);
     const at = x => { let lo = 0, hi = all.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (all[m].t <= x) lo = m; else hi = m - 1; } return lo; };
     const day = tf === 1440 ? Math.max(0, all.findIndex(b => D.tradingDay(b.t) >= t.day)) : 0;
@@ -106,11 +122,12 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
     chart.bw = clamp(W / (to - from), wide ? 1.1 : 3.4, 12);
     const room = W / chart.bw, right = to - from <= room ? to : Math.max(a + Math.round(room * .45), Math.min(to, a + Math.round(room * .55)));
     chart.offset = right - (bars.length - 1);
+    if (keepT !== null) { chart.bw = keepBw; chart.keepAt(keepT); } // stay on the candles you scrolled to
     paint();
   }
 
   function paintBars() {
-    tfBar.replaceChildren(seg(views.tfs.map(x => [x, TF_NAME[x] || (x === 60 ? '1H' : `${x}m`)]), tf, v => { tf = v; frame(); }));
+    tfBar.replaceChildren(seg(views.tfs.map(x => [x, TF_NAME[x] || (x === 60 ? '1H' : `${x}m`)]), tf, v => { const at = chart?.anchor(true) ?? null, bw = chart?.bw; tf = v; frame(at, bw); }));
     const flip = (label, on, set) => h('button', { class: `btn small${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { set(!on); paintBars(); paint(); } }, label);
     toggles.replaceChildren(flip('Strategy marks', showMarks, v => (showMarks = v)), flip('Other trades', showOthers, v => (showOthers = v)),
       h('button', { class: 'btn small', onclick: () => frame() }, 'Center trade'));
@@ -140,7 +157,7 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
         const bars1 = await D.loadWindow(sym, t.day, 3);
         const d = key === 'orb' ? await D.loadDaily(sym) : null;
         if (dead || mine !== token) return;
-        m1 = bars1; daily = d; month = ym;
+        m1 = bars1; daily = d; month = ym; zones = key === 'dtr' ? zoneHistory(m1) : [];
       }
       marks = buildMarkup(key, m1, t, spec.tick);
       if (!marks) throw new Error('missing');

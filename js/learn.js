@@ -138,8 +138,9 @@ function walkthrough(key) {
     if (!keepTf && r) q.tf = RULE_TF[key][r.id] || q.tf;
     if (!keepTf && !r) q.tf = SETUPS[key].tf;
     [...tfs.children].forEach((b, i) => b.classList.toggle('on', SETUPS[key].tfs[i] === q.tf));
-    chart.bars = D.aggregate(q.m1, q.tf, Math.max(0, q.cur - Math.max(2500, q.tf * 200)), q.cur + 1); chart.tfSec = q.tf * 60;
-    chart.resetView(70);
+    const at = keepTf ? chart.anchor() : null;
+    chart.bars = D.aggregate(q.m1, q.tf, 0, q.cur + 1); chart.tfSec = q.tf * 60;
+    chart.resetView(70); chart.keepAt(at);
     chart.overlays = place(chart, r ? r.ov : q.rules.flatMap(x => x.ov).filter(o => o.kind !== 'focus'));
     chart.lines = r ? [] : [{ price: q.plan.entry, color: '#6b7a99', label: 'Entry', fit: true }, { price: q.plan.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: q.plan.tp, color: '#23a07c', label: 'Target', fit: true }];
     chart.draw();

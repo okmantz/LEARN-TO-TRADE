@@ -914,22 +914,17 @@ body.noscroll #nav{display:none}
 .tp-result .tp-facts strong{color:var(--text)}
 .tv-which .tv-date{width:11.5em}
 
-/* ---- the trading floor behind everything: two soft lamps, chart paper fading from the top,
-   and a quiet candle run along the bottom ---- */
-body::before,body::after,#view::before{content:"";position:fixed;pointer-events:none;z-index:-1}
-body::before{inset:0;background:
-  radial-gradient(1000px 560px at 82% -12%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 68%),
-  radial-gradient(760px 520px at -10% 108%,color-mix(in srgb,var(--up) 13%,transparent),transparent 70%)}
-body::after{inset:0;opacity:.8;
-  background:linear-gradient(color-mix(in srgb,var(--text) 6%,transparent) 1px,transparent 1px) 0 0/100% 56px,
-    linear-gradient(90deg,color-mix(in srgb,var(--text) 6%,transparent) 1px,transparent 1px) 0 0/56px 100%;
-  -webkit-mask-image:linear-gradient(200deg,#000 0%,transparent 55%);mask-image:linear-gradient(200deg,#000 0%,transparent 55%)}
-#view::before{left:0;right:0;bottom:0;height:min(46vh,420px);background:url(../img/backdrop.svg) center bottom/cover no-repeat;opacity:.13;
-  -webkit-mask-image:linear-gradient(0deg,#000 20%,transparent);mask-image:linear-gradient(0deg,#000 20%,transparent)}
-[data-theme=light] body::before{opacity:.75}
-[data-theme=light] #view::before{opacity:.1}
-[data-theme=blacktie] #view::before{opacity:.07;filter:grayscale(1)}
-body.full::after,body.full #view::before{display:none}
+/* ---- the stage: premium candles at the top, fading into a solid floor ---- */
+body::before{content:"";position:absolute;left:0;right:0;top:0;height:460px;pointer-events:none;z-index:-1;
+  background:url(../img/backdrop.svg) center top/cover no-repeat;opacity:.34;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 38%,rgba(0,0,0,.14) 70%,transparent 96%);mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 38%,rgba(0,0,0,.14) 70%,transparent 96%)}
+body::after{content:"";position:absolute;left:0;right:0;top:0;height:520px;pointer-events:none;z-index:-2;
+  background:radial-gradient(820px 360px at 68% -8%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 72%),
+    radial-gradient(620px 320px at 8% -10%,color-mix(in srgb,var(--violet) 11%,transparent),transparent 72%)}
+body{position:relative;min-height:100dvh}
+[data-theme=light] body::before{opacity:.16}
+[data-theme=blacktie] body::before{opacity:.13;filter:grayscale(.85) sepia(.3)}
+body.full::before,body.full::after{display:none}
 #view.enter{animation:view-in .26s var(--ease) backwards}
 
 /* ---- breathing room between the big cards ---- */
@@ -954,3 +949,60 @@ h1 .ic{-webkit-text-fill-color:initial}
   .tile-grid.quick{grid-template-columns:repeat(4,minmax(0,1fr))}
   .hero-chart{height:280px}
 }
+
+/* ---- premium finish ---- */
+:root:not([data-theme]),:root[data-theme=dark]{--bg:#07090f;--surface:#0f1421;--surface2:#182035;--line:#222b42;--chart-bg:#090d17;--chart-grid:#121a2a}
+html{background:var(--bg)}
+body{background:transparent}
+.card,.list,.ledger,.steps{background-color:var(--surface);border-color:color-mix(in srgb,var(--text) 9%,transparent)}
+.card{background-image:linear-gradient(165deg,color-mix(in srgb,var(--accent) 7%,transparent),transparent 46%)}
+h2.section{position:relative}
+.btn.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--accent2));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 14px 30px -16px var(--accent2);border-color:transparent}
+.hero{border-color:color-mix(in srgb,var(--accent) 34%,transparent);box-shadow:0 30px 70px -44px color-mix(in srgb,var(--accent) 80%,transparent),var(--lift)}
+.chart{border-radius:16px;overflow:hidden}
+
+/* profile, top right */
+.profile-btn{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:16px;z-index:15;display:flex;align-items:center;gap:9px;padding:4px;border-radius:var(--r-pill);border:1px solid color-mix(in srgb,var(--text) 12%,transparent);background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);cursor:pointer;box-shadow:var(--lift)}
+.profile-btn .who,.profile-btn>.ic{display:none}
+.profile-btn:hover{border-color:var(--accent)}
+body.full .profile-btn,body.full #dock,body.full #menu{display:none}
+#view{padding-top:calc(env(safe-area-inset-top) + 68px)}
+body.full #view{padding-top:calc(env(safe-area-inset-top) + 24px)}
+#menu{position:absolute;top:calc(env(safe-area-inset-top) + 66px);right:16px;z-index:40;width:min(280px,calc(100vw - 32px));padding:8px;border-radius:18px;background:var(--surface);border:1px solid color-mix(in srgb,var(--text) 13%,transparent);box-shadow:0 30px 70px -24px rgba(0,0,0,.75);animation:view-in .16s var(--ease)}
+.menu-who{display:flex;gap:12px;align-items:center;padding:8px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.menu-who strong{display:block}.menu-who span:not(.avatar){display:block;font-size:12px;color:var(--muted)}
+#menu a,#menu .menu-row{display:flex;gap:12px;align-items:center;width:100%;min-height:42px;padding:0 10px;border:0;border-radius:11px;background:none;cursor:pointer;font-size:14px;text-align:left}
+#menu a:hover,#menu .menu-row:hover{background:var(--surface2)}
+.menu-theme{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0;padding:4px;border-radius:12px;background:var(--bg)}
+.menu-theme button{border:0;background:none;border-radius:9px;padding:7px 0;font-size:12.5px;color:var(--muted);cursor:pointer}
+.menu-theme button.on{background:var(--surface2);color:var(--text)}
+
+/* install, bottom left */
+#dock{position:fixed;left:14px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:19}
+.install{display:flex;align-items:center;gap:9px;min-height:42px;padding:0 16px;border-radius:var(--r-pill);border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line));background:color-mix(in srgb,var(--surface) 92%,var(--accent));font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 18px 38px -18px rgba(0,0,0,.85)}
+.install:hover{border-color:var(--accent)}
+.steps-list{margin:6px 0 10px 20px;display:grid;gap:8px}
+.brand-mark{display:inline-grid;place-items:center;width:38px;height:38px;flex:none;border-radius:11px;background:linear-gradient(150deg,#b7c6ff,#6f7fe6 60%,#8a5fd6);box-shadow:0 10px 24px -10px #7f95ee,0 1px 0 rgba(255,255,255,.4) inset}
+.brand-mark svg{width:24px;height:24px}
+@media (max-width:899px){ #nav .brand{display:none} }
+@media (min-width:900px){
+  body{padding-left:236px}
+  body.full{padding-left:0}
+  #nav{width:236px;background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 96%,var(--accent)),var(--surface) 38%)}
+  #nav .brand{display:flex;align-items:center;gap:11px;font:560 18px/1.15 var(--display);padding:0 6px 24px}
+  #nav .brand em{font-style:normal;color:var(--accent)}
+  #nav a:not(.brand){position:relative}
+  #nav a.on{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 24%,transparent),color-mix(in srgb,var(--accent) 6%,transparent));color:var(--text)}
+  #nav a.on::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--accent)}
+  #nav a.on .ic{color:var(--accent)}
+  #dock{left:14px;bottom:18px;width:208px;z-index:25}
+  .install{width:100%;justify-content:center}
+  .profile-btn{top:18px;right:22px;padding:4px 12px 4px 4px}
+  .profile-btn .who{display:block;font-size:13.5px;font-weight:600;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .profile-btn>.ic{display:inline-flex;transform:rotate(90deg);color:var(--muted)}
+  #menu{top:70px;right:22px}
+}
+@media (max-width:899px){ .install{width:46px;height:46px;justify-content:center;padding:0} .install>span:not(.ic){display:none} }
+@media (min-width:900px){ #nav a:not(.brand){padding:11px 14px;border-radius:12px} }
+/* on a phone the install button steps out of the way once you scroll, so it never covers a control */
+@media (max-width:899px){ #dock{transition:opacity .2s,transform .2s} body.scrolled #dock{opacity:0;transform:translateY(12px);pointer-events:none} }

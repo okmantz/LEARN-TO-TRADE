@@ -78,7 +78,7 @@ export function tradeHub(root) {
       row('#/practice/grade', 'Grade the setup', 'A+, A, B+ or B by the app rubric'),
       row('#/practice/regime', 'Classify the day first', 'Trend or range, then decide'),
       row('#/practice/multi', 'Three markets, one moment', 'Which of NQ, ES and gold has the setup?'),
-      row('#/practice/reversal', 'Advanced: counter-macro reversal', 'Sweep, displacement, 0.50 hold. Separate stats.')),
+      row('#/practice/reversal', 'Advanced: counter-macro reversal', 'Displacement against the macro, 0.50 hold. Separate stats.')),
     h('h2', { class: 'section' }, '60-second brush-ups'),
     h('p', { class: 'sub' }, 'Recap, checklist, traps and a worked example per strategy. Read one, then drill it.'),
     ...Object.keys(SETUPS).map(k => h('details', { class: 'brushup-wrap' }, h('summary', {}, `${SETUPS[k].name} brush-up`), brushupHtml(h, k), h('a', { class: 'btn wide', href: `#/practice/trade/${k}` }, `Drill ${SETUPS[k].short}`))),
@@ -221,14 +221,10 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
   }
   const paintTfs = () => [...tfRow.children].forEach(b => b.classList.toggle('on', +b.dataset.tf === q.tf));
   function show(reset, to = q.cur, preserve = false) {
-    const centreT = preserve && chart.bars.length ? chart.idxToT(chart.idx(chart.pw / 2)) : null;
+    const at = preserve ? chart.anchor() : null;
     chart.bars = bars(to); chart.tfSec = q.tf * 60;
     if (reset) chart.resetView((tier === 0 ? 44 : 54) + rnd(20)); // a different amount of history each time
-    else if (centreT !== null) { // timeframe switch keeps the same moment centered (H4 -> M30 -> M3)
-      const i = chart.tToIdx(centreT);
-      chart.offset = i - (chart.bars.length - 1) + (chart.pw / 2) / chart.bw;
-      chart.clampView();
-    }
+    else if (preserve) { if (at === null) chart.toEnd(); else chart.keepAt(at); } // the same moment stays on screen
     const ov = [];
     if (q.hint) { const t = q.m1[market(q.m1, q.from, q.tick).start].t; for (const l of keyLevels(market(q.m1, q.cur, q.tick))) ov.push({ kind: 'seg', t, price: l.price, label: l.name, color: 'ink', dash: true }); }
     ov.push(...(q.overlay || []), ...(q.marks || []).filter(m => m.at <= to));

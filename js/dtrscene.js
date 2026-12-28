@@ -26,7 +26,7 @@ export function dtrScenes(m1) {
       if (z.s !== k || z.i > last30 || !z.touches.length || (z.dead !== null && z.dead <= last30) || z.size <= size) continue;
       const touchT = Math.max(...z.touches.map(x => m30[x].t));
       const since = m3[s].t - touchT;
-      if (since < 0 || since > 6 * 3600) continue;
+      if (since < 0) continue;
       // two-sided: the leg must actually start at the midpoint area, not far beyond it
       const reach = Math.max(z.w, .25 * z.size);
       if ((ext - z.mid) * k > reach || (ext - z.mid) * k < -reach) continue;

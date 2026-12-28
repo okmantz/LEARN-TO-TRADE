@@ -1,10 +1,12 @@
 // Plain-language coaching: how to check each strategy rule, and a hint for each drill.
 export const COACH = {
   dtr: {
-    h4: 'Has any H4 candle closed back through the whole M30 candle? A pullback short of that is fine.',
+    macro: 'Say your macro thesis in one sentence. Does this trade agree with it?',
+    h4: 'On H4, is price delivering your way, retracing, or showing a supporting candle? Read the last two closed candles.',
     mid: 'On M30, scroll back days. Find a large candle that agrees with the macro, take (open + close) / 2. Is this the first return?',
     disp: 'On M3, look for large bodies with little overlap moving in the macro direction.',
-    retrace: 'Fib the leg body to body. Did price touch 0.50, and has a candle closed back your way without running off?',
+    retrace: 'Fib the leg body to body. Has price come back to 0.50?',
+    close: 'Has a candle CLOSED back your way off the 0.50? After an overshoot, you need the reclaim close.',
     valid: 'Has any candle closed beyond the start of the leg? If so the setup is dead.',
     room: 'Mark the opposing M30 swing. Is there still somewhere realistic for price to go?',
   },

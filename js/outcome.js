@@ -11,7 +11,7 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
   const long = o.side === 'long', dir = long ? 1 : -1, mkt = m1[cur].c;
   // gold ticks in 0.1, which floating point cannot hold exactly: a touch has to count as a touch
   const atLeast = (x, y) => x >= y - 1e-6, atMost = (x, y) => x <= y + 1e-6;
-  // a DTR order is always resting: it fills at its own price, never at the market
+  // `resting` keeps a limit order at its own price even when the market is already there
   const type = !o.resting && Math.abs(o.entry - mkt) <= tick * 2 ? 'market' : (long ? o.entry < mkt : o.entry > mkt) ? 'limit' : 'stop';
   let entry = null, at = cur, stop = o.sl, be = false, mfe = 0, mae = 0, banked = 0, frac = 1, seenSwing = 0;
   const events = []; // [time, 'half' | 'be' | 'trail', price]
@@ -91,5 +91,5 @@ export function playModel(key, m1, cur, side, plan, tick, minute, { beRule = 'sh
   // completed close beyond it. The old shipped rule (wick touch of the prior 30 minutes' extreme)
   // is in no source and manufactured flat breakeven exits; it survives only as test arm 'wick'.
   const beTrigger = key !== 'm15' || beRule === 'none' ? null : beRule === 'wick' ? beTriggerFor(m1, cur, side) : entrySwingFor(m1, cur, side);
-  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp, resting: key === 'dtr' }, { tick, minute, slip, fillBars: key === 'dtr' ? 960 : 60, maxBars: key === 'dtr' ? 1380 : 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger, beOnClose: beRule !== 'wick' });
+  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp, resting: false }, { tick, minute, slip, fillBars: 60, maxBars: key === 'dtr' ? 1380 : 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger, beOnClose: beRule !== 'wick' });
 }

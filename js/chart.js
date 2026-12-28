@@ -66,6 +66,15 @@ export class Chart {
   resetView(visible = 70) { this.stopFling(); this.manual = null; this._auto = null; this.offset = 6; this.bw = clamp(this.pw / visible, 3.5, 14); this.draw(); }
   toEnd() { this.stopFling(); this.offset = 6; this.manual = null; this._auto = null; this.draw(); }
   fitAll() { this.stopFling(); this.manual = null; this._auto = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), this.minBw, 24); this.draw(); }
+  // Remember the moment in the middle of the screen, so a timeframe change stays where you scrolled.
+  // Null while the latest candle is on screen (unless forced): then the chart stays at the latest.
+  anchor(force = false) { return !this.bars.length || (!force && this.offset >= -.5) ? null : this.fracT(this.pw / 2); }
+  keepAt(t) {
+    if (t === null || !this.bars.length) return;
+    const b = this.bars, k = Math.max(0, Math.floor(this.tToIdx(t))), next = b[k + 1];
+    const i = t < b[0].t ? 0 : next && t > b[k].t ? k + Math.min(1, (t - b[k].t) / (next.t - b[k].t)) : this.tToIdx(t);
+    this.offset = i - (b.length - 1) + (this.pw / 2) / this.bw; this.manual = null; this._auto = null; this.clampView();
+  }
   // index <-> screen
   x(i) { return this.pw - (this.bars.length - 1 - i + this.offset) * this.bw; }
   idx(x) { return this.bars.length - 1 + this.offset - (this.pw - x) / this.bw; }
@@ -438,13 +447,18 @@ export class Chart {
     for (let i = this.a; i <= this.z; i++) {
       const b = this.bars[i], x = Math.round(this.x(i)), col = b.c >= b.o ? C.up : C.down;
       const lit = this.dim == null || i >= this.dim ? 1 : .28;
-      c.globalAlpha = .6 * lit; c.fillStyle = col; c.fillRect(x, this.y(b.h), 1, Math.max(1, this.y(b.l) - this.y(b.h))); c.globalAlpha = lit;
+      c.globalAlpha = .85 * lit; c.fillStyle = col; c.fillRect(x, this.y(b.h), body >= 9 ? 1.5 : 1, Math.max(1, this.y(b.l) - this.y(b.h))); c.globalAlpha = lit;
       const t = this.y(Math.max(b.o, b.c)), bt = this.y(Math.min(b.o, b.c)), bh = Math.max(1, bt - t), bx = x - Math.floor(body / 2);
       if (body < 4) c.fillRect(bx, t, body, bh);
       else {
         // soft rounded bodies with a light top edge
         c.beginPath(); c.roundRect(bx, t, body, bh, Math.min(2.5, body / 4, bh / 2)); c.fill();
-        if (bh > 5) { c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(bx + 1, t + 1, body - 2, 1); }
+        // glassy depth: a lit left edge, a shaded right edge and a crisp top
+        if (bh > 3) {
+          c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(bx + 1, t + 1, Math.max(1, body * .24), bh - 2);
+          c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(bx + body * .72, t + 1, body * .28 - 1, bh - 2);
+          c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(bx + 1, t + .5, body - 2, 1);
+        }
       }
       c.globalAlpha = 1;
     }
@@ -558,10 +572,11 @@ export class Chart {
     } else if (o.kind === 'zone') {
       // the higher-timeframe area: a lit violet slab with its half point dashed through the middle
       const x1 = X(o.from) - this.bw / 2, zr = o.to === undefined ? this.pw : Math.max(x1 + 24, X(o.to) + this.bw / 2), y1 = Y(o.top), hh = Math.max(2, Y(o.bot) - y1), g = c.createLinearGradient(0, y1, 0, y1 + hh);
-      g.addColorStop(0, 'rgba(178,128,255,.07)'); g.addColorStop(.5, 'rgba(178,128,255,.24)'); g.addColorStop(1, 'rgba(178,128,255,.07)');
+      const k = o.soft ? .55 : 1;
+      g.addColorStop(0, `rgba(178,128,255,${.07 * k})`); g.addColorStop(.5, `rgba(178,128,255,${.24 * k})`); g.addColorStop(1, `rgba(178,128,255,${.07 * k})`);
       c.fillStyle = g; c.fillRect(x1, y1, zr - x1, hh);
-      c.strokeStyle = 'rgba(178,128,255,.6)'; c.strokeRect(x1 + .5, y1 + .5, zr - x1, hh);
-      if (o.mid !== undefined) { c.setLineDash([6, 4]); c.strokeStyle = 'rgba(200,162,255,.95)'; c.beginPath(); c.moveTo(x1, Y(o.mid)); c.lineTo(zr, Y(o.mid)); c.stroke(); c.setLineDash([]); }
+      c.strokeStyle = `rgba(178,128,255,${.6 * k})`; c.strokeRect(x1 + .5, y1 + .5, zr - x1, hh);
+      if (o.mid !== undefined) { c.setLineDash([6, 4]); c.strokeStyle = `rgba(200,162,255,${.95 * k})`; c.beginPath(); c.moveTo(x1, Y(o.mid)); c.lineTo(zr, Y(o.mid)); c.stroke(); c.setLineDash([]); }
       if (o.label && zr > 0 && x1 < this.pw) this.pill(c, C, o.label, x1 + 2, y1 + hh + 10, '#b280ff', 1);
     } else if (o.kind === 'glow') {
       // a lit capsule around the whole leg, so there is no doubt which candles it is

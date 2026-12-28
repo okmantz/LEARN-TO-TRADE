@@ -5,9 +5,9 @@ import { h, icon, state, save } from './ui.js';
 
 export const CHECKLISTS = {
   dtr: [
-    ['Location', [['h4', 'The M30 candle still holds; H4 grade noted', 'No M30 close beyond the candle open.'], ['mid', 'Price left and came back to a big M30 body midpoint', '(open + close) ÷ 2.']]],
-    ['M3 execution', [['disp', 'M3 leg of 2.5 ATR or more from the midpoint', 'Body to body.'], ['retrace', 'Limit resting at 0.50', 'Do not chase.'], ['valid', 'Leg origin intact', 'Stop goes 2 ticks past it.']]],
-    ['Risk and management', [['room', 'M30 liquidity pays at least 1R', ''], [null, 'Halfway price calculated: (entry + target) ÷ 2', 'Stop moves to entry when price gets there.'], [null, 'Size checked against account risk', 'Use the size shown under the chart.']]],
+    ['Direction and location', [['macro', 'Macro stated and the trade agrees', 'Read news against expectations.'], ['h4', 'H4 phase read', 'Delivering, retracing or resuming.'], ['mid', 'Price left and came back to a big M30 body midpoint', '(open + close) ÷ 2. Days old is fine.']]],
+    ['M3 execution', [['disp', 'M3 displacement away from the midpoint', 'Body to body.'], ['retrace', 'Price retraced to 0.50', 'Do not chase.'], ['close', 'Completed candle confirmed', 'Rejection, reclaim, or direct in active H4.'], ['valid', 'Leg origin not closed through', '']]],
+    ['Risk and management', [['room', 'A realistic objective pays at least 1R', ''], [null, 'Halfway price calculated: (entry + target) ÷ 2', 'Stop moves to entry when price gets there.'], [null, 'Size checked against account risk', 'Use the size shown under the chart.']]],
   ],
   mslsd: [
     ['Bias', [['trend', '4H structure agrees, and no 15m change of character against it', 'A 15m close through its protected low cancels buys, through its protected high cancels sells.']]],
