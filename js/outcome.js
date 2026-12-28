@@ -72,12 +72,12 @@ export function simulate(m1, cur, o, { tick, endMin = 960, maxBars = 360, fillBa
   return done(last, entry === null ? null : m1[last].c, entry === null ? 'unfilled' : 'time');
 }
 
-// The swing whose break moves an M15 stop to entry: the extreme of the 30 minutes before the entry.
+// Test arm 'wick' only: the extreme of the 30 minutes before the entry (not a playbook rule).
 export function beTriggerFor(m1, cur, side) {
   const w = m1.slice(Math.max(0, cur - 30), cur + 1);
   return side === 'long' ? Math.max(...w.map(b => b.h)) : Math.min(...w.map(b => b.l));
 }
-// Test arm A (docs/preregistration.md): the confirmed 1m swing the trade entered from, beyond the entry.
+// The confirmed 1m swing the trade entered from, beyond the entry: its close-through moves M15 to BE.
 export function entrySwingFor(m1, cur, side) {
   const long = side === 'long', px = m1[cur].c;
   const p = smc(m1.slice(Math.max(0, cur - 600), cur + 1)).swings.filter(x => x.type === (long ? 'H' : 'L') && (long ? x.price > px : x.price < px)).pop();
@@ -86,6 +86,9 @@ export function entrySwingFor(m1, cur, side) {
 // The one way a model plan is played out. The drill bank, the drills and the tests all use it,
 // so a moment stored as a winner is shown as a winner. `beRule` and `slip` exist for the backtest tests.
 export function playModel(key, m1, cur, side, plan, tick, minute, { beRule = 'shipped', slip = tick } = {}) {
-  const beTrigger = key !== 'm15' || beRule === 'none' ? null : beRule === 'close' ? entrySwingFor(m1, cur, side) : beTriggerFor(m1, cur, side);
-  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp }, { tick, minute, slip, maxBars: 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger, beOnClose: beRule === 'close' });
+  // M15 playbook: stop to entry after the structural swing entered from BREAKS, and a break is a
+  // completed close beyond it. The old shipped rule (wick touch of the prior 30 minutes' extreme)
+  // is in no source and manufactured flat breakeven exits; it survives only as test arm 'wick'.
+  const beTrigger = key !== 'm15' || beRule === 'none' ? null : beRule === 'wick' ? beTriggerFor(m1, cur, side) : entrySwingFor(m1, cur, side);
+  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp }, { tick, minute, slip, maxBars: 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger, beOnClose: beRule !== 'wick' });
 }

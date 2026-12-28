@@ -23,10 +23,13 @@ export function dtrScenes(m1) {
     const ext = m3.slice(Math.max(0, s - 3), s + 2).reduce((a, c) => (up ? Math.min(a, c.l) : Math.max(a, c.h)), up ? Infinity : -Infinity);
     let mid = null, size = 0;
     for (const z of zones) {
-      if (z.s !== k || z.i > last30 || z.touch === null || (z.dead !== null && z.dead <= last30) || z.size <= size) continue;
-      const since = m3[s].t - m30[z.touch].t;
+      if (z.s !== k || z.i > last30 || !z.touches.length || (z.dead !== null && z.dead <= last30) || z.size <= size) continue;
+      const touchT = Math.max(...z.touches.map(x => m30[x].t));
+      const since = m3[s].t - touchT;
       if (since < 0 || since > 6 * 3600) continue;
-      if ((ext - z.mid) * k > Math.max(z.w, .25 * z.size)) continue;
+      // two-sided: the leg must actually start at the midpoint area, not far beyond it
+      const reach = Math.max(z.w, .25 * z.size);
+      if ((ext - z.mid) * k > reach || (ext - z.mid) * k < -reach) continue;
       size = z.size; mid = { p: z.mid, w: z.w, t: z.t, o: z.o, c: z.c };
     }
     if (!mid || Math.abs(g.o - mid.p) > g.size + 4 * mid.w) continue;

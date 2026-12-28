@@ -2,7 +2,7 @@
 // the rules are re-run at the exact decision candle, and their zones, levels and legs are returned
 // as two sets of drawings (the higher timeframe setup, and the entry and management chart).
 import { market, analyzeSide } from './setups.js';
-import { beTriggerFor } from './outcome.js';
+import { entrySwingFor } from './outcome.js';
 import { etMin } from './data.js';
 import * as E from './engine.js';
 
@@ -98,19 +98,19 @@ export function buildMarkup(key, m1, trade, tick) {
   const origin = (bars, price) => { for (let k = bars.length - 1; k >= 0; k--) if (Math.abs((long ? bars[k].h : bars[k].l) - price) < tick / 2) return bars[k]; return null; };
   const liquidityTf = key === 'dtr' ? 30 : key === 'orb' ? 0 : 15;
   if (liquidityTf) {
-    const bars = mk.tf(liquidityTf, key === 'dtr' ? 900 : key === 'm15' ? 500 : 300), room = rules.find(x => x.id === 'room');
+    const bars = mk.tf(liquidityTf, key === 'dtr' ? 1500 : 500), room = rules.find(x => x.id === 'room');
     for (const o of room?.items || []) if (o.label === 'Target liquidity') {
       const c = origin(bars, o.price) || (key === 'm15' ? origin(mk.tf(1, 3000), o.price) : null);
       if (c) o.t = c.t;
     }
     const liq = room?.items.find(o => o.label === 'Target liquidity');
     if (liq && Math.abs(liq.price - trade.tp) > tick * 2) found.push(key === 'dtr' ? 'The target sits just in front of the M30 swing.'
-      : key === 'm15' ? 'The target is a fixed 3R. The liquidity line is the level that had to sit 3R or further away.' : 'The target sits at the liquidity level shown.');
+      : 'The target sits at the liquidity level shown.');
   }
   if (key === 'dtr') {
     // the M30 candle whose midpoint made the area
     const at = rules.find(x => x.id === 'mid')?.items.find(o => o.kind === 'zone');
-    const c = at && mk.tf(30, 900).find(b => b.t === at.t);
+    const c = at && mk.tf(30, 1500).find(b => b.t === at.t);
     if (c) add('h4', [240, 30], { kind: 'seg', t: c.t, price: c.o, label: 'Location fails beyond', color: 'down' });
     if (c) add('mid', ['entry', 30], { kind: 'box', t: c.t, t2: c.t + 1800 - 60, bot: Math.min(c.o, c.c), top: Math.max(c.o, c.c), label: 'M30 candle', color: 'accent' });
     const leg = r.rules.find(x => x.id === 'disp')?.leg;
@@ -145,8 +145,9 @@ export function buildMarkup(key, m1, trade, tick) {
   marks.push({ kind: 'seg', t: from, t2: trade.tExit, price: stop, color: stop === trade.sl ? 'down' : 'accent', thick: true });
   marks.push({ kind: 'arrow', t: trade.tExit, price: trade.exit, up: !long, color: trade.pts > 0 ? 'up' : 'down', label: exitLabel });
   const levels = [{ key: 'entry', price: trade.entry, label: 'Entry' }, { key: 'sl', price: trade.sl, label: 'Stop' }, { key: 'tp', price: trade.tp, label: 'Target' }];
-  if (key === 'm15') levels.push({ key: 'be', price: beTriggerFor(m1, i, side), label: 'Break-even trigger' });
-  return { i, side, rules, marks, levels, found, plan: r.plan, valid: r.valid };
+  if (key === 'm15') { const be = entrySwingFor(m1, i, side); if (be != null) levels.push({ key: 'be', price: be, label: 'Break-even on close through' }); }
+  const mismatch = !r.valid || !r.plan || Math.abs(r.plan.sl - trade.sl) > tick * 2 || Math.abs(r.plan.tp - trade.tp) > tick * 2;
+  return { i, side, rules, marks, levels, found, plan: r.plan, valid: r.valid, mismatch };
 }
 
 export function exitName(t) {

@@ -155,7 +155,7 @@ function strategy(root, key, wanted, number) {
         h('h2', { class: 'section' }, 'How to read this'),
         h('ul', { class: 'plain' }, [NOTES[key],
           'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. If the candle that moves the stop to entry also closes back through it, the trade is out at entry. One position at a time, out by 16:00 ET or after 8 hours, whichever comes first.',
-          'Trade drills only keep moments that went on to win. This page keeps everything, so its win rate is the one to believe.',
+          'Trade drills keep valid moments win or lose, but they are still selected examples. This page keeps every setup, so its win rate is the one to believe.',
           'These are fixed rules run over past, unadjusted data. It is not your live trading and not a promise about the future.'].map(x => h('li', {}, x)))),
       list: listBox,
     };

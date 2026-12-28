@@ -64,7 +64,7 @@ export function tradeHub(root) {
     h('label', { class: 'field' }, 'Entry chart'), seg([[1, '1m'], [3, '3m'], [5, '5m'], [15, '15m']], free.tf, v => { free.tf = v; save(); }),
     h('a', { class: 'btn primary wide', href: '#/practice/trade/free' }, 'Start free reps'),
     h('h2', { class: 'section' }, 'Strategy setups'),
-    h('p', { class: 'sub' }, 'About a third of the moments are valid buys, a third valid sells and a third near-misses where the answer is wait. Every valid moment in this bank went on to reach its target, so a correct read is a winning trade here. Live markets are different: a correct setup can still lose.'),
+    h('p', { class: 'sub' }, 'About a third of the moments are valid buys, a third valid sells and a third near-misses where the answer is wait. Valid moments are kept whether they won or lost: a correct read can still lose, here and live. The backtest page has the real win rates.'),
     miss.length ? h('div', { class: 'callout' }, h('strong', {}, 'Your most repeated mistakes'), ...miss.map(m => h('p', {}, h('a', { href: remedyHref(m.id) }, `${m.label} (${m.count}), fix it`)))) : '',
     h('a', { class: 'btn wide', href: '#/routine' }, 'Pre-session routine (3 minutes)'),
     sessionChecklist(),

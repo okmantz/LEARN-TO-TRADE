@@ -119,7 +119,7 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
   function paintBelow() {
     const pick = id => { focus = id; showMarks = true; tf = id ? tfForRule(marks, key, id, tf) : tf; paintBars(); frame(); paintBelow(); if (id) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
     const moves = (t.ev || []).map(([at, kind, price]) => [at, kind === 'half' ? 'Half taken off' : kind === 'be' ? 'Stop moved to entry' : 'Stop trailed', price]);
-    const timeline = [[t.t, 'Every rule passed, entered', t.entry], ...moves, [t.tExit, exitName(t), t.exit]];
+    const timeline = [[t.t, marks.mismatch ? 'Entered (marks rebuilt with current rules differ from the saved trade)' : 'Every rule passed, entered', t.entry], ...moves, [t.tExit, exitName(t), t.exit]];
     below.replaceChildren(
       h('h2', { class: 'section' }, 'Why this was a setup'), h('p', { class: 'sub' }, 'Tap a rule to show only what it looked at.'),
       h('div', { class: 'tp-rules' }, h('button', { class: `tp-rule all${focus ? '' : ' on'}`, onclick: () => pick(null) }, 'Show every mark'),
