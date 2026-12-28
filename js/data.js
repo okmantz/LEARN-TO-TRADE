@@ -87,6 +87,13 @@ export async function loadMonth(sym, ym) {
   return monthCache.get(key);
 }
 export const prevMonth = ym => { let [y, m] = ym.split('-').map(Number); m--; if (!m) { m = 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
+// 1m bars for every month from one time to another (at most `cap` months, keeping the newest).
+export async function loadRange(sym, t0, t1, cap = 8) {
+  const ym = t => new Date(t * 1000).toISOString().slice(0, 7), first = ym(t0), months = [ym(t1)];
+  while (months[0] > first && months.length < cap) months.unshift(prevMonth(months[0]));
+  const parts = await Promise.all(months.map(m => loadMonth(sym, m).catch(() => [])));
+  return parts.flat();
+}
 // 1m bars covering `day` plus at least `back` earlier calendar months.
 export async function loadWindow(sym, day, back = 1) {
   let ym = day.slice(0, 7); const months = [ym];

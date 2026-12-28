@@ -21,7 +21,7 @@ const P = {
   home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10', learn: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',
   drill: 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 4a5 5 0 100 10 5 5 0 000-10zm0 4a1 1 0 100 2 1 1 0 000-2z', replay: 'M7 4v16M7 8h0M5 8h4v7H5zM17 4v16M15 6h4v9h-4z',
   more: 'M4 7h16M4 12h16M4 17h16', back: 'M15 5l-7 7 7 7', play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14', step: 'M6 5l10 7-10 7zM19 5v14',
-  cursor: 'M6 3l12 10h-6l-2 7z', hline: 'M3 12h18', trend: 'M4 19L20 5', ray: 'M5 12h15M5 12a1 1 0 100 .1', rect: 'M4 6h16v12H4z', fib: 'M3 5h18M3 10h18M3 14h18M3 19h18',
+  cursor: 'M6 3l12 10h-6l-2 7z', zone: 'M3 6h18M3 18h18M3 12h3M9 12h3M15 12h3', long: 'M4 20h16M12 16V4M7 9l5-5 5 5', short: 'M4 4h16M12 8v12M7 15l5 5 5-5', hline: 'M3 12h18', trend: 'M4 19L20 5', ray: 'M5 12h15M5 12a1 1 0 100 .1', rect: 'M4 6h16v12H4z', fib: 'M3 5h18M3 10h18M3 14h18M3 19h18',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12l5 5 9-11', x: 'M6 6l12 12M18 6L6 18',
   brush: 'M4 20c3 0 3-4 6-4 2 0 2 2 5 1M14 13l6-8-2-2-6 7z', undo: 'M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2', color: 'M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h2a4 4 0 004-4c0-4-4-8-9-8zM7 11h.1M10 7h.1M15 7h.1',
   book: 'M6 3h12v18l-6-4-6 4z', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-7', gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
@@ -33,7 +33,7 @@ const P = {
 export const icon = (n, s = 20) => h('span', { class: 'ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>` });
 
 const KEY = 'ltt.v1';
-const DEF = { srs: {}, srsDone: {}, tiers: {}, waits: null, seen: {}, prop: null, routine: {}, vocab: {}, onboarded: false, drillLog: [], settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, scorecards: [], eval: null, sniper: [], forward: { log: [], orb: { lock: null, trades: [] } }, path: { key: null, passed: {}, placement: {}, fixed: {} } };
+const DEF = { srs: {}, srsDone: {}, tiers: {}, waits: null, seen: {}, prop: null, routine: {}, vocab: {}, onboarded: false, drillLog: [], settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, marked: [], scorecards: [], eval: null, sniper: [], forward: { log: [], orb: { lock: null, trades: [] } }, path: { key: null, passed: {}, placement: {}, fixed: {} } };
 export let state = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; } catch { /* storage unavailable */ }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; /* quota or private mode */ } }

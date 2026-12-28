@@ -5,6 +5,8 @@ import * as D from './data.js';
 import { wall } from './data.js';
 import { Chart } from './chart.js';
 import { controls, expander } from './tools.js';
+import { markTools, attachMarks, storedDrawings } from './markbar.js';
+import { GRADES } from './grade.js';
 import { netUsd, netR, isFlat } from './btstats.js';
 import { zoneHistory } from './dtr.js';
 import { CHARTS, VIEWS, TF_NAME, buildMarkup, itemsFor, tfForRule, place, exitName } from './trademarkup.js';
@@ -21,15 +23,17 @@ export const toneOf = (t, sym) => (isFlat(t) ? 'flat' : netUsd(t, sym, 'mini') >
 export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange }) {
   const tz = state.settings.tz, dec = sym === 'GC' ? 1 : 2, spec = D.SYMBOLS[sym], cfg = CHARTS[key], views = VIEWS[key];
   let t, marks, m1, zones = [], daily = null, month = '', tf = cfg.entry, focus = null, filter = 'all', showMarks = true, showOthers = true;
-  let chart = null, unfull = null, dead = false, token = 0;
+  let chart = null, unfull = null, dead = false, token = 0, grade = 'all', history2 = [];
 
   const usdOf = x => netUsd(x, sym, size), rOf = x => netR(x, sym, size);
-  const pool = () => (filter === 'all' ? trades : trades.filter(x => ({ win: 'up', loss: 'down', even: 'flat' })[filter] === toneOf(x, sym)));
+  const inGrade = x => grade === 'all' || x.meta?.grade === grade;
+  const pool = () => trades.filter(x => inGrade(x) && (filter === 'all' || ({ win: 'up', loss: 'down', even: 'flat' })[filter] === toneOf(x, sym)));
   const next = d => { const p = pool(); return d > 0 ? p.find(x => x.n > n) : [...p].reverse().find(x => x.n < n); };
 
   const filters = h('div', { class: 'chips tv-filters' }), pager = h('div', { class: 'tp-pager' }), result = h('div'), tfBar = h('div');
   const chartEl = h('div', { class: 'chart tp-chart' }), toggles = h('div', { class: 'tv-toggles' });
-  const box = h('div', { class: 'tv-box' }, tfBar, chartEl, toggles);
+  const toolsHost = h('div');
+  const box = h('div', { class: 'tv-box' }, tfBar, chartEl, toolsHost, toggles);
   const below = h('div'), msg = h('p', { class: 'sub', role: 'status' });
   root.append(filters, pager, result, msg, box, below);
 
@@ -66,7 +70,7 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
   const position = (x, active) => {
     const long = x.side > 0;
     return { kind: 'pos', t: x.t, t2: x.tExit, entry: x.entry, sl: x.sl, tp: x.tp, exit: x.exit, long, active, tone: toneOf(x, sym), ref: x,
-      text: active ? { tp: `TP ${(Math.abs(x.tp - x.entry) / x.risk).toFixed(1)}R`, sl: `SL ${x.risk.toFixed(dec)} pts`, entry: long ? 'Long' : 'Short', exit: `${x.result === 'target' ? 'Target hit' : exitName(x)} ${inR(rOf(x))}` } : { short: tf <= cfg.entry * 5 ? inR(rOf(x)) : '' } };
+      text: active ? { tp: `TP ${(Math.abs(x.tp - x.entry) / x.risk).toFixed(1)}R`, sl: `SL ${x.risk.toFixed(dec)} pts`, entry: `${x.meta?.grade ? x.meta.grade + ' ' : ''}${long ? 'Long' : 'Short'}`, exit: `${x.result === 'target' ? 'Target hit' : exitName(x)} ${inR(rOf(x))}` } : { short: tf <= cfg.entry * 5 ? inR(rOf(x)) : '' } };
   };
 
   // every M30 zone, from the candle that made it until a close beyond its open ended it
@@ -96,18 +100,22 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
   }
   function paint() { chart.overlays = place(chart, overlays()); chart.draw(); }
 
-  function frame(keepT = null, keepBw = 0) {
+  function frame(keep = null) {
     const all = series(tf);
     const at = x => { let lo = 0, hi = all.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (all[m].t <= x) lo = m; else hi = m - 1; } return lo; };
     const day = tf === 1440 ? Math.max(0, all.findIndex(b => D.tradingDay(b.t) >= t.day)) : 0;
-    bars = tf === 1440 ? all.slice(Math.max(0, day - 200), day + 30) : all;
-    const a = tf === 1440 ? Math.min(day, 200) : at(t.t), z = tf === 1440 ? a : at(t.tExit);
+    bars = tf === 1440 && !keep ? all.slice(Math.max(0, day - 200), day + 30) : all;
+    const a = tf === 1440 ? (keep ? day : Math.min(day, 200)) : at(t.t), z = tf === 1440 ? a : at(t.tExit);
     unfull?.(); const wasFull = box.classList.contains('chart-full');
+    if (chart) history2 = chart.history;
     chart?.destroy();
-    chart = new Chart(chartEl, { decimals: dec, tz, scrollPage: true, minBw: .8 });
+    chart = new Chart(chartEl, { decimals: dec, tz, scrollPage: true, minBw: .8, drawings: storedDrawings(sym) });
+    chart.history = history2; attachMarks(chart, key);
     chart.tfSec = tf * 60; chart.bars = bars; chart.pad = .14; chart.hideLast = true;
     const far = Math.abs(t.tp - t.entry) > t.risk * 8 && t.result !== 'target';
     chart.lines = [['entry', t.entry, '#7d8799'], ['sl', t.sl, '#d65a68'], ['tp', t.tp, '#2aa57c']].map(([k, price, color]) => ({ key: 'tag-' + k, price, color, tagOnly: true, fit: tf !== 1440 && !(k === 'tp' && far) }));
+    controls(chart); unfull = expander(box, chart);
+    toolsHost.replaceChildren(markTools(chart, () => ({ key, sym, m1, blind: false })));
     controls(chart); unfull = expander(box, chart);
     if (wasFull) chart.ctrlEl.lastChild.click();
     chart.onTap = ({ i, price }) => {
@@ -122,15 +130,25 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
     chart.bw = clamp(W / (to - from), wide ? 1.1 : 3.4, 12);
     const room = W / chart.bw, right = to - from <= room ? to : Math.max(a + Math.round(room * .45), Math.min(to, a + Math.round(room * .55)));
     chart.offset = right - (bars.length - 1);
-    if (keepT !== null) { chart.bw = keepBw; chart.keepAt(keepT); } // stay on the candles you scrolled to
+    if (keep) chart.keepAt(keep); // the same dates and times stay on screen
     paint();
   }
 
   function paintBars() {
-    tfBar.replaceChildren(seg(views.tfs.map(x => [x, TF_NAME[x] || (x === 60 ? '1H' : `${x}m`)]), tf, v => { const at = chart?.anchor(true) ?? null, bw = chart?.bw; tf = v; frame(at, bw); }));
+    tfBar.replaceChildren(seg(views.tfs.map(x => [x, TF_NAME[x] || (x === 60 ? '1H' : `${x}m`)]), tf, async v => {
+      const win = chart?.anchor() ?? null; tf = v;
+      // scrolled past the candles loaded for this trade: fetch those months first
+      if (win && m1.length && (win.t0 < m1[0].t || win.t1 > m1.at(-1).t + 3600)) {
+        const more = await D.loadRange(sym, Math.min(win.t0, m1[0].t), Math.max(win.t1, m1.at(-1).t));
+        if (dead) return;
+        if (more.length) { m1 = more; month = ''; zones = key === 'dtr' ? zoneHistory(m1) : []; }
+      }
+      frame(win);
+    }));
     const flip = (label, on, set) => h('button', { class: `btn small${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { set(!on); paintBars(); paint(); } }, label);
     toggles.replaceChildren(flip('Strategy marks', showMarks, v => (showMarks = v)), flip('Other trades', showOthers, v => (showOthers = v)),
-      h('button', { class: 'btn small', onclick: () => frame() }, 'Center trade'));
+      h('button', { class: 'btn small', onclick: () => frame() }, 'Center trade'),
+      h('a', { class: 'btn small', href: `#/mark/${key}/${sym}/${t.t}` }, 'Open full chart'));
   }
 
   function paintBelow() {
@@ -180,7 +198,7 @@ export function tradeViewer(root, { key, sym, trades, n, size = 'mini', onChange
   addEventListener('keydown', keys);
   go(n);
   return {
-    go, setSize: s => { size = s; if (t) { paintResult(); if (chart) paint(); } },
+    go, setGrade: g => { grade = g; if (t && !inGrade(t)) { const x = next(-1) || next(1); if (x) return go(x.n); } paintNav(); }, setSize: s => { size = s; if (t) { paintResult(); if (chart) paint(); } },
     redraw: () => chart?.resize(),
     destroy: () => { dead = true; removeEventListener('keydown', keys); unfull?.(); chart?.destroy(); },
   };

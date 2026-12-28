@@ -5,6 +5,7 @@ import { market, analyzeSide } from './setups.js';
 import { entrySwingFor } from './outcome.js';
 import { etMin } from './data.js';
 import * as E from './engine.js';
+import { TRAITS } from './grade.js';
 
 // The timeframes a trade can be read on, and which set of marks each one shows.
 export const VIEWS = {
@@ -61,17 +62,16 @@ function buildDTR(m1, trade, i) {
   const slab = on => ({ kind: 'zone', t: zt, bot: Math.min(zo, zc), top: Math.max(zo, zc), mid, label: 'M30 midpoint', on });
   const rule = (id, label, pass, detail, items) => ({ id, label, pass, detail, items });
   const fib = [[1, o, 'ink'], [.5, level, 'accent'], [0, c, 'ink']].map(([f, price, color]) => ({ kind: 'seg', t: t0, price, label: `Fib ${f === .5 ? '0.50' : f}`, color, on: 'entry' }));
-  const how = { direct: 'The touch candle closed during active H4 delivery: direct entry.', reclaim: 'Price went past 0.50 and a candle closed back: a reclaim.', confirmed: 'A rejection candle closed back off the 0.50.' }[m.style] || 'A completed candle confirmed the entry.';
   const phase = { delivering: 'actively delivering with the trade', resuming: 'showing a supporting candle after a pullback', retracing: 'retracing against the trade', unclear: 'not clear' }[m.phase] || 'not recorded';
+  const how = `Limit at the 0.50 (${n(level)}) filled at ${n(trade.entry)}.`;
   const rules = [
-    rule('macro', 'The macro read does not oppose the trade', (m.macro ?? 0) >= 0, m.macro > 0 ? 'The daily trend (stand-in for macro) agreed.' : 'The daily trend (stand-in for macro) was flat.', []),
-    rule('h4', 'The H4 phase was read', true, `H4 was ${phase}.`, [slab(240)]),
-    rule('mid', 'Return to the body midpoint of a big M30 candle', true, `M30 body ${n(zo)} to ${n(zc)}, midpoint ${n(mid)}. Price came back ${Math.max(1, Math.round((m.tap - zt) / 3600))} hours after the candle opened.`, [slab(30), slab('entry')]),
+    rule('mid', 'Price left and came back to the midpoint of a big M30 candle', true, `M30 body ${n(zo)} to ${n(zc)}, midpoint ${n(mid)}. Price came back ${Math.max(1, Math.round((m.tap - zt) / 3600))} hours after the candle opened.`, [slab(30), slab('entry')]),
     rule('disp', 'M3 displacement away from the midpoint', true, `Body leg ${n(o)} to ${n(c)}.`, [{ kind: 'glow', t: t0, t2: t1, on: 'entry' }, ...fib]),
-    rule('retrace', 'Price retraced to the leg 0.50', true, `The 0.50 is ${n(level)}.`, fib),
-    rule('close', 'A completed candle confirmed it', true, `${how} Entered at ${n(trade.entry)}.`, [{ kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'accent', label: 'Confirmed entry', on: 'entry' }]),
-    rule('valid', 'Stop past the completed retracement', true, `Stop ${n(trade.sl)}. A close beyond ${n(origin)} cancels the leg.`, [{ kind: 'seg', t: t0, price: origin, label: 'Invalid beyond', color: 'down', on: 'entry' }]),
-    rule('room', 'Nearest realistic objective pays at least 1R', true, `Target ${n(trade.tp)}: ${m.tpw || 'opposing liquidity'}.`, [30, 'entry'].map(on => ({ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target', color: 'accent', on }))),
+    rule('close', 'Limit order at the 0.50 of the leg', true, how, [...fib, { kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'accent', label: '50% entry', on: 'entry' }]),
+    rule('valid', 'Stop beyond the start of the leg', true, `Stop ${n(trade.sl)}. The leg started at ${n(origin)}.`, [{ kind: 'seg', t: t0, price: origin, label: 'Leg start', color: 'down', on: 'entry' }]),
+    rule('room', 'Target is untaken swing liquidity paying 2R or more', true, `Target ${n(trade.tp)}: ${m.tpw || 'swing liquidity'}.`, [30, 'entry'].map(on => ({ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target', color: 'accent', on }))),
+    rule('h4', 'Context (recorded, never blocks a trade)', true, `H4 was ${phase}. Daily trend ${m.macro > 0 ? 'agreed' : m.macro < 0 ? 'disagreed' : 'was flat'}.`, [slab(240)]),
+    ...(m.facts ? TRAITS.map(([id, label, test]) => rule('g-' + id, `${m.grade} check: ${label}`, m.met.includes(id), '', [])) : []),
   ];
   const marks = [{ kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'ink', label: 'Entry' }];
   let stop = trade.sl, from = fill;
@@ -82,7 +82,7 @@ function buildDTR(m1, trade, i) {
   marks.push({ kind: 'seg', t: from, t2: trade.tExit, price: stop, color: stop === trade.sl ? 'down' : 'accent', thick: true },
     { kind: 'arrow', t: trade.tExit, price: trade.exit, up: !long, color: trade.pts > 0 ? 'up' : 'down', label: exitName(trade) });
   const levels = [{ key: 'entry', price: trade.entry, label: 'Entry' }, { key: 'sl', price: trade.sl, label: 'Stop' }, { key: 'tp', price: trade.tp, label: 'Target' }];
-  return { i, side: long ? 'long' : 'short', rules, marks, levels, found: [`${how} H4 was ${phase}.`], plan: { sl: trade.sl, tp: trade.tp }, valid: true, mismatch: false };
+  return { i, side: long ? 'long' : 'short', rules, marks, levels, found: m.grade ? [`Grade ${m.grade}: ${m.met.length} of 5 quality checks. A grade is not a result.`] : [how], plan: { sl: trade.sl, tp: trade.tp }, valid: true, mismatch: false };
 }
 
 export function buildMarkup(key, m1, trade, tick) {

@@ -8,6 +8,8 @@ import { GUIDES } from './guides.js';
 import { summarize, netUsd, netR, isFlat } from './btstats.js';
 import { tradeViewer, toneOf } from './tradepage.js';
 import { exitName } from './trademarkup.js';
+import { GRADES } from './grade.js';
+import { markTools, attachMarks, storedDrawings } from './markbar.js';
 
 const KEYS = ['dtr', 'm15', 'orb', 'mslsd'], SYMS = ['NQ', 'ES', 'GC'], PAGE = 100;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -19,7 +21,7 @@ const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0
 const RISK = 300; // the fixed dollar risk used to put R into money
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
-  dtr: 'Every entry the DTR rules would have confirmed on a closed candle, at any hour, one position at a time. The macro is stood in for by the daily trend: trades it opposes are skipped. Candle-size and target-reach numbers are the app’s own, so read this as a test of this reading of DTR, not of your own.',
+  dtr: 'Every limit order at the 0.50 that the DTR rules placed and price filled, at any hour, one position at a time, with the stop to entry at halfway. No trade is removed for a macro reason. Grades count five qualities known at entry: see the DTR rulebook. Candle-size numbers are the app’s own, and the grade traits were chosen after looking at this data.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
   mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, paying at least 1:1. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',
@@ -72,6 +74,8 @@ function overview(root) {
       'ORB outside the years it was looked at. The forward test is there for that.',
       'DTR’s news-based macro, and CPI and FOMC filters. The data has no news calendar.',
     ].map(x => h('li', {}, x))),
+    h('a', { class: 'btn wide', href: '#/mark/dtr' }, icon('edit', 16), 'Mark and log your own trades'),
+    h('a', { class: 'btn wide', href: '#/mytrades' }, icon('journal', 16), 'My trades and export'),
     h('a', { class: 'btn wide primary', href: '#/forward' }, icon('journal', 16), 'Open the forward tests'));
   }).catch(e => body.replaceChildren(h('p', {}, e.message)));
 }
@@ -94,15 +98,16 @@ function strategy(root, key, wanted, number) {
   function draw(best, sym, json, daily) {
     const at = kept[key + sym] ||= { year: 'all', page: 0, size: 'mini', tab: 'chart', n: null };
     let { size, year, page, tab } = at;
-    const trades = rows(json), dec = sym === 'GC' ? 1 : 2, tz = state.settings.tz;
+    const all = rows(json), graded = () => (key !== 'dtr' || !at.grade || at.grade === 'all' ? all : all.filter(t => t.meta?.grade === at.grade));
+    const trades = all, dec = sym === 'GC' ? 1 : 2, tz = state.settings.tz;
     if (number) { tab = 'chart'; at.n = Math.min(trades.length, number) - 1; }
     const dayIdx = daily.index, bars = daily.days.map(d => ({ t: d.t, o: d.o, h: d.h, l: d.l, c: d.c, v: d.v }));
     const usd = t => netUsd(t, sym, size), when = t => `${nice(t.day)} ${clock(t.t + 60, tz)}`;
     const viewerHost = h('div'), mapWrap = h('div'), top = h('div'), eq = h('div'), yearsBox = h('div'), listBox = h('div');
-    const fullEl = h('div', { class: 'chart bt-full' });
+    const fullEl = h('div', { class: 'chart bt-full' }), mapTools = h('div');
     let current = at.n ?? trades.length - 1;
 
-    const marks = () => trades.filter(t => dayIdx.has(t.day)).map(t => ({ t, i: dayIdx.get(t.day), price: t.entry, sl: t.sl, tp: t.tp, long: t.side > 0, usd: usd(t), tone: toneOf(t, sym) }));
+    const marks = () => graded().filter(t => dayIdx.has(t.day)).map(t => ({ t, i: dayIdx.get(t.day), price: t.entry, sl: t.sl, tp: t.tp, long: t.side > 0, usd: usd(t), tone: toneOf(t, sym) }));
     function paintMap() {
       if (!map) return;
       const list = marks();
@@ -111,7 +116,7 @@ function strategy(root, key, wanted, number) {
     }
     const open = t => { show('chart'); viewer.go(t.n); viewerHost.scrollIntoView({ block: 'start' }); };
     function totals() {
-      const s = summarize(trades, sym, size), spec = D.SYMBOLS[sym][size], fees = trades.length * 2 * spec.fee;
+      const s = summarize(graded(), sym, size), spec = D.SYMBOLS[sym][size], fees = graded().length * 2 * spec.fee;
       const stat = (k, v, cls = '') => h('div', {}, h('span', {}, k), h('strong', { class: cls }, v));
       top.replaceChildren(h('div', { class: 'card' },
         h('div', { class: 'sub' }, `Total profit and loss, 1 ${spec.code} contract, ${nice(json.from)} to ${nice(json.to)}`),
@@ -136,12 +141,14 @@ function strategy(root, key, wanted, number) {
         h('p', { class: 'sub' }, `Running total, trade by trade. High ${money(hi)}, low ${money(lo)}, finish ${money(s.usd)}.`));
     }
     function list() {
-      const shown = trades.filter(t => year === 'all' || t.day.startsWith(year)).reverse(), pages = Math.max(1, Math.ceil(shown.length / PAGE));
+      const shown = graded().filter(t => (year === 'all' || t.day.startsWith(year)) && (!at.winners || netUsd(t, sym, 'mini') > 0)).reverse(), pages = Math.max(1, Math.ceil(shown.length / PAGE));
       page = Math.min(page, pages - 1);
       Object.assign(at, { year, page, size });
       const chips = h('div', { class: 'chips' }, ['all', ...new Set(trades.map(t => t.day.slice(0, 4)))].map(y => h('button', { class: y === year ? 'on' : '', onclick: () => { year = y; page = 0; list(); } }, y === 'all' ? 'All years' : y)));
       const flip = (d, label) => h('button', { class: 'btn small', disabled: page + d < 0 || page + d >= pages, onclick: () => { page += d; list(); listBox.scrollIntoView(); } }, label);
-      listBox.replaceChildren(chips,
+      const winners = h('div', { class: 'chips' }, [[false, 'Every result'], [true, 'Winners only']].map(([v, label]) => h('button', { class: !!at.winners === v ? 'on' : '', onclick: () => { at.winners = v; page = 0; list(); } }, label)));
+      listBox.replaceChildren(chips, winners,
+        at.winners ? h('p', { class: 'sub' }, 'Winners are picked after the result, so this list is all winners by construction. Use it to study, not to judge the rules.') : '',
         h('p', { class: 'sub' }, `${shown.length.toLocaleString('en-US')} trades, newest first. Tap one to see it marked up on the chart.`),
         h('div', { class: 'list' }, shown.slice(page * PAGE, (page + 1) * PAGE).map(t => h('button', { class: `row bt-row${t.n === current ? ' on' : ''}`, onclick: () => open(t) },
           h('div', { class: 'grow' }, h('div', { class: 'title' }, `${t.side > 0 ? 'Long' : 'Short'} · ${when(t)}`), h('div', { class: 'sub' }, `${t.entry.toFixed(dec)} to ${t.exit.toFixed(dec)} · ${exitName(t)}`)),
@@ -154,7 +161,7 @@ function strategy(root, key, wanted, number) {
       results: h('div', {}, top, eq, h('h2', { class: 'section' }, 'Year by year'), yearsBox,
         h('h2', { class: 'section' }, 'How to read this'),
         h('ul', { class: 'plain' }, [NOTES[key],
-          'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. If the candle that moves the stop to entry also closes back through it, the trade is out at entry. One position at a time, out by 16:00 ET or after 8 hours, whichever comes first.',
+          key === 'dtr' ? 'Stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. One position at a time, out by 16:00 ET.' : 'Entry is at the close of the first candle where every rule passes. Market and stop fills lose 1 tick to slippage, targets fill on touch, and if one candle reaches both stop and target the stop counts. If the candle that moves the stop to entry also closes back through it, the trade is out at entry. One position at a time, out by 16:00 ET or after 8 hours, whichever comes first.',
           'Trade drills keep valid moments win or lose, but they are still selected examples. This page keeps every setup, so its win rate is the one to believe.',
           'These are fixed rules run over past, unadjusted data. It is not your live trading and not a promise about the future.'].map(x => h('li', {}, x)))),
       list: listBox,
@@ -168,11 +175,22 @@ function strategy(root, key, wanted, number) {
       if (tab === 'list') list();
     }
 
+    const gradeBar = h('div');
+    function paintGrades() {
+      if (key !== 'dtr') return;
+      gradeBar.replaceChildren(h('div', { class: 'chips' }, ['all', ...GRADES].map(g => h('button', { class: (at.grade || 'all') === g ? 'on' : '', onclick: () => {
+        at.grade = g; page = 0; paintGrades(); totals(); paintMap(); viewer?.setGrade(g); if (tab === 'list') list();
+      } }, g === 'all' ? 'All grades' : `${g} (${all.filter(t => t.meta?.grade === g).length})`))),
+        h('p', { class: 'sub' }, h('a', { href: '#/library/dtr-rulebook' }, 'What the grades mean'), ' · ', h('a', { href: `data/backtest/dtr-zones-${sym}.csv`, download: `dtr-zones-${sym}.csv` }, 'Download every M30 zone (CSV)')));
+    }
+    paintGrades();
+
     body.replaceChildren(
+      h('a', { class: 'btn wide primary', href: `#/mark/${key}/${sym}` }, icon('edit', 16), 'Mark and log your own trades'),
       h('div', { class: 'bt-pick' },
         seg(SYMS.map(s => [s, s === best ? `${s} (best)` : s]), sym, v => (location.hash = `#/backtest/${key}/${v}`)),
         seg([['mini', `1 ${D.SYMBOLS[sym].mini.code}`], ['micro', `1 ${D.SYMBOLS[sym].micro.code}`]], size, v => { size = at.size = v; totals(); paintMap(); viewer.setSize(v); if (tab === 'list') list(); })),
-      tabHost, pane);
+      gradeBar, tabHost, pane);
     totals(); show(tab);
     if (!trades.length) return viewerHost.replaceChildren(h('p', {}, 'No trades.'));
 
@@ -181,14 +199,17 @@ function strategy(root, key, wanted, number) {
       // the address follows the trade, so it can be shared or reloaded without rebuilding the page
       history.replaceState(null, '', `#/backtest/${key}/${sym}/${k + 1}`);
     } });
+    if (key === 'dtr' && at.grade) viewer.setGrade(at.grade);
 
     mapWrap.replaceChildren(h('h2', { class: 'section' }, 'Full history'),
       h('p', { class: 'sub' }, 'Daily candles with every trade. Tap one to open it above. Zoom in to see each position and the day’s result.'),
-      fullEl,
+      fullEl, mapTools,
       h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: () => map.fitAll() }, 'Fit all years'),
         h('button', { class: 'btn small', onclick: () => { map.manual = null; map.bw = 18; map.offset = (dayIdx.get(trades[current].day) ?? bars.length - 1) - (bars.length - 1) + 6; map.clampView(); map.draw(); } }, 'Zoom to this trade')));
-    map = new Chart(fullEl, { decimals: dec, tz, minBw: .08, scrollPage: true, axisFmt: (t, bw) => { const d = new Date((t + 43200) * 1000); return bw < 4 ? `${MON[d.getUTCMonth()]} ’${String(d.getUTCFullYear()).slice(2)}` : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; } });
+    map = new Chart(fullEl, { decimals: dec, tz, minBw: .08, drawings: storedDrawings(sym), scrollPage: true, axisFmt: (t, bw) => { const d = new Date((t + 43200) * 1000); return bw < 4 ? `${MON[d.getUTCMonth()]} ’${String(d.getUTCFullYear()).slice(2)}` : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; } });
     map.tfSec = 86400; map.bars = bars;
+    attachMarks(map, key);
+    mapTools.replaceChildren(markTools(map, () => ({ key, sym, m1: [], blind: false })));
     map.onTap = ({ i, price }) => {
       const reach = Math.max(1, Math.round(7 / map.bw));
       const near = trades.filter(t => Math.abs((dayIdx.get(t.day) ?? -1e9) - i) <= reach);

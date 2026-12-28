@@ -1,4 +1,6 @@
 import { searchView } from './search.js';
+import { markView } from './markview.js';
+import { myTradesView } from './marked.js';
 import { h, $, icon, state, avatar } from './ui.js';
 import * as V from './views.js';
 import { learnView } from './learn.js';
@@ -50,6 +52,8 @@ function parse() {
   if (name === 'guided') return { view: guidedView, tab: 'practice', params: { key: a }, bare: true };
   if (name === 'placement') return { view: m => placementView(m, a), tab: '', full: true, params: {} };
   if (name === 'backtest') return { view: backtestView, tab: 'practice', bare: true, params: { key: a, sym: b, n: c } };
+  if (name === 'mark') return { view: markView, tab: 'practice', bare: true, params: { key: a, sym: b, n: c } };
+  if (name === 'mytrades') return { view: myTradesView, tab: 'practice', bare: true, params: {} };
   if (name === 'forward') return { view: forwardView, tab: 'practice', bare: true, params: { page: a } };
   if (name === 'search') return { view: searchView, tab: 'learn', params: {} };
   if (name === 'drill') return { view: drillsView, tab: 'practice', full: !!a, params: { id: a, n: b } };

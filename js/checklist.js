@@ -6,8 +6,8 @@ import { h, icon, state, save } from './ui.js';
 export const CHECKLISTS = {
   dtr: [
     ['Direction and location', [['macro', 'Macro stated and the trade agrees', 'Read news against expectations.'], ['h4', 'H4 phase read', 'Delivering, retracing or resuming.'], ['mid', 'Price left and came back to a big M30 body midpoint', '(open + close) ÷ 2. Days old is fine.']]],
-    ['M3 execution', [['disp', 'M3 displacement away from the midpoint', 'Body to body.'], ['retrace', 'Price retraced to 0.50', 'Do not chase.'], ['close', 'Completed candle confirmed', 'Rejection, reclaim, or direct in active H4.'], ['valid', 'Leg origin not closed through', '']]],
-    ['Risk and management', [['room', 'A realistic objective pays at least 1R', ''], [null, 'Halfway price calculated: (entry + target) ÷ 2', 'Stop moves to entry when price gets there.'], [null, 'Size checked against account risk', 'Use the size shown under the chart.']]],
+    ['M3 execution', [['disp', 'M3 displacement away from the midpoint', 'Body to body.'], ['retrace', 'Price has not already gone through 0.50', 'Do not chase.'], ['close', 'Leg finished, limit resting at 0.50', 'A candle closed without extending the leg.'], ['valid', 'Leg origin not closed through', '']]],
+    ['Risk and management', [['room', 'An untaken swing pays at least 2R', ''], [null, 'Halfway price calculated: (entry + target) ÷ 2', 'Stop moves to entry when price gets there.'], [null, 'Size checked against account risk', 'Use the size shown under the chart.']]],
   ],
   mslsd: [
     ['Bias', [['trend', '4H structure agrees, and no 15m change of character against it', 'A 15m close through its protected low cancels buys, through its protected high cancels sells.']]],

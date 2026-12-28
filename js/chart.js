@@ -1,10 +1,11 @@
 // Canvas candlestick chart: smooth pan, pinch and wheel zoom, axis scaling, momentum, drawing tools that
 // work by dragging or by two taps, movable and resizable drawings, and draggable order lines.
-import { wall } from './data.js';
+import { wall, bucketKey } from './data.js';
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const AXIS_W = 64, AXIS_H = 22, MIN_BW = 1.5, MAX_BW = 48;
 export const TOOL_HELP = {
   rect: 'Drag from one corner to the other to draw a box', trend: 'Drag from the start to the end', fib: 'Drag from the start of the move to the end',
+  zone: 'Tap a candle to mark its body, or drag from open to close', long: 'Press at the entry, drag down to the stop, let go', short: 'Press at the entry, drag up to the stop, let go',
   hline: 'Press, slide to the price, let go', ray: 'Press where the ray starts, let go', brush: 'Draw freehand with your finger or mouse',
 };
 const ONE_POINT = new Set(['hline', 'ray']);
@@ -66,15 +67,40 @@ export class Chart {
   resetView(visible = 70) { this.stopFling(); this.manual = null; this._auto = null; this.offset = 6; this.bw = clamp(this.pw / visible, 3.5, 14); this.draw(); }
   toEnd() { this.stopFling(); this.offset = 6; this.manual = null; this._auto = null; this.draw(); }
   fitAll() { this.stopFling(); this.manual = null; this._auto = null; this.offset = 2; this.bw = clamp(this.pw / (this.bars.length + 3), this.minBw, 24); this.draw(); }
-  // Remember the moment in the middle of the screen, so a timeframe change stays where you scrolled.
-  // Null while the latest candle is on screen (unless forced): then the chart stays at the latest.
-  anchor(force = false) { return !this.bars.length || (!force && this.offset >= -.5) ? null : this.fracT(this.pw / 2); }
-  keepAt(t) {
-    if (t === null || !this.bars.length) return;
-    const b = this.bars, k = Math.max(0, Math.floor(this.tToIdx(t))), next = b[k + 1];
-    const i = t < b[0].t ? 0 : next && t > b[k].t ? k + Math.min(1, (t - b[k].t) / (next.t - b[k].t)) : this.tToIdx(t);
-    this.offset = i - (b.length - 1) + (this.pw / 2) / this.bw; this.manual = null; this._auto = null; this.clampView();
+  // The exact stretch of time on screen (left edge to right edge), so a timeframe change shows the same
+  // dates and times. A window that had to be clamped (a few hours on a daily chart) is remembered, so
+  // switching back restores it exactly.
+  anchor() {
+    if (!this.bars.length) return null;
+    const k = this.kept;
+    if (k && k.sig === this.viewSig()) return { ...k.win, manual: this.manual && { ...this.manual } };
+    return { t0: this.edgeT(this.idx(0)), t1: this.edgeT(this.idx(this.pw)), manual: this.manual && { ...this.manual } };
   }
+  keepAt(win) {
+    if (!win || !this.bars.length) return;
+    const f0 = this.edgeIdx(win.t0), f1 = this.edgeIdx(win.t1), want = this.pw / Math.max(1e-6, f1 - f0);
+    this.bw = clamp(want, .15, MAX_BW); this.minBw = Math.min(this.minBw, this.bw);
+    // the right edge stays put; a clamped zoom keeps the middle of the window instead
+    const right = this.bw === want ? f1 : (f0 + f1) / 2 + this.pw / this.bw / 2;
+    this.offset = right - (this.bars.length - 1); this.manual = win.manual ? { ...win.manual } : null; this._auto = null; this.clampView();
+    this.kept = { win: { t0: win.t0, t1: win.t1 }, sig: this.viewSig() };
+    this.draw();
+  }
+  viewSig() { return `${this.offset}|${this.bw}|${this.bars.length}|${this.tfSec}|${this.bars[0]?.t}`; }
+  // a candle i covers i - 0.5 to i + 0.5, which is its open time to one timeframe later
+  edgeT(f) {
+    const b = this.bars, n = b.length, k = clamp(Math.floor(f + .5), 0, n - 1);
+    return b[k].t + (f + .5 - k) * this.tfSec;
+  }
+  edgeIdx(t) {
+    const b = this.bars, n = b.length;
+    if (t < b[0].t) return (t - b[0].t) / this.tfSec - .5;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (b[m].t <= t) lo = m; else hi = m - 1; }
+    const part = (t - b[lo].t) / this.tfSec;
+    return lo - .5 + (lo === n - 1 ? part : Math.min(1, part));
+  }
+
   // index <-> screen
   x(i) { return this.pw - (this.bars.length - 1 - i + this.offset) * this.bw; }
   idx(x) { return this.bars.length - 1 + this.offset - (this.pw - x) / this.bw; }
@@ -154,10 +180,29 @@ export class Chart {
   }
   commit(type, pts) {
     this.snapshot();
+    if (type === 'long' || type === 'short') pts = this.positionPts(type, pts);
+    if (type === 'zone' && pts.length > 1 && pts[0].t === pts[1].t && Math.abs(this.y(pts[0].p) - this.y(pts[1].p)) < 6) pts = this.bodyOf(pts[0]);
     const d = { type, pts, c: this.color };
     this.drawings.push(d); this.pending = this.draft = null;
     this.tool = 'cursor'; this.hint(''); this.onToolChange?.('cursor'); this.onToolDone?.();
     this.selected = d; this.touchMode(); this.changed(); return d;
+  }
+
+  // entry, stop and target. The target starts at twice the risk; drag its handle to the real level.
+  positionPts(type, [a, b]) {
+    const dir = type === 'long' ? 1 : -1, t2 = !b || b.t === a.t ? this.idxToT(this.tToIdx(a.t) + Math.max(8, Math.round(60 / this.bw))) : b.t;
+    let risk = b ? Math.abs(a.p - b.p) : 0;
+    if (!b || Math.abs(this.y(a.p) - this.y(b.p)) < 6) risk = Math.abs(this.price(0) - this.price(34));
+    return [a, { t: t2, p: a.p - dir * risk }, { t: t2, p: a.p + dir * 2 * risk }];
+  }
+  bodyOf(pt) {
+    const k = clamp(Math.round(this.tToIdx(pt.t)), 0, this.bars.length - 1), x = this.bars[k];
+    // DTR zones are M30 candles: on a faster chart, mark the whole 30 minute candle that was tapped
+    if (this.bodySnap && this.tfSec < 1800) {
+      const key = bucketKey(x.t, 30), part = this.bars.filter(b => Math.abs(b.t - x.t) < 1800 && bucketKey(b.t, 30) === key);
+      return [{ t: part[0].t, p: part[0].o }, { t: part[0].t, p: part.at(-1).c }];
+    }
+    return [{ t: x.t, p: x.o }, { t: x.t, p: x.c }];
   }
 
   // ---- geometry ----
@@ -167,7 +212,7 @@ export class Chart {
     if (this.magnet && b && this.tool !== 'brush') {
       let best = 9;
       // DTR fibs go body to body, so that drawing pulls to opens and closes; everything else favors wicks
-      const body = this.bodySnap && this.tool === 'fib';
+      const body = (this.bodySnap && this.tool === 'fib') || this.tool === 'zone';
       if (body) best = 14;
       for (const v of [b.h, b.l, b.o, b.c]) { const end = v === b.o || v === b.c, d = Math.abs(this.y(v) - y) + (end === body ? 0 : body ? 7 : 3); if (d < best) { best = d; p = v; } }
     }
@@ -185,6 +230,7 @@ export class Chart {
     if (d.type === 'brush') return [];
     if (d.type === 'hline') return [{ x: clamp(a.x, 30, this.pw - 30), y: a.y, t: 0, p: 0, only: 'y' }];
     if (d.type === 'ray') return [{ x: a.x, y: a.y, t: 0, p: 0 }];
+    if (d.type === 'long' || d.type === 'short') { const x2 = Math.max(b.x, a.x + 36); return [{ x: a.x, y: a.y, t: 0, p: 0 }, { x: x2, y: b.y, t: 1, p: 1 }, { x: x2, y: P[2].y, t: 1, p: 2 }]; }
     if (d.type === 'rect') return [{ x: a.x, y: a.y, t: 0, p: 0 }, { x: b.x, y: b.y, t: 1, p: 1 }, { x: a.x, y: b.y, t: 0, p: 1 }, { x: b.x, y: a.y, t: 1, p: 0 }];
     return [{ x: a.x, y: a.y, t: 0, p: 0 }, { x: b.x, y: b.y, t: 1, p: 1 }];
   }
@@ -195,6 +241,12 @@ export class Chart {
       if (d.type === 'hline') on = Math.abs(y - a.y) < tol;
       else if (d.type === 'ray') on = Math.abs(y - a.y) < tol && x >= a.x - tol;
       else if (d.type === 'trend') on = segDist(x, y, a, b) < tol;
+      else if (d.type === 'long' || d.type === 'short') {
+        const x2 = Math.max(b.x, a.x + 36), ys = [a.y, b.y, P[2].y], y1 = Math.min(...ys), y2 = Math.max(...ys);
+        const inside = x >= a.x - tol && x <= x2 + tol && y >= y1 - tol && y <= y2 + tol;
+        on = inside && (d === this.selected || Math.abs(y - a.y) < tol || Math.abs(y - b.y) < tol * .8 || Math.abs(y - P[2].y) < tol * .8);
+      }
+      else if (d.type === 'zone') { const x1 = Math.min(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y), inside = x >= x1 - tol && y >= y1 - tol && y <= y2 + tol; on = d === this.selected ? inside : inside && (Math.abs(y - y1) < tol || Math.abs(y - y2) < tol || Math.abs(y - (y1 + y2) / 2) < tol); }
       else if (d.type === 'brush') on = P.some((q, i) => i && segDist(x, y, P[i - 1], q) < tol);
       else {
         const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
@@ -333,7 +385,7 @@ export class Chart {
         else if (d) {
           if (d.type === 'brush') { if (d.pts.length > 2) this.commit('brush', d.pts); else this.draft = null; }
           else if (ONE_POINT.has(d.type)) this.commit(d.type, d.pts);
-          else if (g.moved || this.pending) this.commit(d.type, d.pts);
+          else if (g.moved || this.pending || ['long', 'short', 'zone'].includes(d.type)) this.commit(d.type, d.pts);
           else { this.pending = { type: d.type, pts: [d.pts[0]] }; this.hint('Now tap the second point'); }
         }
       } else if (g.mode === 'line') { if (g.moved) this.onLineDrag?.(g.line, true); else if (!cancelled) this.tap(p.x, p.y); }
@@ -425,6 +477,7 @@ export class Chart {
     c.fillStyle = C.bg; c.fillRect(0, 0, this.w, this.h);
     if (!this.bars.length) return;
     this.range();
+    this.onView?.();
     c.font = '11px "JetBrains Mono", ui-monospace, monospace'; c.textBaseline = 'middle'; c.lineWidth = 1;
     const raw = (this.max - this.min) / Math.max(3, ph / 55), mag = 10 ** Math.floor(Math.log10(raw));
     const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
@@ -473,7 +526,8 @@ export class Chart {
     // labels go on last: the trade's own first, so they stay at their prices and the rest step around them
     for (const p of this.queue.sort((a, b) => b.rank - a.rank)) this.place(c, C, p);
     for (const d of this.drawings) this.drawing(c, d, C, d === this.selected);
-    if (this.draft) this.drawing(c, this.draft, C, true);
+    const dr = this.draft && (this.draft.type === 'long' || this.draft.type === 'short') ? { ...this.draft, pts: this.positionPts(this.draft.type, this.draft.pts) } : this.draft;
+    if (dr) this.drawing(c, dr, C, true);
     else if (this.pending) this.dot(c, this.pending.pts[0], C.accent);
     c.restore();
     for (const l of this.lines) {
@@ -673,6 +727,20 @@ export class Chart {
     if (this.placed.some(p => Math.abs(p.y - y) < 12 && x - w < p.x && x > p.x - p.w)) return;
     this.placed.push({ x, y, w }); c.fillText(text, at, y);
   }
+  drawPosition(c, d, C, P) {
+    const [a, b, t] = P, x1 = a.x, x2 = Math.max(b.x, a.x + 36), [e, s, g] = d.pts.map(q => q.p);
+    for (const [q, col] of [[t, C.up], [b, C.down]]) {
+      c.globalAlpha = .18; c.fillStyle = col; c.fillRect(x1, Math.min(a.y, q.y), x2 - x1, Math.abs(q.y - a.y));
+      c.globalAlpha = .95; c.strokeStyle = col; c.beginPath(); c.moveTo(x1, q.y); c.lineTo(x2, q.y); c.stroke();
+    }
+    c.globalAlpha = 1; c.strokeStyle = C.ink; c.beginPath(); c.moveTo(x1, a.y); c.lineTo(x2, a.y); c.stroke();
+    const rr = Math.abs(g - e) / (Math.abs(e - s) || 1), up = t.y < a.y ? -1 : 1;
+    c.textAlign = 'left';
+    const say = (text, y, col) => { c.fillStyle = col; c.fillText(text, x1 + 4, y); };
+    say(`${d.type === 'long' ? 'Long' : 'Short'} ${e.toFixed(this.decimals)}`, a.y - 8 * up, C.ink);
+    say(`SL ${s.toFixed(this.decimals)}`, b.y - 8 * up, C.down);
+    say(`TP ${g.toFixed(this.decimals)} (${rr.toFixed(2)}R)`, t.y + 8 * up, C.up);
+  }
   drawing(c, d, C, sel) {
     const P = this.screen(d), [a, b] = P, col = C[DRAW_COLORS[d.c || 0]];
     c.strokeStyle = col; c.fillStyle = col; c.lineWidth = sel ? 2.25 : 1.5; c.lineJoin = 'round'; c.lineCap = 'round';
@@ -680,6 +748,15 @@ export class Chart {
     if (d.type === 'hline') { c.moveTo(0, a.y); c.lineTo(this.pw, a.y); c.stroke(); c.textAlign = 'right'; c.fillText(a.p.toFixed(this.decimals), this.pw - 4, a.y - 8); }
     else if (d.type === 'trend') { c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
     else if (d.type === 'ray') { c.moveTo(a.x, a.y); c.lineTo(Math.max(this.pw, a.x), a.y); c.stroke(); c.textAlign = 'right'; c.fillText(a.p.toFixed(this.decimals), this.pw - 4, a.y - 8); }
+    else if (d.type === 'long' || d.type === 'short') this.drawPosition(c, d, C, P);
+    else if (d.type === 'zone') {
+      // a zone runs on to the right until you delete it, with its midpoint dashed through
+      const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), hh = Math.abs(b.y - a.y), mid = (d.pts[0].p + (d.pts[1] || d.pts[0]).p) / 2;
+      c.globalAlpha = .13; c.fillStyle = '#b280ff'; c.fillRect(x, y, this.pw - x, hh); c.globalAlpha = 1;
+      c.strokeStyle = '#b280ff'; c.strokeRect(x, y, this.pw - x, hh);
+      c.setLineDash([6, 4]); c.beginPath(); c.moveTo(x, this.y(mid)); c.lineTo(this.pw, this.y(mid)); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#b280ff'; c.textAlign = 'right'; c.fillText(`mid ${mid.toFixed(this.decimals)}`, this.pw - 4, this.y(mid) - 8);
+    }
     else if (d.type === 'brush') { c.moveTo(a.x, a.y); for (const q of P.slice(1)) c.lineTo(q.x, q.y); c.stroke(); }
     else if (d.type === 'rect') {
       const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);

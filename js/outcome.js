@@ -86,10 +86,10 @@ export function entrySwingFor(m1, cur, side) {
 }
 // The one way a model plan is played out. The drill bank, the drills and the tests all use it,
 // so a moment stored as a winner is shown as a winner. `beRule` and `slip` exist for the backtest tests.
-export function playModel(key, m1, cur, side, plan, tick, minute, { beRule = 'shipped', slip = tick } = {}) {
+export function playModel(key, m1, cur, side, plan, tick, minute, { beRule = 'shipped', slip = tick, resting = false } = {}) {
   // M15 playbook: stop to entry after the structural swing entered from BREAKS, and a break is a
   // completed close beyond it. The old shipped rule (wick touch of the prior 30 minutes' extreme)
   // is in no source and manufactured flat breakeven exits; it survives only as test arm 'wick'.
   const beTrigger = key !== 'm15' || beRule === 'none' ? null : beRule === 'wick' ? beTriggerFor(m1, cur, side) : entrySwingFor(m1, cur, side);
-  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp, resting: false }, { tick, minute, slip, fillBars: 60, maxBars: key === 'dtr' ? 1380 : 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger, beOnClose: beRule !== 'wick' });
+  return simulate(m1, cur, { side, entry: plan.entry, sl: plan.sl, tp: plan.tp, resting }, { tick, minute, slip, fillBars: 60, maxBars: key === 'dtr' ? 1380 : 480, breakeven: key === 'dtr', manage: ['dtr', 'm15', 'mslsd'].includes(key) ? key : null, beTrigger, beOnClose: beRule !== 'wick' });
 }

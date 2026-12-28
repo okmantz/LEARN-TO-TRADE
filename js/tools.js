@@ -1,6 +1,6 @@
 // The drawing toolbar and the zoom buttons, shared by every chart in the app.
 import { h, icon, toast } from './ui.js';
-const TOOLS = [['cursor', 'Move'], ['rect', 'Box'], ['hline', 'Line'], ['ray', 'Ray'], ['trend', 'Trend'], ['fib', 'Fib'], ['brush', 'Pen']];
+const TOOLS = [['cursor', 'Move'], ['rect', 'Box'], ['zone', 'Zone'], ['long', 'Long'], ['short', 'Short'], ['hline', 'Line'], ['ray', 'Ray'], ['trend', 'Trend'], ['fib', 'Fib'], ['brush', 'Pen']];
 
 export function toolbar(chart, extra = []) {
   const el = h('div', { class: 'tools', role: 'toolbar', 'aria-label': 'Drawing tools' });
