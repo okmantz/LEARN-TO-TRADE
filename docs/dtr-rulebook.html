@@ -1,58 +1,56 @@
-<p><em>Version 2, 28 December 2026. Built from your marked charts, the DTR Student Handbook, the DTR Complete Trading Guide v3 and your two personal strategy documents.</em></p>
+<p><em>Version 3, 28 December 2026. Your rules, built on the DTR Student Handbook, the DTR Complete Trading Guide v3 and your marked 10 November 2026 NQ trade.</em></p>
 <h1>1. The trade in one paragraph</h1>
-<p>Know your macro view. Find a large M30 candle and mark the middle of its body. Let price leave. When it comes back, however much later, read the H4 phase and watch the 3-minute chart for a strong push away. Wait for the retrace to halfway along that push, and for a candle to <em>close</em> in your favour. Enter, stop past the completed retracement, target the nearest realistic objective, and move the stop to entry at halfway.</p>
-<p>No liquidity sweep, change of character, order block or fair value gap is required anywhere.</p>
+<p>Find a large M30 candle and mark the middle of its body. Let price leave. When it comes back, watch the 3-minute chart for a strong push away from the midpoint. Draw the fib from the body start to the body end of that push and rest a limit order at 0.50. Stop beyond the start of the push, target the swing liquidity, and move the stop to entry halfway to the target.</p>
 
 <h1>2. The rules</h1>
-<h2>2.1 Macro, news and H4 phase</h2>
-<p>Macro chooses the direction. Compare news with expectations: a strong bias facing opposing news suggests a retracement, a weak one means reassess. The app has no news feed, so the backtest uses the daily close against its 20-day average and skips trades that oppose it.</p>
-<ul><li><strong>Delivering:</strong> the last H4 candle closed your way and beyond the one before.</li><li><strong>Resuming:</strong> a supporting engulfing candle after an opposing one.</li><li><strong>Retracing:</strong> the last H4 candle is closing against you.</li></ul>
-<h2>2.2 Which M30 candles are zones</h2>
-<ol><li>Body at least <strong>1.4 times</strong> the M30 ATR(14) before it.</li><li>Body at least <strong>2.4 times</strong> the average body of the previous 200 M30 candles.</li><li>Body at least <strong>47%</strong> of its own range.</li></ol>
-<p>The level is <strong>(open + close) ÷ 2</strong>. Several zones can be live at once.</p>
-<h2>2.3 Departure and return</h2>
-<p>Price travels three quarters of a body past the level, at least three M30 candles close, then price comes back within a tenth of a body or through it. There is <strong>no time limit</strong> on the return or on what follows. If price runs two bodies away again, wait for a new return.</p>
-<h2>2.4 The 3-minute displacement</h2>
-<p>From the furthest wick of the return, measured body to body: at least <strong>2.5 times</strong> the M3 ATR, with net progress at least 55% of the bodies inside it. A structure break is welcome but not required.</p>
-<h2>2.5 Entry, on completed candles only</h2>
-<ul><li><strong>Confirmed:</strong> price reaches 0.50 and a candle closes back your way.</li><li><strong>Reclaim:</strong> price closes beyond 0.50, then a candle closes back through it.</li><li><strong>Direct:</strong> the touch candle closes on the right side of 0.50 during active H4 delivery.</li></ul>
-<p><strong>No chase:</strong> if the confirming close is more than 30% of the leg past 0.50, there is no trade.</p>
-<h2>2.6 Stop</h2>
-<p>Two ticks past the completed retracement and confirming candles, never closer than 1.5 M3 ATR. Skip the trade if the stop is wider than 1.5 M30 ATR. A close beyond the leg start cancels the leg.</p>
-<h2>2.7 Target</h2>
-<p>The nearest M3 or M30 turning point, leg extreme or opposing zone midpoint that pays at least <strong>1R</strong>. The distance is capped by what is realistic now: 3R when H4 is delivering, 2.5R resuming, 2R unclear, 1.75R retracing, and never more than 2 M30 ATR.</p>
-<h2>2.8 Management</h2>
+<h2>2.1 The zone candle (M30)</h2>
+<ol><li>Body at least <strong>1.4 times</strong> the M30 ATR(14) before it.</li><li>Body at least <strong>2.4 times</strong> the average body of the previous 200 M30 candles.</li><li>Body at least <strong>47%</strong> of its own high-to-low range.</li></ol>
+<p>The zone is the <strong>body</strong>, open to close. The level is the midpoint, <strong>(open + close) ÷ 2</strong>. Wicks are ignored. A bullish candle gives only buys, a bearish candle only sells.</p>
+<h2>2.2 Departure and return</h2>
+<p>Price travels at least three quarters of a body past the midpoint, at least three M30 candles close, then price comes back within a tenth of a body of it or through it. There is no time limit on the return.</p>
+<h2>2.3 M3 displacement</h2>
+<p>From the furthest point of the return, measured body to body: at least <strong>2.5 times</strong> the M3 ATR, with net progress at least 55% of the bodies inside it.</p>
+<h2>2.4 Fib and entry</h2>
+<p>1.0 at the body start of the leg, 0 at its body end. When a 3-minute candle closes without extending the leg, rest a <strong>limit at 0.50</strong>. If the leg extends again, move the limit. Cancel after two hours unfilled, or at once if price reaches the target first.</p>
+<h2>2.5 Stop loss</h2>
+<p>Two ticks beyond the start of the leg, never closer than 1.5 M3 ATR. No trade if the stop is wider than 1.5 M30 ATR.</p>
+<h2>2.6 Take profit</h2>
+<p>The nearest untaken M3 or M30 swing high (for a buy) or swing low (for a sell) that pays at least <strong>2R</strong>, one tick in front of it. No trade if the nearest such swing is beyond 6R.</p>
+<h2>2.7 Management</h2>
 <ul><li>At <strong>(entry + target) ÷ 2</strong>, move the stop to entry.</li><li>Close anything still open at 16:00 ET. One position at a time.</li></ul>
-<h2>2.9 When a zone dies</h2>
+<h2>2.8 When a zone dies</h2>
 <ul><li>An M30 candle closes beyond the zone candle's <strong>open</strong>.</li><li>It has given <strong>two</strong> trades.</li><li>It is 1,200 M30 candles old (about five weeks).</li></ul>
 
-<h1>3. Where the handbook and the app differ</h1>
-<table><thead><tr><th>Topic</th><th>Handbook and textbook</th><th>App</th></tr></thead><tbody>
-<tr><td>Macro</td><td>Your fundamental read and the news</td><td>Daily trend stand-in in the backtest</td></tr>
-<tr><td>Significant candle</td><td>No number given</td><td>Three thresholds (2.2)</td></tr>
-<tr><td>Displacement</td><td>No number given</td><td>2.5 M3 ATR and 55% net progress</td></tr>
-<tr><td>Target</td><td>Plausible opposing objective</td><td>Nearest objective, capped (2.7)</td></tr>
+<h1>3. Grades: A+, A, B+, B</h1>
+<p>Every graded trade already passes all of section 2. The grade counts five extra qualities that were all true of your 10 November trade. Each is known when the order fills, so you can grade a setup live.</p>
+<ol><li><strong>Fresh:</strong> first trade from this zone.</li><li><strong>Recent:</strong> the zone candle is 36 hours old or less.</li><li><strong>Strong:</strong> the zone body is at least 3 times the M30 ATR.</li><li><strong>Room:</strong> the swing target pays at least 3R.</li><li><strong>Session:</strong> filled 09:30 to 15:00 New York.</li></ol>
+<ul><li><strong>A+</strong>: all five. The textbook picture.</li><li><strong>A</strong>: four of five.</li><li><strong>B+</strong>: three of five.</li><li><strong>B</strong>: two or fewer. Valid by the rules, with little in its favour.</li></ul>
+
+<h1>4. Your 10 November 2026 NQ trade</h1>
+<ul><li>Zone: the 9 November 09:30 ET bullish M30 candle, 27,341.75 to 27,784.25, midpoint 27,563.</li><li>Return and low: 27,516 on 10 November. Leg high: 27,651.50.</li><li>Entry: limit at 27,590.75, filled 13:13 ET.</li><li>Stop: 27,515.50. Target: 27,852.50, in front of the 11:06 ET swing high.</li><li>Result: target hit, +3.48R. Grade A+.</li></ul>
+
+<h1>5. What the backtest says</h1>
+<p>Every setup the rules produce on NQ, ES and GC from late 2019 to November 2026: 4,017 trades, one at a time per market, after slippage.</p>
+<h2>All years</h2><table><thead><tr><th>Grade</th><th>Trades</th><th>Hit target</th><th>Closed in profit</th><th>Average</th></tr></thead><tbody><tr><td>A+</td><td>55</td><td>14.5%</td><td>34.5%</td><td>+0.31R</td></tr><tr><td>A</td><td>413</td><td>12.3%</td><td>27.8%</td><td>-0.03R</td></tr><tr><td>B+</td><td>1,214</td><td>15.7%</td><td>26.4%</td><td>-0.01R</td></tr><tr><td>B</td><td>2,335</td><td>19.7%</td><td>25.6%</td><td>+0.01R</td></tr><tr><td>All</td><td>4,017</td><td>17.7%</td><td>26.2%</td><td>+0.01R</td></tr></tbody></table>
+<h2>2019 to 2023</h2><table><thead><tr><th>Grade</th><th>Trades</th><th>Hit target</th><th>Closed in profit</th><th>Average</th></tr></thead><tbody><tr><td>A+</td><td>28</td><td>14.3%</td><td>35.7%</td><td>+0.41R</td></tr><tr><td>A</td><td>231</td><td>13.4%</td><td>28.6%</td><td>-0.00R</td></tr><tr><td>B+</td><td>692</td><td>14.3%</td><td>25.7%</td><td>-0.03R</td></tr><tr><td>B</td><td>1,328</td><td>20.9%</td><td>26.0%</td><td>+0.05R</td></tr><tr><td>All</td><td>2,279</td><td>18.0%</td><td>26.3%</td><td>+0.02R</td></tr></tbody></table>
+<h2>2024 to 2026</h2><table><thead><tr><th>Grade</th><th>Trades</th><th>Hit target</th><th>Closed in profit</th><th>Average</th></tr></thead><tbody><tr><td>A+</td><td>27</td><td>14.8%</td><td>33.3%</td><td>+0.22R</td></tr><tr><td>A</td><td>182</td><td>11.0%</td><td>26.9%</td><td>-0.06R</td></tr><tr><td>B+</td><td>522</td><td>17.4%</td><td>27.2%</td><td>+0.03R</td></tr><tr><td>B</td><td>1,007</td><td>18.3%</td><td>25.1%</td><td>-0.04R</td></tr><tr><td>All</td><td>1,738</td><td>17.2%</td><td>26.1%</td><td>-0.01R</td></tr></tbody></table>
+<h2>By market</h2><table><thead><tr><th>Market</th><th>Trades</th><th>Hit target</th><th>Closed in profit</th><th>Average</th></tr></thead><tbody><tr><td>NQ</td><td>1,336</td><td>18.1%</td><td>26.3%</td><td>+0.03R</td></tr><tr><td>ES</td><td>1,255</td><td>18.2%</td><td>25.3%</td><td>+0.01R</td></tr><tr><td>GC</td><td>1,426</td><td>16.8%</td><td>26.9%</td><td>-0.01R</td></tr></tbody></table>
+<p><strong>Read this plainly.</strong></p>
+<ul><li><strong>There is no 100% setup.</strong> Winners can only be picked out after the result. The "Winners" filter in the backtest shows them for study, and that list is 100% winners only for that reason.</li>
+<li>A+ is the only grade that stands out, and it is positive in both periods. It is also only 55 trades, too few to prove an edge.</li>
+<li>A, B+ and B are all close to break even, and A is no better than B. Do not size up on an A.</li>
+<li>Reward is large when it wins, so a low win rate can still make money. Expect long losing runs.</li>
+<li>The five grade traits were chosen after looking at this data and your example. Only new trades can confirm them.</li></ul>
+
+<h1>6. Where this differs from the handbook</h1>
+<table><thead><tr><th>Topic</th><th>Handbook and textbook</th><th>This rulebook</th></tr></thead><tbody>
+<tr><td>Entry</td><td>Wait for a candle to close at 0.50</td><td>Limit resting at 0.50 (your rule)</td></tr>
+<tr><td>Macro</td><td>Your fundamental read and the news</td><td>Recorded on each trade, never removes one</td></tr>
+<tr><td>Candle size, displacement</td><td>No number given</td><td>The app's numbers (2.1, 2.3)</td></tr>
+<tr><td>Target</td><td>Plausible opposing objective</td><td>Untaken swing, 2R to 6R</td></tr>
 <tr><td>Stop buffer</td><td>No number given</td><td>2 ticks, 1.5 M3 ATR minimum</td></tr>
-<tr><td>Minimum reward</td><td>None</td><td>1R</td></tr>
 </tbody></table>
-<h2>Your personal documents</h2>
-<p>They add macro, H4 and H1 structure, the 50 and 200 EMA, liquidity sweeps, premium and discount, and M15 confirmation. None of these can create a trade on its own, and the backtest does not use macro, H1, the EMAs or M15 for DTR. Use them as your own final filter.</p>
 <p><strong>A terminology trap:</strong> your notes use BSL for liquidity <em>below lows</em> and SSL for liquidity <em>above highs</em>. The DTR textbook uses the opposite. In words: a long targets the liquidity above highs, and a short targets the liquidity below lows.</p>
 
-<h1>6. What the backtest says</h1>
-<p>Every confirmed entry, late 2019 to November 2026, one mini contract, after commission and slippage.</p>
-<table><thead><tr><th>Market</th><th>Trades</th><th>Win rate</th><th>Total R</th><th>Dollars</th></tr></thead><tbody>
-<tr><td>NQ</td><td>610</td><td>27.2%</td><td>-43.3</td><td>-$26,255</td></tr>
-<tr><td>ES</td><td>511</td><td>27.4%</td><td>-75.6</td><td>-$20,106</td></tr>
-<tr><td>GC</td><td>668</td><td>26.8%</td><td>-59.7</td><td>-$7,369</td></tr>
-</tbody></table>
-<p><strong>Read this plainly: these rules lose money in testing.</strong> The average trade is about -0.07R to -0.15R. Following the handbook more closely did not create an edge. The app cannot test your macro read or your choice of zone, which may be where an edge is, if there is one.</p>
-
-<h1>7. What the test cannot see</h1>
-<ul><li>News and your macro thesis.</li><li>Your judgment of which zone is the clean one.</li><li>The order of prices inside one minute; when stop and target are both possible, the stop is assumed.</li></ul>
-
-<h1>8. Before you click</h1>
-<ol><li>Macro stated, H4 phase read.</li><li>Price left and came back to a big M30 midpoint.</li><li>Clean M3 displacement, then the 0.50.</li><li>A candle has closed in your favour. You are not chasing.</li><li>Stop past the completed candles. Target realistic and pays 1R. Halfway written down.</li><li>Risk fits your account and your prop firm's daily limit.</li></ol>
-
-<h1>9. How to find out if you add something</h1>
-<p>For the next 50 live setups, log each one before the outcome: take or skip, and why. Then compare your takes against your skips. If your takes are clearly better, the reason you wrote down is the missing rule. If they are not, do not size up.</p>
+<h1>7. Before you click</h1>
+<ol><li>Zone candle passes 2.1 and is still alive.</li><li>Price left and came back to the midpoint.</li><li>Clean M3 displacement away from it.</li><li>Limit at 0.50, stop beyond the leg start, target at an untaken swing paying 2R or more.</li><li>Halfway price written down.</li><li>Grade counted. Risk fits your account and your prop firm's daily limit.</li></ol>
