@@ -46,8 +46,8 @@ function scenarios() {
       for (let i = a; i < z - 60; i++) { const m = pt(m1[i].t); if (m >= from && m < to && etMin(m1[i].t) % cfg.tf === cfg.tf - 1) marks.push(i); }
       if (!marks.length) continue;
       const offset = Math.floor(rnd() * marks.length);
-      // Practice rule: a valid moment is kept only when its model plan went on to reach the target,
-      // and a wait moment only when the tempting trade did not.
+      // Practice bank keeps valid moments whether they won or lost, and near-miss waits whatever
+      // the tempting trade did. Keeping only winners taught a win rate the strategies do not have.
       let near = null, valid = null, scanned = 0;
       for (let j = 0; j < marks.length && !valid; j++) {
         const i = marks[(offset + j) % marks.length];
@@ -59,10 +59,9 @@ function scenarios() {
         const r = analyze(key, mk, macro);
         const play = () => playModel(key, m1, i, r.best.side, r.best.plan, tick, pt);
         if (r.answer === 'long' || r.answer === 'short') {
-          if (bank[key][r.answer].length < PER && won(play())) { valid = [sym, day, m1[i].t, macro || 0]; bank[key][r.answer].push(valid); }
+          if (bank[key][r.answer].length < PER) { valid = [sym, day, m1[i].t, macro || 0]; bank[key][r.answer].push(valid); }
         } else if (r.answer === 'wait' && r.best.failed === 1 && !near && bank[key].wait.length < PER) {
-          const x = r.best.plan ? play() : null;
-          if (!x || (!won(x) && x.r <= .25)) near = [sym, day, m1[i].t, macro || 0];
+          near = [sym, day, m1[i].t, macro || 0];
         }
         if (++scanned > 900) break;
       }

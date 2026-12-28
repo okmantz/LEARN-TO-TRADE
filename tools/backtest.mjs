@@ -108,7 +108,7 @@ const objects = rows => rows.map(row => Object.fromEntries(COLS.map((k, i) => [k
 
 // The pre-registered tests (docs/preregistration.md). 2x costs = 2 ticks of slippage and twice the commission.
 export const ARMS = {
-  m15: [['shipped', 'Current rule'], ['close', 'A: close through swing'], ['none', 'B: no breakeven']],
+  m15: [['shipped', 'Playbook: BE on close through entry swing'], ['wick', 'Old rule: BE on wick touch of prior 30m extreme'], ['none', 'No breakeven']],
   mslsd: [['shipped', 'Playbook exits']],
 };
 export function sliceStats(trades, sym, costMult) {

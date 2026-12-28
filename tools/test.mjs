@@ -124,11 +124,11 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
       ok(cut.answer === a.answer, `${key} ${cls} ${day}: lookahead leak, truncated says ${cut.answer}`);
       if (key === 'dtr' && cls === 'long') ok(analyze(key, market(m1, cur, D.SYMBOLS[sym].tick), 'short').answer !== 'long', 'dtr macro restriction');
     }
-    // the practice promise: every valid moment wins, and no wait moment's tempting trade does
+    // valid moments are kept win or lose: the bank must not teach a survivorship win rate.
+    // (Outcome is still simulated here so a broken plan cannot hide in the bank.)
     if (a.best.plan) {
       const r = playModel(key, m1, cur, a.best.side, a.best.plan, D.SYMBOLS[sym].tick, pt);
-      const won = r.result === 'target' || ((r.result === 'stop' || r.result === 'breakeven') && r.r >= 1);
-      ok(cls === 'wait' ? !won : won, `${key} ${cls} ${sym} ${day} ${t}: ${r.result} ${r.r}R`);
+      ok(['target', 'stop', 'breakeven', 'time'].includes(r.result), `${key} ${cls} ${sym} ${day} ${t}: ${r.result} ${r.r}R`);
     }
     if (cls !== 'wait' && a.best.plan) {
       const p = a.best.plan, long = cls === 'long';
@@ -291,5 +291,36 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
   for (const f of fs.readdirSync(path.join(root, 'js'))) ok(sw.includes(`'${f.replace('.js', '')}'`) || sw.includes(`'js/${f}'`), `sw.js does not cache js/${f}`);
   ok(sw.includes(`ltt-${(await imp('version.js')).VERSION}'`), 'service worker version matches the app');
 }
+
+// regression: Owen's screenshot cases (Dec 27 2026) — zone selection, two-sided touch, CHoCH direction
+{
+  const { bigCandles } = await imp('setups.js');
+  const B = (o, h, l, c, i) => ({ t: i * 1800, o, h, l, c, v: 1 });
+  // 80 quiet M30 candles, then one huge bullish displacement, travel on, return to midpoint days later
+  const quiet = Array.from({ length: 80 }, (_, i) => B(100, 100.6, 99.4, 100.3, i));
+  const big = B(100, 121, 99.5, 120, 80); // body 20, midpoint 110
+  const after = [B(120, 124, 119, 123, 81), B(123, 125, 121, 122, 82),
+    ...Array.from({ length: 40 }, (_, i) => B(122, 124, 120, 123, 83 + i)), // days away
+    B(118, 119, 109.5, 112, 123), // return: range intersects midpoint band
+    B(112, 118, 111, 117, 124), B(117, 122, 116, 121, 125), // leaves again
+    B(115, 116, 109.8, 111, 126)]; // second return re-arms
+  const zones = bigCandles([...quiet, big, ...after]);
+  ok(zones[0].mid === 110 && zones[0].size === 20, `big displacement candle is the zone, quiet candles are not: ${JSON.stringify(zones.map(z => z.mid))}`);
+  ok(zones[0].touches.length === 2, `zone re-arms on a later return, touches=${zones[0].touches}`);
+  // plunge far THROUGH the midpoint without intersecting the band is not a touch
+  const plunge = bigCandles([...quiet, big, B(120, 124, 119, 123, 81), B(105, 106, 90, 104, 82), B(104, 105, 95, 100.5, 83)]);
+  ok(plunge[0].mid === 110 && plunge[0].touches.length === 0, `plunge through midpoint is not a return: ${JSON.stringify(plunge[0]?.touches)}`);
+  // climax candle that never travels another body beyond its midpoint still becomes a zone
+  const climax = bigCandles([...quiet, big, B(120, 121, 118, 119, 81), B(119, 120, 112, 113, 82), B(113, 114, 109.6, 111, 83)]);
+  ok(climax[0].mid === 110 && climax[0].left !== null, 'climax displacement candle is not disabled by the departure gate');
+  // direction invariant: a bearish CHoCH sets bearish major bias (sells only), bullish mirror
+  const seq = [[100,102,99,101],[101,104,100,103],[103,106,102,105],[105,106,103,104],[104,105,102,103],[103,104,101,102],[102,103,100,101],[101,107,100,106],[106,108,105,107],[107,108,104,105],[105,106,102,103],[103,104,99,100],[100,101,96,97],[97,98,94,95]];
+  const barsSeq = seq.map(([o,h,l,c],i)=>({t:i*900,o,h,l,c,v:1}));
+  const st = E.major(barsSeq);
+  const lastEv = st.events[st.events.length-1];
+  ok(!lastEv || (lastEv.dir === 'down') === (st.bias < 0), `major bias agrees with latest event: ${JSON.stringify({bias:st.bias,lastEv})}`);
+  for (const e of st.events) ok(e.type === 'BOS' || e.type === 'CHoCH', 'major events are BOS/CHoCH only');
+}
+
 console.log(`${checks - fails} of ${checks} checks passed`);
 process.exit(fails ? 1 : 0);
