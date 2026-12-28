@@ -1,16 +1,24 @@
-# LEARN-TO-TRADE v17 paste-in
+# LEARN-TO-TRADE v18 paste-in
 
-Paste every file in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run: DTR backtests, drill bank, tags and offline manifest are already rebuilt. The service worker is now ltt-v17 (reload twice on a phone).
+Paste every file in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run: DTR backtests, zone lists, drill bank and offline manifest are already rebuilt. The service worker is now ltt-v18 (reload twice on a phone).
+
+## Why your 10 November setup was skipped
+The engine placed the order, then the backtest threw it away because a stand-in for "macro" (daily close against its 20-day average) pointed down. It also capped the target and entered on the candle close instead of the 50%. All three are fixed. The app now takes it: long 27,590.75, stop 27,515.50, target 27,852.50, +3.48R.
 
 ## What changed
-- DTR engine rebuilt: macro read, H4 phase, completed-candle entry (rejection, reclaim, direct), no chasing, no 16-hour expiry, no sweep/CHoCH/OB/FVG gates.
-- Adaptive target: nearest realistic objective, capped by H4 phase (1.75R to 3R) and 2 x M30 ATR.
-- Trade viewer: every M30 zone in purple, body fib for each DTR trade on 1m/3m/5m.
-- Changing timeframe keeps you where you scrolled.
-- New look, install button bottom left, profile menu top right.
+- DTR: limit at the 0.50 of the M3 body leg, stop beyond the leg start, target at untaken swing liquidity (2R to 6R). No macro filter.
+- Grades A+, A, B+, B on every DTR trade, with filters. Rules and results: Library, DTR Rulebook.
+- Every M30 zone per market: data/backtest/dtr-zones-*.csv (link on the DTR backtest screen).
+- "Mark a trade" screen (#/mark/dtr) with Hide the future, plus Log trade on the backtest charts.
+- "My trades" (#/mytrades): stats, JSON export with candles, CSV export.
+- New Zone, Long and Short drawing tools; drawing toolbar on backtest charts.
+- Timeframe changes keep the same dates and times on screen.
+- Fixed background.
 
-## DTR backtest after costs
-NQ 610 trades, -43.3R. ES 511 trades, -75.6R. GC 668 trades, -59.7R. These rules show no edge.
-Candle-size, leg-size and target-cap numbers are the app's own, not the handbook's. The app has no news feed; "macro" in the backtest is the daily close against its 20-day average.
+## DTR results after slippage, 2019 to 2026
+4,017 trades. A+ (55): 14.5% hit target, 34.5% closed in profit, +0.31R average. All trades: 17.7% hit target, +0.01R average.
+There is no 100% win rate. "Winners only" is picked after the result. Candle-size and leg-size numbers are the app's own, and the grade traits were chosen after looking at this data.
 
-Tests: 2257 of 2257 passed.
+Not changed: the DTR Sniper drill still teaches entry after a candle closes.
+
+Tests: 2261 of 2261 passed.
