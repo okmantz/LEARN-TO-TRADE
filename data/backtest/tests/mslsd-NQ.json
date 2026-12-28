@@ -1,0 +1,1 @@
+{"key":"mslsd","sym":"NQ","arms":[{"beRule":"shipped","label":"Playbook exits","x1":{"design":{"n":52,"avgR":-0.567,"ci":0.419},"check":{"n":40,"avgR":0.004,"ci":0.741}},"x2":{"design":{"n":52,"avgR":-0.624,"ci":0.411},"check":{"n":40,"avgR":-0.045,"ci":0.728}}}]}
