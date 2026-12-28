@@ -1,1 +1,1 @@
-{"key":"mslsd","sym":"ES","arms":[{"beRule":"shipped","label":"Playbook exits","x1":{"design":{"n":48,"avgR":0.427,"ci":0.629},"check":{"n":39,"avgR":-0.405,"ci":0.63}},"x2":{"design":{"n":48,"avgR":0.225,"ci":0.596},"check":{"n":39,"avgR":-0.518,"ci":0.609}}}]}
+{"key":"mslsd","sym":"ES","arms":[{"beRule":"shipped","label":"Playbook exits","x1":{"design":{"n":25,"avgR":0.329,"ci":0.836},"check":{"n":25,"avgR":-0.407,"ci":0.598}},"x2":{"design":{"n":25,"avgR":0.194,"ci":0.788},"check":{"n":25,"avgR":-0.501,"ci":0.559}}}]}

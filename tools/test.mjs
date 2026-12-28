@@ -128,7 +128,8 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     // (Outcome is still simulated here so a broken plan cannot hide in the bank.)
     if (a.best.plan) {
       const r = playModel(key, m1, cur, a.best.side, a.best.plan, D.SYMBOLS[sym].tick, pt);
-      ok(['target', 'stop', 'breakeven', 'time'].includes(r.result), `${key} ${cls} ${sym} ${day} ${t}: ${r.result} ${r.r}R`);
+      // a DTR limit rests at the 0.50 and can honestly go unfilled by the end of the session
+      ok(['target', 'stop', 'breakeven', 'time', ...(key === 'dtr' ? ['unfilled'] : [])].includes(r.result), `${key} ${cls} ${sym} ${day} ${t}: ${r.result} ${r.r}R`);
     }
     if (cls !== 'wait' && a.best.plan) {
       const p = a.best.plan, long = cls === 'long';

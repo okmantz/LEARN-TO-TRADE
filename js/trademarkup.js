@@ -54,9 +54,41 @@ export function decisionIndex(m1, t) {
   return m1[lo] && m1[lo].t === t ? lo : -1;
 }
 
+// DTR trades carry what the machine saw when the order filled, so they are drawn from that record.
+function buildDTR(m1, trade, i) {
+  const m = trade.meta, long = trade.side > 0, side = long ? 'long' : 'short', [zt, zo, zc] = m.zone, [t0, t1, o, c, origin, broke] = m.leg;
+  const mid = (zo + zc) / 2, level = (o + c) / 2, fill = m1[i + 1]?.t ?? trade.t, n = x => x.toFixed(2);
+  const box = (t, a, b, label, color, on) => ({ kind: 'box', t, t2: t + 1800 - 60, bot: Math.min(a, b), top: Math.max(a, b), label, color, on });
+  const both = (o2, on) => on.map(w => ({ ...o2, on: w }));
+  const rule = (id, label, pass, detail, items) => ({ id, label, pass, detail, items });
+  const fib = [[1, o, 'ink'], [.5, level, 'accent'], [0, c, 'ink']].map(([f, price, color]) => ({ kind: 'seg', t: t0, price, label: `Fib ${f === .5 ? '0.50' : f}`, color, on: 'entry' }));
+  const rules = [
+    rule('h4', 'H4 trend agrees (a grade, not a filter)', m.h4 > 0, m.h4 > 0 ? 'The last H4 close through a swing was in the trade direction.' : m.h4 < 0 ? 'Counter-trend: the last H4 close through a swing was against this trade.' : 'H4 structure was not decided.', [box(zt, zo, zc, 'M30 candle', 'accent', 240)]),
+    rule('mid', 'Return to the body midpoint of a big M30 candle', true, `M30 body ${n(zo)} to ${n(zc)}, midpoint ${n(mid)}. Price came back ${Math.max(1, Math.round((m.tap - zt) / 3600))} hours after the candle opened.`, [
+      ...[30, 'entry'].map(w => box(zt, zo, zc, 'M30 candle', 'accent', w)),
+      ...both({ kind: 'seg', t: zt, price: mid, label: 'M30 50%', color: 'accent' }, [30, 'entry']),
+      ...m.others.flatMap(([t, a, b]) => [box(t, a, b, 'Zone (no trade)', 'ink', 30), { kind: 'seg', t, price: (a + b) / 2, label: '', color: 'ink', on: 30 }])]),
+    rule('disp', 'M3 displacement away from the midpoint', true, `Body leg ${n(o)} to ${n(c)}${broke ? ', through the last M3 swing' : ''}.`, [{ kind: 'glow', t: t0, t2: t1, on: 'entry' }, ...fib]),
+    rule('retrace', 'Limit order filled at the leg 0.50', true, `Filled at ${n(level)}.`, [{ kind: 'arrow', t: fill, price: level, up: long, color: 'accent', label: '0.50 fill', on: 'entry' }]),
+    rule('valid', 'Stop just past the start of the leg', true, `Beyond ${n(origin)} the idea is wrong.`, [{ kind: 'seg', t: t0, price: origin, label: 'Invalid beyond', color: 'down', on: 'entry' }]),
+    rule('room', 'Target is opposing liquidity paying at least 1R', true, `Target ${n(trade.tp)}, one tick in front of the swing.`, both({ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target liquidity', color: 'accent' }, [30, 'entry'])),
+  ];
+  const marks = [{ kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'ink', label: 'Entry' }];
+  let stop = trade.sl, from = fill;
+  for (const [t, , price] of trade.ev || []) {
+    marks.push({ kind: 'seg', t: from, t2: t, price: stop, color: 'down', thick: true }, { kind: 'arrow', t, price, up: long, color: 'accent', label: 'Stop to entry' });
+    stop = price; from = t;
+  }
+  marks.push({ kind: 'seg', t: from, t2: trade.tExit, price: stop, color: stop === trade.sl ? 'down' : 'accent', thick: true },
+    { kind: 'arrow', t: trade.tExit, price: trade.exit, up: !long, color: trade.pts > 0 ? 'up' : 'down', label: exitName(trade) });
+  const levels = [{ key: 'entry', price: trade.entry, label: 'Entry' }, { key: 'sl', price: trade.sl, label: 'Stop' }, { key: 'tp', price: trade.tp, label: 'Target' }];
+  return { i, side, rules, marks, levels, found: [m.h4 > 0 ? 'Grade A: with the H4 structure.' : 'Grade B: not backed by the H4 structure.'], plan: { sl: trade.sl, tp: trade.tp }, valid: true, mismatch: false };
+}
+
 export function buildMarkup(key, m1, trade, tick) {
   const i = decisionIndex(m1, trade.t);
   if (i < 0) return null;
+  if (key === 'dtr' && trade.meta) return buildDTR(m1, trade, i);
   const side = trade.side > 0 ? 'long' : 'short', long = side === 'long';
   const mk = market(m1, i, tick), r = analyzeSide(key, mk, side);
   const rules = r.rules.map(rule => ({ id: rule.id, label: rule.label, pass: rule.pass, detail: rule.detail, items: [] }));

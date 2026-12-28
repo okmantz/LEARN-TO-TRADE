@@ -1,0 +1,89 @@
+<p><em>Version 1, 28 December 2026. Built from your marked charts, the DTR Student Handbook, the DTR Complete Trading Guide v3 and your two personal strategy documents.</em></p>
+<h1>1. The trade in one paragraph</h1>
+<p>Find a large M30 candle and mark the middle of its body. Let price leave. When it comes back to that line, watch the 3-minute chart for a strong push away from it. Put a limit order halfway along that push. Stop just past where the push started. Target the next pool of M30 liquidity. Move the stop to entry at halfway.</p>
+
+<h1>2. The rules</h1>
+<h2>2.1 Macro and H4</h2>
+<p>Say your macro view first. Then read H4 structure: the side of the last H4 close through a confirmed swing (a swing is confirmed after three candles fail to exceed it).</p>
+<ul><li><strong>Grade A:</strong> the trade agrees with H4 structure.</li><li><strong>Grade B:</strong> it does not, or H4 is undecided.</li></ul>
+<p>H4 is a grade and not a filter. Three of your ten marked trades were against the H4 reading, so a hard filter would delete trades you chose.</p>
+<h2>2.2 Which M30 candles get a box</h2>
+<p>All three must be true on the closed candle:</p>
+<ol><li>Body at least <strong>1.4 times</strong> the M30 ATR(14) before it.</li><li>Body at least <strong>2.4 times</strong> the average body of the previous 200 M30 candles.</li><li>Body at least <strong>47%</strong> of the candle's own high to low range.</li></ol>
+<p>A bullish candle gives a long box. A bearish candle gives a short box. The line that matters is <strong>(open + close) ÷ 2</strong>. Wicks are not used.</p>
+<p>Several boxes can be on the chart at once. Most are never traded.</p>
+<h2>2.3 Departure and return</h2>
+<ol><li>Price must first travel at least <strong>three quarters of a body</strong> past the line in the candle's direction.</li><li>At least three M30 candles must have closed since the zone candle.</li><li>Price must come back to within <strong>a tenth of a body</strong> of the line, or through it.</li></ol>
+<p>The return may take hours or weeks.</p>
+<h2>2.4 The 3-minute leg</h2>
+<ul><li>The <strong>origin</strong> is the furthest wick of the return. A new wick past it starts the leg again.</li><li>The leg is measured <strong>body to body</strong>, from the body extreme at the origin to the furthest body since.</li><li>It counts once it is at least <strong>2.5 times</strong> the M3 ATR(14).</li><li>A break of the last 3-minute swing is a bonus and is recorded, but it is not required.</li></ul>
+<h2>2.5 Entry</h2>
+<p>Draw the fib with 0, 0.50 and 1 only. Rest a limit order at <strong>0.50</strong>. If the leg extends before you are filled, move the order to the new 0.50.</p>
+<h2>2.6 Stop</h2>
+<p>Two ticks past the leg's origin wick. If that stop is tighter than 0.8 of an M3 ATR, skip the trade.</p>
+<h2>2.7 Target</h2>
+<p>The nearest untouched M30 swing, or the leg's own furthest point, whichever is closer <em>and</em> still pays at least <strong>1R</strong>. Place it one tick in front. There is no upper limit: a far swing can be worth 3R or 6R.</p>
+<h2>2.8 Management</h2>
+<ul><li>When price reaches <strong>(entry + target) ÷ 2</strong>, move the stop to entry.</li><li>Close anything still open at 16:00 ET.</li><li>One position at a time.</li></ul>
+<h2>2.9 When a box dies</h2>
+<ul><li>An M30 candle closes beyond the zone candle's <strong>open</strong>.</li><li>It has given <strong>two</strong> trades.</li><li>It is 1,200 M30 candles old (about five weeks).</li></ul>
+<p>After a first trade, the same box can be used again only with a new extreme and a new leg, or a new departure and return. A return with no qualifying leg lapses after 16 hours.</p>
+
+<h1>3. Your marked trades, one by one</h1>
+<p>NQ, 2026, Central time. Your prices are read from your screenshots, so treat them as approximate.</p>
+<table><thead><tr><th>Zone candle</th><th>Side</th><th>Your entry</th><th>Backtest entry</th><th>Result, after costs</th><th>H4</th></tr></thead><tbody>
+<tr><td>Oct 27, 05:30</td><td>Long</td><td>29,500</td><td>29,525</td><td>Break-even</td><td>B</td></tr>
+<tr><td>Oct 16, 08:30</td><td>Short</td><td>29,830</td><td>Not matched</td><td>-</td><td>-</td></tr>
+<tr><td>Sep 30, 07:30</td><td>Long</td><td>30,690</td><td>30,714</td><td>Target, +2.45R</td><td>A</td></tr>
+<tr><td>Sep 23, 08:30</td><td>Short</td><td>30,920</td><td>30,934</td><td>Break-even</td><td>B</td></tr>
+<tr><td>Aug 28, 10:30</td><td>Short</td><td>29,690</td><td>29,674</td><td>Break-even</td><td>A</td></tr>
+<tr><td>Aug 13, 08:30</td><td>Long</td><td>30,060</td><td>30,071</td><td>Closed 4pm, +1.83R</td><td>A</td></tr>
+<tr><td>Oct 26, 09:00</td><td>Long</td><td>29,330</td><td>29,311</td><td>Target, +6.61R</td><td>B</td></tr>
+<tr><td>Nov 5, 08:30</td><td>Short</td><td>28,050</td><td>28,044</td><td>Stopped, -1.01R</td><td>B</td></tr>
+<tr><td>Oct 2, 02:30</td><td>Long</td><td>31,060</td><td>31,058</td><td>Target, +1.13R</td><td>A</td></tr>
+<tr><td>Nov 9, about 08:30</td><td>Long</td><td>27,590</td><td>27,591</td><td>Closed 4pm, +3.30R</td><td>A</td></tr>
+</tbody></table>
+<p>Nine of the ten appear. The Oct 16 short is missed: the engine traded a different zone that day. Second entries you marked on the same zone do not all appear, because only one position is open at a time.</p>
+
+<h1>4. Worked examples</h1>
+<p>Drawn from the saved backtest trades.</p>
+<h3>Long from the Nov 9 candle</h3><p>Price returned, ran under the line, and the first push back up gave a 0.50 at 27,591.</p><p><img src="docs/dtr-rulebook/J.webp" alt="M30 zone and M3 fib for the November 10 long"></p>
+<h3>Long from the Sep 30 candle</h3><p><img src="docs/dtr-rulebook/C.webp" alt="M30 zone and M3 fib for the September 30 long"></p>
+<h3>Long from the Oct 26 candle</h3><p>Grade B, and the best result of the set. Grading is information, not a veto.</p><p><img src="docs/dtr-rulebook/G.webp" alt="M30 zone and M3 fib for the October 27 long"></p>
+<h3>Long from the Oct 2 candle</h3><p><img src="docs/dtr-rulebook/I.webp" alt="M30 zone and M3 fib for the October 2 long"></p>
+<h3>Long from the Aug 13 candle</h3><p><img src="docs/dtr-rulebook/F.webp" alt="M30 zone and M3 fib for the August 14 long"></p>
+
+<h1>5. Where the sources agree, and where they differ</h1>
+<table><thead><tr><th>Topic</th><th>Handbook and textbook</th><th>This rulebook</th></tr></thead><tbody>
+<tr><td>Location</td><td>M30 body midpoint</td><td>Same</td></tr>
+<tr><td>Significant candle</td><td>No number given</td><td>Three measured thresholds</td></tr>
+<tr><td>Displacement</td><td>No number given</td><td>2.5 M3 ATR</td></tr>
+<tr><td>Fib</td><td>Body to body, 0 / 0.50 / 1</td><td>Same</td></tr>
+<tr><td>Entry</td><td>Confirmed (wait for the rejection close) or direct (on the touch)</td><td>A resting limit, which is the direct style</td></tr>
+<tr><td>Failure</td><td>A close beyond the leg start</td><td>A hard stop just past it, so a wick can take you out</td></tr>
+<tr><td>Minimum reward</td><td>None</td><td>1R</td></tr>
+<tr><td>Counter-macro</td><td>Advanced exception</td><td>Shown as grade B against H4</td></tr>
+<tr><td>Halfway rule</td><td>Stop to entry</td><td>Same</td></tr>
+</tbody></table>
+<h2>Your personal documents</h2>
+<p>They add macro, H4 and H1 structure, the 50 and 200 EMA, liquidity sweeps, premium and discount, and M15 confirmation. None of these can create a trade on its own, and the backtest does not use macro, H1, the EMAs or M15 for DTR. Use them as your own final filter.</p>
+<p><strong>A terminology trap:</strong> your notes use BSL for liquidity <em>below lows</em> and SSL for liquidity <em>above highs</em>. The DTR textbook uses the opposite. In words: a long targets the liquidity above highs, and a short targets the liquidity below lows.</p>
+
+<h1>6. What the backtest says</h1>
+<p>Every order these rules would have rested, August or October 2019 to November 2026, one mini contract, after commission and slippage.</p>
+<table><thead><tr><th>Market</th><th>Trades</th><th>Win rate</th><th>Total R</th><th>Grade A</th><th>Grade B</th><th>Dollars</th></tr></thead><tbody>
+<tr><td>NQ</td><td>2,522</td><td>27.9%</td><td>-37.6</td><td>+42.5</td><td>-80.0</td><td>+$73,497</td></tr>
+<tr><td>ES</td><td>2,356</td><td>27.1%</td><td>-72.2</td><td>-35.9</td><td>-36.4</td><td>-$12,174</td></tr>
+<tr><td>GC</td><td>2,449</td><td>30.2%</td><td>-8.2</td><td>+45.5</td><td>-53.7</td><td>-$18,786</td></tr>
+</tbody></table>
+<p><strong>Read this plainly: the rules as written show no reliable edge.</strong> The average trade is between -0.03R and about zero. NQ made money in dollars but lost in R, which means the result depends on the trades with wide stops. Grade A did better than grade B on NQ and GC, but not by enough to trust, and not on ES.</p>
+<p>The rules describe how you read a chart. They do not show that the reading makes money. Your marks were chosen after seeing what price did next, and a mechanical test takes every look-alike, including the ones you would have passed on.</p>
+
+<h1>7. What these rules cannot see</h1>
+<ul><li>Macro and news.</li><li>Your judgment of which zone is the clean one.</li><li>The order of prices inside one minute. When a bar could hit stop or target, the stop is assumed.</li><li>The thresholds were fitted to ten trades from 2026, so those months are not an independent test.</li></ul>
+
+<h1>8. Before you click</h1>
+<ol><li>Macro stated, H4 grade written down.</li><li>Zone candle passes all three size tests.</li><li>Price left, then came back to the line.</li><li>Leg is at least 2.5 M3 ATR.</li><li>Limit at 0.50, stop two ticks past the origin.</li><li>Target pays at least 1R. Halfway price written down.</li><li>Risk fits your account and your prop firm's daily limit.</li></ol>
+
+<h1>9. How to find out if you add something</h1>
+<p>For the next 50 live setups, log each one before the outcome: take or skip, and why. Then compare your takes against your skips. If your takes are clearly better, the reason you wrote down is the missing rule. If they are not, do not size up.</p>

@@ -3,11 +3,12 @@
 // drills and draws the walkthroughs, so what is taught and what is graded cannot drift apart.
 import { aggregate, etMin, tradingDay, dayNum, bucketKey } from './data.js';
 import * as E from './engine.js';
+import { createDTR, RULES as DTR } from './dtr.js';
 
 export const SETUPS = {
   orb: { name: 'Classic Opening Range Breakout', short: 'ORB', tfs: [1440, 15, 5], tf: 5, minRR: 0.5 },
-  mslsd: { name: 'MS-LSD', short: 'MS-LSD', tfs: [240, 15, 5, 1], tf: 1, minRR: 3 },
-  m15: { name: 'M15 Pro Trend', short: 'M15 Pro Trend', tfs: [15, 5, 1], tf: 1, minRR: 3 },
+  mslsd: { name: 'MS-LSD', short: 'MS-LSD', tfs: [240, 15, 5, 1], tf: 1, minRR: 1 },
+  m15: { name: 'M15 Pro Trend', short: 'M15 Pro Trend', tfs: [15, 5, 1], tf: 1, minRR: 1 },
   dtr: { name: 'Dynamic Trading Range', short: 'DTR', tfs: [240, 30, 3], tf: 3, minRR: 0 },
   sweep: { name: 'Liquidity sweep reversal', short: 'Sweep', tfs: [60, 15, 5], tf: 5, minRR: 2 },
   fvg: { name: 'Fair value gap retest', short: 'FVG retest', tfs: [60, 15, 5], tf: 5, minRR: 2 },
@@ -69,7 +70,7 @@ export function keyLevels(mk) {
 
 // Cached per candle array. Only for arrays from market().tf, which never change after they are made.
 const once = fn => { const m = new WeakMap(); return bars => { let v = m.get(bars); if (v === undefined) m.set(bars, v = fn(bars)); return v; }; };
-const atrOf = once(b => E.atr(b)), blocksOf = once(E.orderBlocks), sdOf = once(E.sdPatterns);
+const atrOf = once(b => E.atr(b)), blocksOf = once(E.orderBlocks), smcBlocksOf = once(E.smcBlocks), rangeOf = once(E.dealingRange), sdOf = once(E.sdPatterns);
 
 // overlay helpers in time coordinates; the chart view converts them to bar indexes
 const line = (t, price, label, color = 'ink') => ({ kind: 'seg', t, price, label, color });
@@ -203,10 +204,12 @@ function mslsd(mk, side) {
     [...majorOverlay(h4, '4H'), ...majorOverlay(m15, '15m')], 'trend')];
   // a 15m order block that was fresh until the current visit
   const visit = mk.now - 90 * 60;
-  const zs = blocksOf(m15).filter(z => z.dir === dir && z.broken === null && (z.tapped === null || m15[z.tapped].t >= visit));
+  // discount for buys, premium for sells: the block has to sit on the right half of the 15m dealing range
+  const dr = rangeOf(m15), priced = z => dr && (long ? z.bot <= dr.mid : z.top >= dr.mid);
+  const zs = smcBlocksOf(m15).filter(z => z.dir === dir && z.broken === null && priced(z) && (z.tapped === null || m15[z.tapped].t >= visit));
   const z = zs.reverse().find(z => { for (let i = mk.cur; i > mk.cur - 90 && i >= 0; i--) { const b = mk.m1[i]; if (b.t <= m15[z.d].t + 1800) break; if (long ? b.l <= z.top : b.h >= z.bot) return true; } return false; });
   const zov = z ? [zone(m15[z.s].t, z.bot, z.top, long ? '15m demand' : '15m supply', dir)] : [];
-  rules.push(rule('zone', `Price has returned to an unmitigated 15m ${long ? 'demand' : 'supply'} order block`, z, z ? `Zone ${fx(z.bot)} to ${fx(z.top)}, first visit.` : 'No fresh 15m order block was tapped in the last 90 minutes.', zov, 'ob'));
+  rules.push(rule('zone', `Price has returned to an unmitigated 15m ${long ? 'demand' : 'supply'} order block in ${long ? 'discount' : 'premium'}`, z, z ? `Zone ${fx(z.bot)} to ${fx(z.top)}, first visit.` : `No fresh 15m order block in ${long ? 'discount' : 'premium'} was tapped in the last 90 minutes.`, zov, 'ob'));
   // Textbook: internal liquidity must be SWEPT (wick through + close back), not merely broken.
   // A BOS/CHoCH through the swing is a break, not a sweep, and does not pass this rule.
   // Every confirmed 5m swing is internal liquidity until price first trades through it.
@@ -227,18 +230,20 @@ function mslsd(mk, side) {
   const o = ch ? originZone(m1, ch.k, long) : null;
   const tap = o ? tapOf(m1, ch.k, o.ob, long) : { pass: false, why: 'There is no 1m zone until the CHoCH prints.' };
   const tov = o ? [zone(m1[o.ob.s].t, o.ob.bot, o.ob.top, '1m OB', dir)] : [];
-  rules.push(rule('tap', `Price has returned to the new 1m ${long ? 'demand' : 'supply'} zone and reacted`, tap.pass, tap.why, tov, 'ob'));
+  const gapped = !!o && o.gaps.length > 0; // displacement, not a drift through the level
+  rules.push(rule('tap', `The turn left a gap, and price has returned to the new 1m ${long ? 'demand' : 'supply'} zone and reacted`, tap.pass && gapped, o && !gapped ? 'The 1m break left no fair value gap: no displacement behind it.' : tap.why, tov, 'ob'));
   if (o) rules[rules.length - 1].zones = timed(m1, [o.ob, ...o.gaps]);
-  const sl = o ? (long ? o.ob.bot - mk.tick * 2 : o.ob.top + mk.tick * 2) : (long ? Math.min(...m1.slice(-30).map(b => b.l)) - mk.tick * 2 : Math.max(...m1.slice(-30).map(b => b.h)) + mk.tick * 2);
+  const sl = o ? o.extreme - (long ? 1 : -1) * mk.tick * 2 : (long ? Math.min(...m1.slice(-30).map(b => b.l)) - mk.tick * 2 : Math.max(...m1.slice(-30).map(b => b.h)) + mk.tick * 2);
   rules.push(rule('asia', 'Not inside the Asian session', !(mk.min >= -240 && mk.min < 0), 'The playbook skips Asian session setups.', [], 'sessions'));
   const risk = Math.abs(mk.price - sl);
-  // Target: the previous 15m swing, read as the nearest one ahead that price has not traded through.
-  // It must pay 3R or there is no trade, and the order sits on the swing itself (no cap, no multiple).
+  // Target: structure decides. The nearest untaken 15m swing ahead, one tick in front of it. 1:3 is the aim,
+  // 1:1 or 1:2 is taken when that is where the structure is. Under 1:1 there is no trade.
   const target = untaken(m15, long ? 'H' : 'L').map(p => p.price).filter(p => (long ? p > mk.price : p < mk.price)).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
-  const room = target === undefined ? null : Math.abs(target - mk.price) / risk;
-  rules.push(rule('room', 'The nearest untaken 15m swing leaves at least 1:3', room !== null && room >= 3, room === null ? 'There is no untaken 15m swing ahead to aim at.' : `The 15m swing at ${fx(target)} is ${room.toFixed(1)}R away.`, target !== undefined ? [line(m15[0].t, target, 'Target liquidity', 'accent')] : [], 'liquidity'));
-  const rr = room === null ? 3 : Math.round(Math.max(3, room) * 10) / 10;
-  return { rules, plan: { sl, rr, tp: room !== null && room >= 3 ? target : undefined, why: 'Stop just beyond the 1m zone you enter from, target the nearest untaken 15m swing (at least 3R).', atr: a15 } };
+  const goal = target === undefined ? undefined : target - want * mk.tick, noise = risk < 1.5 * last(E.atr(m1.slice(-60)));
+  const room = goal === undefined ? null : (goal - mk.price) * want / risk;
+  rules.push(rule('room', 'The stop is outside 1m noise and the nearest untaken 15m swing pays at least 1:1', room !== null && room >= 1 && !noise, room === null ? 'There is no untaken 15m swing ahead to aim at.' : noise ? 'The stop is tighter than 1.5 one-minute ATRs: noise would take it.' : `The 15m swing at ${fx(target)} is ${room.toFixed(1)}R away.`, target !== undefined ? [line(m15[0].t, target, 'Target liquidity', 'accent')] : [], 'liquidity'));
+  const ok = room !== null && room >= 1;
+  return { rules, plan: { sl, rr: ok ? Math.round(room * 10) / 10 : 3, tp: ok ? goal : undefined, why: 'Stop just past the swing that made the 1m turn, target the nearest untaken 15m swing (1:3 is the aim, 1:1 the floor).', atr: a15 } };
 }
 
 function m15model(mk, side) {
@@ -262,18 +267,20 @@ function m15model(mk, side) {
   const o = ev ? originZone(m1, ev.k, long) : null;
   let tap = { pass: false, why: 'There is no entry zone until the 1m breaks structure.' }, z = null;
   if (o) for (const cand of [...o.gaps.reverse(), o.ob]) { const r = tapOf(m1, ev.k, cand, long); if (!z || r.pass) { z = cand; tap = r; } if (r.pass) break; }
-  rules.push(rule('tap', 'Price has pulled back into the 1m order block or gap and reacted', tap.pass, tap.why, z ? [zone(m1[z.s].t, z.bot, z.top, z.label, dir)] : [], 'fvg'));
+  const gapped = !!o && o.gaps.length > 0, dr = rangeOf(m15), priced = !!z && !!dr && (long ? z.bot <= dr.mid : z.top >= dr.mid);
+  rules.push(rule('tap', `Displacement left a gap, and price reacted from the 1m order block or gap in ${long ? 'discount' : 'premium'}`, tap.pass && gapped && priced, o && !gapped ? 'The 1m break left no fair value gap: no displacement behind it.' : o && !priced ? `The entry zone is not in ${long ? 'discount' : 'premium'} of the M15 range. Do not chase.` : tap.why, z ? [zone(m1[z.s].t, z.bot, z.top, z.label, dir)] : [], 'fvg'));
   if (o) { rules[rules.length - 1].zones = timed(m1, [o.ob, ...o.gaps]); rules[rules.length - 1].used = z && { bot: z.bot, top: z.top }; }
   const sl = o ? (long ? o.extreme - mk.tick * 2 : o.extreme + mk.tick * 2) : (long ? Math.min(...m1.slice(-30).map(b => b.l)) - mk.tick * 2 : Math.max(...m1.slice(-30).map(b => b.h)) + mk.tick * 2);
   const risk = Math.abs(mk.price - sl);
-  // Target is the NEAREST untaken opposing liquidity. If it pays under 1:3 there is no trade:
-  // skipping to a farther level, or inventing a fixed 3R target, manufactures validity.
+  // Target is the NEAREST untaken opposing liquidity: M15 swing or session level. 1:3 is the aim; 1:1 or 1:2
+  // is taken when that is where the structure is. Under 1:1 there is no trade.
   const ahead = [...untaken(m15, long ? 'H' : 'L').map(p => p.price), ...keyLevels(mk).filter(l => l.side === (long ? 'high' : 'low')).map(l => l.price)]
     .filter(p => (p - mk.price) * s > 0).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
-  const roomR = ahead === undefined ? null : Math.abs(ahead - mk.price) / risk;
-  rules.push(rule('room', 'The nearest untaken liquidity gives at least 1:3', roomR !== null && roomR >= 3, ahead === undefined ? 'No untaken M15 swing or session level ahead to aim at.' : `Nearest liquidity ${fx(ahead)} is ${roomR.toFixed(1)}R away${roomR < 3 ? ': under 1:3, pass' : ''}.`, ahead === undefined ? [] : [line(m15[0].t, ahead, 'Target liquidity', 'accent')], 'liquidity'));
-  const tp = roomR !== null && roomR >= 3 ? ahead : undefined;
-  return { rules, setup: found?.name, plan: { sl, tp, rr: tp === undefined ? 3 : Math.round(roomR * 10) / 10, why: 'Stop beyond the structural swing you entered from, target the nearest untaken liquidity (at least 3R).' } };
+  const goal = ahead === undefined ? undefined : ahead - s * mk.tick, noise = risk < 1.5 * last(E.atr(m1.slice(-60)));
+  const roomR = goal === undefined ? null : (goal - mk.price) * s / risk;
+  rules.push(rule('room', 'The stop is outside 1m noise and the nearest untaken liquidity pays at least 1:1', roomR !== null && roomR >= 1 && !noise, ahead === undefined ? 'No untaken M15 swing or session level ahead to aim at.' : noise ? 'The stop is tighter than 1.5 one-minute ATRs: noise would take it.' : `Nearest liquidity ${fx(ahead)} is ${roomR.toFixed(1)}R away${roomR < 1 ? ': under 1:1, pass' : ''}.`, ahead === undefined ? [] : [line(m15[0].t, ahead, 'Target liquidity', 'accent')], 'liquidity'));
+  const ok = roomR !== null && roomR >= 1;
+  return { rules, setup: found?.name, plan: { sl, tp: ok ? goal : undefined, rr: ok ? Math.round(roomR * 10) / 10 : 3, why: 'Stop beyond the structural swing you entered from, target the nearest untaken liquidity (1:3 is the aim, 1:1 the floor).' } };
 }
 
 // The named setups of the M15 playbook. Windows in ET: Asia 20:00-00:00, Frankfurt 02:00-03:00,
@@ -333,11 +340,10 @@ export const bigCandles = once(bars => {
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i], n = Math.min(i, 200);
     const usual = n ? sum / n : 0;
-    // A zone candle must be a BIG displacement candle, judged against its neighbours (the textbook
-    // gives no formula; these thresholds are an app default): at least a full M30 ATR of body,
-    // at least 2.2x the usual body of the last ~4 days, and mostly body (small wicks). A pair of
+    // A zone candle must be a BIG displacement candle, judged against its neighbours (thresholds
+    // live in dtr.js, measured from marked-up charts). A pair of
     // moderate candles does not qualify either candle: tiny moves do not create DTR zones.
-    const big = n >= 50 && body(b) >= a[i - 1] && body(b) >= 2.2 * usual && body(b) >= .7 * (b.h - b.l);
+    const big = n >= 50 && body(b) >= DTR.bodyAtr * a[i - 1] && body(b) >= DTR.bodyUsual * usual && body(b) >= DTR.bodyShare * (b.h - b.l);
     if (big) {
       const s = b.c > b.o ? 1 : -1, z = { i, s, t: b.t, o: b.o, c: b.c, size: body(b), mid: E.midpoint(b), w: Math.max(.1 * body(b), .2 * a[i]), left: null, touch: null, touches: [], dead: null };
       let away = false;
@@ -365,94 +371,66 @@ export const bigCandles = once(bars => {
   }
   return out;
 });
-// The level price is on right now for one side: a return to its band within DTR_HOLD. Bigger wins.
-export function dtrZone(mk, side) {
-  const s = side === 'long' ? 1 : -1, m30 = mk.tf(30, 1500), n = m30.length;
-  if (!n) return null;
-  // the candle still forming, read from the 1m bars that have closed
-  const forming = [];
-  for (let i = mk.cur; i >= 0 && mk.m1[i].t >= m30[n - 1].t + 1800; i--) forming.push(mk.m1[i]);
-  let best = null;
-  for (const z of bigCandles(m30)) {
-    if (z.s !== s || z.dead !== null || n - z.i > DTR_AGE || z.left === null) continue;
-    let at = null;
-    for (const k of z.touches) if (mk.now - m30[k].t <= DTR_HOLD) at = m30[k].t;
-    if (at === null && n - z.i >= 2) for (let i = forming.length - 1; i >= 0; i--) {
-      const b = forming[i];
-      if (b.l <= z.mid + z.w && b.h >= z.mid - z.w) { at = b.t; break; }
+// The DTR machine (dtr.js) replayed over a 1m series once, remembering what was in play after each
+// candle. It only ever reads closed candles, so the state at `cur` is the same with or without the
+// candles that follow.
+const replays = new WeakMap();
+function dtrAt(mk) {
+  let states = replays.get(mk.m1);
+  if (!states) {
+    const M = createDTR(mk.tick); states = new Map();
+    for (let i = 0; i < mk.m1.length; i++) {
+      M.push(mk.m1[i]);
+      // drills decide on 3-minute closes, so only those are kept
+      if (etMin(mk.m1[i].t) % 3 === 2) { const w = M.watch(); if (w.length) states.set(i, w); }
     }
-    if (at === null || mk.now - at > DTR_HOLD) continue;
-    if (!best || z.size > best.size) best = { ...z, at };
+    replays.set(mk.m1, states);
   }
-  return best;
+  for (let i = mk.cur; i >= 0 && i > mk.cur - 3; i--) if (etMin(mk.m1[i].t) % 3 === 2) return states.get(i) || [];
+  return [];
+}
+const nearEnough = (mk, x) => {
+  const o = x.order, s = x.side;
+  if (!o) return false;
+  const away = (mk.price - o.entry) * s;
+  return away >= 0 && away <= .3 * Math.abs(x.leg.c - x.leg.o);
+};
+// The zone in play for one side: a live order first, then a ready leg, then the biggest candle.
+export function dtrZone(mk, side) {
+  const s = side === 'long' ? 1 : -1, rank = x => (nearEnough(mk, x) ? 2 : x.leg ? 1 : 0);
+  return dtrAt(mk).filter(x => x.side === s).sort((a, b) => rank(b) - rank(a) || b.size - a.size)[0] || null;
 }
 
 // The DTR macro is fundamental and cannot be read offline. Drills state one that agrees with the M30
-// level price has just returned to; with no level in play there is nothing to take a side on.
+// level price has just returned to; with both sides in play the H4 structure decides.
 export function macroOf(mk) {
   const l = dtrZone(mk, 'long'), s = dtrZone(mk, 'short');
   if (!l && !s) return null;
   if (!s) return 'long';
   if (!l) return 'short';
-  // Both sides have a level in play: the H4 major structure is the direction proxy (the textbook
-  // macro is fundamental and cannot be read offline; drills state it). Without an H4 bias, the
-  // bigger M30 candle wins, not whichever was touched most recently.
-  const bias = E.major(mk.tf(240, 200)).bias;
-  if (bias) return bias > 0 ? 'long' : 'short';
+  const live = [l, s].filter(x => nearEnough(mk, x));
+  if (live.length === 1) return live[0] === l ? 'long' : 'short';
+  if (l.h4) return l.h4 > 0 ? 'long' : 'short';
   return l.size >= s.size ? 'long' : 'short';
 }
 
 function dtr(mk, side) {
-  const long = side === 'long', dir = long ? 'up' : 'down', s = long ? 1 : -1;
-  const aligned = b => (b.c - b.o) * s > 0;
-  const m30 = mk.tf(30, 1500), z = dtrZone(mk, side);
-  // 1. H4 phase: a retracement is fine, a close back through the whole M30 candle is not
-  const h4 = mk.tf(240, 40), through = z && h4.find(b => b.t > z.t && (b.c - z.o) * s < 0);
-  const rules = [rule('h4', `H4 is only retracing or resuming: the M30 location still holds`, z && !through, !z ? 'No M30 location is in play, so there is no phase to judge.' : through ? 'An H4 candle closed back through the M30 candle: that is more than a retracement.' : `No close back through ${fx(z.o)} since the M30 candle printed.`, h4.length ? [mark(last(h4).t, 'H4')] : [], 'dtr')];
-  // 2. M30 location
-  const midOv = z ? [mark(z.t, 'M30'), { kind: 'zone', t: z.t, bot: z.mid - z.w, top: z.mid + z.w, mid: z.mid, label: 'M30 midpoint' }] : [];
-  rules.push(rule('mid', 'Price has come back to the body midpoint of a big M30 candle', z, z ? `Midpoint ${fx(z.mid)} of a ${fx(z.size)} point M30 ${long ? 'bullish' : 'bearish'} candle, ${Math.max(1, Math.round((mk.now - z.t) / 3600))} hours ago.` : 'No big M30 candle midpoint is being revisited.', midOv, 'midpoint'));
-  // 3. M3 displacement out of the area, after price got there
-  const m3 = mk.tf(3, 160), a3 = atrOf(m3), n = m3.length - 1;
-  const reach = z ? Math.max(z.w, .25 * z.size) : 0;
-  const legs = [];
-  for (let i = n - 1; z && i >= Math.max(3, n - 40); i--) if (aligned(m3[i]) && Math.abs(m3[i].c - m3[i].o) >= 1.3 * a3[i - 1]) {
-    const g = E.legAt(m3, i, a3[i - 1], n - 1);
-    if (g.size < 2 * a3[i - 1] || (mk.price - g.c) * s > g.size) continue;
-    legs.push({ ...g, atr: a3[i - 1] });
-  }
-  const launched = g => m3.slice(Math.max(0, g.s - 3), g.s + 2).some(b => b.l <= z.mid + reach && b.h >= z.mid - reach);
-  // Textbook: the impulse may come before price revisits the M30 area, or after a new reaction there.
-  // Before: its 0.50 has to sit in the area. After: it has to start from the area.
-  const fits = g => (m3[g.e].t >= z.at ? launched(g) : Math.abs(g.level - z.mid) <= reach);
-  const d = legs.find(fits) || null;
-  const leg3 = d ? { t0: m3[d.s].t, t1: m3[d.e].t, o: d.o, c: d.c } : null;
-  const dov = d ? [zone(m3[d.s].t, Math.min(d.o, d.c), Math.max(d.o, d.c), 'Displacement', 'accent'), line(m3[d.s].t, d.o, '1.00 (leg start)'), line(m3[d.s].t, d.level, 'M3 0.50', 'accent'), line(m3[d.s].t, d.c, '0.00 (leg end)')] : [];
-  rules.push(rule('disp', `An M3 displacement ${dir} has launched from the M30 area`, d, !z ? 'Wait for price to reach an M30 location first.' : !d ? 'Price is at the level but no strong M3 leg has left it yet.' : `Body leg ${fx(d.o)} to ${fx(d.c)}.`, dov, 'displacement'));
-  rules[rules.length - 1].leg = leg3;
-  // 4. retrace to 0.50 and a completed rejection candle, near the level (no chasing)
-  let touched = false, broken = false, firstTouch = -1;
-  if (d) for (let i = d.e + 1; i <= n; i++) {
-    const b = m3[i];
-    if (long ? b.l <= d.level : b.h >= d.level) { if (firstTouch < 0) firstTouch = i; if (i >= n - 2) touched = true; }
-    if ((b.c - d.o) * s < 0) broken = true;
-  }
-  const c = m3[n], leg = d ? Math.abs(d.c - d.o) : 0;
-  const near50 = d && Math.abs(mk.price - d.level) <= leg * .3;
-  const closed = d && touched && aligned(c) && (c.c - d.level) * s >= 0 && near50;
-  rules.push(rule('retrace', 'Price retraced to the 0.50 and a candle closed back your way', closed, !d ? 'Nothing to measure yet.' : !touched ? 'The 0.50 has not just been touched. Do not chase.' : closed ? 'Rejection candle closed on the right side of 0.50, still near it.' : aligned(c) && !near50 ? 'Price already ran away from the 0.50. Entering here is chasing.' : 'The 0.50 was touched but no rejection candle has closed yet.', dov, 'dtr'));
-  rules.push(rule('valid', 'The displacement has not been closed through', d && !broken, broken ? 'A candle closed beyond the start of the leg: setup invalid.' : d ? 'No close beyond the leg start.' : 'No displacement to protect yet.', dov, 'dtr'));
-  // 5. stop beyond the completed touch / rejection candles; target opposing M30 liquidity
-  const ref = d && firstTouch >= 0 ? m3.slice(firstTouch) : [c];
-  const sl = long ? Math.min(...ref.map(b => b.l)) - mk.tick * 2 : Math.max(...ref.map(b => b.h)) + mk.tick * 2;
-  const risk = Math.abs(mk.price - sl);
-  // the nearest opposing M30 swing that is a real objective: not a few candles of noise next to entry
-  const least = Math.max(2 * risk, z ? .5 * z.size : 0);
-  const liq = untaken(m30, long ? 'H' : 'L').map(p => p.price).filter(p => (p - mk.price) * s >= least).sort((a, b) => Math.abs(a - mk.price) - Math.abs(b - mk.price))[0];
-  const rr = liq === undefined ? 0 : Math.abs(liq - mk.price) / risk;
-  rules.push(rule('room', 'Opposing M30 liquidity leaves real room to target', liq !== undefined, liq === undefined ? 'No untaken opposing M30 swing leaves real room. Reassess.' : `The untaken M30 swing at ${fx(liq)} is ${rr.toFixed(1)}R away.`, liq === undefined ? [] : [line(m30[0].t, liq, 'Target liquidity', 'accent')], 'liquidity'));
-  const tp = liq === undefined ? undefined : liq - s * mk.tick;
-  return { rules, plan: { sl, tp, rr: tp === undefined ? 2 : Math.round(Math.abs(tp - mk.price) / risk * 10) / 10, why: 'Stop beyond the completed entry candle, target opposing M30 liquidity, stop to entry at halfway to target.' } };
+  const long = side === 'long', dir = long ? 'up' : 'down', z = dtrZone(mk, side), leg = z?.leg, o = z?.order;
+  const h4 = mk.tf(240, 40);
+  const rules = [rule('h4', 'The M30 candle still holds (no M30 close beyond its open)', z, !z ? 'No M30 location is in play, so there is nothing to protect.' : z.h4 > 0 ? 'H4 structure agrees with the trade: the higher grade.' : z.h4 < 0 ? 'H4 structure is against this trade: allowed, but the lower grade.' : 'H4 structure is not decided.', h4.length ? [mark(last(h4).t, 'H4')] : [], 'dtr')];
+  const midOv = z ? [mark(z.t, 'M30'), line(z.t, z.mid, 'M30 midpoint', 'accent')] : [];
+  rules.push(rule('mid', 'Price has come back to the body midpoint of a big M30 candle', z, z ? `Midpoint ${fx(z.mid)} of a ${fx(Math.abs(z.c - z.o))} point M30 ${long ? 'bullish' : 'bearish'} candle, ${Math.max(1, Math.round((mk.now - z.t) / 3600))} hours ago.` : 'No big M30 candle midpoint is being revisited.', midOv, 'midpoint'));
+  const level = leg ? (leg.o + leg.c) / 2 : null;
+  const dov = leg ? [zone(leg.t0, Math.min(leg.o, leg.c), Math.max(leg.o, leg.c), 'Displacement', 'accent'), line(leg.t0, leg.o, '1.00 (leg start)'), line(leg.t0, level, 'M3 0.50', 'accent'), line(leg.t0, leg.c, '0.00 (leg end)')] : [];
+  rules.push(rule('disp', `An M3 displacement ${dir} of at least ${DTR.legAtr} ATR has left the M30 midpoint`, leg, !z ? 'Wait for price to reach an M30 location first.' : !leg ? 'Price is at the level but no strong M3 leg has left it yet.' : `Body leg ${fx(leg.o)} to ${fx(leg.c)}.`, dov, 'displacement'));
+  rules[rules.length - 1].leg = leg ? { ...leg } : null;
+  const live = z && nearEnough(mk, z);
+  rules.push(rule('retrace', 'Price is back at the 0.50: the limit order is in reach', live, !leg ? 'Nothing to measure yet.' : live ? `Limit ${long ? 'buy' : 'sell'} at ${fx(level)}.` : 'Price is not near the 0.50. Do not chase.', dov, 'dtr'));
+  rules.push(rule('valid', 'The start of the leg has not been broken', !!leg, leg ? 'The stop sits just past it.' : 'No displacement to protect yet.', dov, 'dtr'));
+  rules.push(rule('room', 'M30 liquidity (or the leg extreme) pays at least 1R', !!o, o ? `Target ${fx(o.tp)} is ${(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl)).toFixed(1)}R from the limit.` : 'No target pays the risk yet.', o ? [line(o.tpT, o.tp, 'Target liquidity', 'accent')] : [], 'liquidity'));
+  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 10) / 10, why: 'Limit at the M3 0.50, stop just past the leg origin, target M30 liquidity, stop to entry halfway there.' }
+    : { sl: mk.price - (long ? 1 : -1) * 40 * mk.tick, rr: 2, why: 'No order is live.' };
+  return { rules, plan };
 }
 
 function sweep(mk, side) {
@@ -504,7 +482,7 @@ export function analyzeSide(key, mk, side, entryPrice = null) {
   const complete = key !== 'orb' || (!!r.plan && priorCloses(mk.m1, mk.cur).length === 20);
   let plan = null;
   if (r.plan) {
-    const entry = entryPrice ?? mk.price, risk = Math.abs(entry - r.plan.sl);
+    const entry = entryPrice ?? r.plan.entry ?? mk.price, risk = Math.abs(entry - r.plan.sl);
     const right = side === 'long' ? r.plan.sl < entry : r.plan.sl > entry;
     const dir = side === 'long' ? 1 : -1;
     if (right && risk > mk.tick * 3) plan = { ...r.plan, entry, risk, tp: r.plan.tp !== undefined && (r.plan.tp - entry) * dir > 0 ? r.plan.tp : entry + dir * risk * r.plan.rr };

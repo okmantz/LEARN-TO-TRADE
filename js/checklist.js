@@ -5,22 +5,21 @@ import { h, icon, state, save } from './ui.js';
 
 export const CHECKLISTS = {
   dtr: [
-    ['Macro and H4', [[null, 'Say the macro thesis in one sentence', 'The drill states your macro. Offline it cannot read news.'], ['h4', 'H4 is only retracing or resuming at the level', 'No H4 close back through the whole M30 candle.']]],
-    ['M30 location', [['mid', 'First return to a big M30 body midpoint', 'The candle may be days or weeks old. (open + close) ÷ 2.'], ['room', 'Opposing liquidity target is marked, with room', 'The swing you are aiming at, chosen before entry.']]],
-    ['M3 execution', [['disp', 'M3 displacement launched from the area', 'Large bodies, little overlap, in your direction.'], ['retrace', 'Retraced to 0.50 and a candle closed back', 'Fib body to body: 0, 0.50, 1 only.'], ['valid', 'Leg not closed through', 'A close beyond the leg start cancels the setup.']]],
-    ['Risk and management', [[null, 'Stop beyond the completed candle', 'Below its low for a buy, above its high for a sell.'], [null, 'Halfway price calculated: (entry + target) ÷ 2', 'Stop moves to entry when price gets there.'], [null, 'Size checked against account risk', 'Use the size shown under the chart.']]],
+    ['Location', [['h4', 'The M30 candle still holds; H4 grade noted', 'No M30 close beyond the candle open.'], ['mid', 'Price left and came back to a big M30 body midpoint', '(open + close) ÷ 2.']]],
+    ['M3 execution', [['disp', 'M3 leg of 2.5 ATR or more from the midpoint', 'Body to body.'], ['retrace', 'Limit resting at 0.50', 'Do not chase.'], ['valid', 'Leg origin intact', 'Stop goes 2 ticks past it.']]],
+    ['Risk and management', [['room', 'M30 liquidity pays at least 1R', ''], [null, 'Halfway price calculated: (entry + target) ÷ 2', 'Stop moves to entry when price gets there.'], [null, 'Size checked against account risk', 'Use the size shown under the chart.']]],
   ],
   mslsd: [
     ['Bias', [['trend', '4H structure agrees, and no 15m change of character against it', 'A 15m close through its protected low cancels buys, through its protected high cancels sells.']]],
     ['Location', [['zone', 'Fresh, unmitigated 15m zone', 'Break of structure, gap left, first visit.'], ['sweep', 'Internal 5m liquidity swept and reclaimed', 'Wick through, close back. A close through is a break.']]],
     ['Trigger', [['choch', '1m CHoCH after the sweep', 'Sweep first, then the turn.'], ['tap', 'Back into the new 1m zone and reacting', 'A candle closes away from the zone.'], ['asia', 'Not in the Asian session', '']]],
-    ['Risk', [['room', 'Previous 15m swing is at least 3R', 'Less than 1:3: pass.'], [null, 'Stop beyond the 1m zone, size checked', '']]],
+    ['Risk', [['room', 'Previous 15m swing is at least 1R', 'Under 1:1: pass.'], [null, 'Stop beyond the 1m zone, size checked', '']]],
   ],
   m15: [
     ['Bias and time', [['trend', 'M15 trend is clear and agrees', ''], ['window', 'Inside 02:00 to 10:00 ET', ''], [null, 'No CPI, NFP or FOMC this session', 'Check a calendar. The drill cannot.']]],
     ['Area of interest', [['poi', 'A named session setup is in play', 'Asia, Frankfurt or London level run and reclaimed, or New York back at a London POI.']]],
     ['Trigger', [['trigger', '1m CHoCH or BOS with the M15', 'A close through structure.'], ['tap', 'Pullback into the 1m OB or FVG and reaction', '']]],
-    ['Risk', [['room', 'A real level gives at least 1:3', ''], [null, 'Stop beyond the entry swing, size checked', 'Half off halfway; breakeven after the swing breaks.']]],
+    ['Risk', [['room', 'A real level gives at least 1:1', '1:3 is the aim.'], [null, 'Stop beyond the entry swing, size checked', 'Half off halfway; breakeven after the swing breaks.']]],
   ],
   orb: [
     ['Before 9:45', [['trend', 'Yesterday\u2019s close vs its 20-day average gives my side', 'Above: longs only. Below: shorts only.'], [null, 'Full session, not a roll day or holiday', 'Short days were left out of the test.']]],

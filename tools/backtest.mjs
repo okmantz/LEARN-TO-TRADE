@@ -16,12 +16,13 @@ import { decodeMonth, SYMBOLS, etMin, tradingDay, bucketKey } from '../js/data.j
 import { market, analyze, macroOf, pt, SETUPS } from '../js/setups.js';
 import * as E from '../js/engine.js';
 import { playModel } from '../js/outcome.js';
+import { createDTR } from '../js/dtr.js';
 import { summarize, netUsd } from '../js/btstats.js';
 
 export const KEYS = ['dtr', 'm15', 'orb', 'mslsd'];
 export const SYMS = ['NQ', 'ES', 'GC'];
 // minutes from midnight ET in which a new setup may be taken (same windows as the drill bank)
-export const WINDOWS = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: [120, 900] };
+export const WINDOWS = { orb: [584, 660], mslsd: [120, 900], m15: [120, 600], dtr: null }; // DTR rests limit orders at any hour
 const OUT = 'data/backtest';
 const r2 = x => Math.round(x * 100) / 100;
 
@@ -62,6 +63,7 @@ export function skipDays(sym, key) {
 
 // Every fresh setup, before any position management: [bar index, side, plan].
 export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true, skip = new Set() } = {}) {
+  if (key === 'dtr') return dtrSignals(sym, m1, { from, to, skip });
   const tick = SYMBOLS[sym].tick, cfg = SETUPS[key], [a, z] = WINDOWS[key], pass = gate(key);
   const out = [];
   let prev = null, lastDay = null, day = null;
@@ -84,11 +86,22 @@ export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true
   return out;
 }
 
+// DTR is a resting limit order: each fill of the streaming machine is one signal, decided on the candle before.
+function dtrSignals(sym, m1, { from, to, skip }) {
+  const M = createDTR(SYMBOLS[sym].tick), out = [], z3 = z => [z.t, z.o, z.c];
+  for (let i = 0; i < to; i++) for (const f of M.push(m1[i])) {
+    if (i <= from || skip.has(tradingDay(m1[i].t))) continue;
+    out.push([i - 1, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
+      { h4: f.h4, tap: f.tapT, tpT: f.tpT, zone: z3(f.zone), others: f.others.map(z3), leg: [f.leg.t0, f.leg.t1, f.leg.o, f.leg.c, f.leg.origin, f.leg.broke] }]);
+  }
+  return out;
+}
+
 // Plays the setups in order, one open position at a time. `opts` picks a test variant and slippage in ticks.
 export function execute(key, sym, m1, sigs, { beRule = 'shipped', slipTicks = 1 } = {}) {
   const tick = SYMBOLS[sym].tick, trades = [];
   let busy = -1;
-  for (const [i, side, plan] of sigs) {
+  for (const [i, side, plan, meta = null] of sigs) {
     if (i <= busy) continue;
     const x = playModel(key, m1, i, side, plan, tick, pt, { beRule, slip: tick * slipTicks });
     if (x.result === 'unfilled' || x.entry === null) continue;
@@ -97,13 +110,13 @@ export function execute(key, sym, m1, sigs, { beRule = 'shipped', slipTicks = 1 
     // points per contract, with the M15 half off at halfway averaged in
     const pts = x.partial ? .5 * ((x.entry + tp) / 2 - x.entry) * dir + .5 * (x.exit - x.entry) * dir : (x.exit - x.entry) * dir;
     trades.push([m1[i].t, m1[x.end].t, dir, r2(x.entry), r2(plan.sl), r2(tp), r2(x.exit), x.result, r2(pts), r2(Math.abs(x.entry - plan.sl)), x.partial ? 1 : 0, tradingDay(m1[i].t),
-      x.mfe, x.mae, x.events.map(([t, k, p]) => [t, k, r2(p)])]);
+      x.mfe, x.mae, x.events.map(([t, k, p]) => [t, k, r2(p)]), meta]);
   }
   return trades;
 }
 export const run = (key, sym, m1, opts = {}) => execute(key, sym, m1, signals(key, sym, m1, opts));
 
-export const COLS = ['t', 'tExit', 'side', 'entry', 'sl', 'tp', 'exit', 'result', 'pts', 'risk', 'partial', 'day', 'mfe', 'mae', 'ev'];
+export const COLS = ['t', 'tExit', 'side', 'entry', 'sl', 'tp', 'exit', 'result', 'pts', 'risk', 'partial', 'day', 'mfe', 'mae', 'ev', 'meta'];
 const objects = rows => rows.map(row => Object.fromEntries(COLS.map((k, i) => [k, row[i]])));
 
 // The pre-registered tests (docs/preregistration.md). 2x costs = 2 ticks of slippage and twice the commission.

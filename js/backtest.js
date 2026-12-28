@@ -19,10 +19,10 @@ const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0
 const RISK = 300; // the fixed dollar risk used to put R into money
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
-  dtr: 'DTR’s macro is a news judgment that price data cannot supply. This test takes the direction of the M30 candle price returned to, so it is not a test of your macro reads. New setups 02:00 to 15:00 ET.',
+  dtr: 'Every limit order the DTR rules would have rested, at any hour, one position at a time. Grade A trades agree with H4 structure, grade B do not. The thresholds were fitted to ten hand-marked trades from 2026, so those months are not an independent test. News is not filtered.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
-  mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, at least 3R away. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',
+  mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, paying at least 1:1. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',
 };
 const get = async f => { const r = await fetch(`data/backtest/${f}.json`); if (!r.ok) throw new Error('The backtest has not been saved on this device yet. Connect once and it stays.'); return r.json(); };
 const rows = j => j.trades.map((row, n) => ({ ...Object.fromEntries(j.cols.map((k, i) => [k, row[i]])), n }));

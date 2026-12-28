@@ -188,7 +188,7 @@ export const NEW_DRILLS = [
     const long = Math.random() < .5, entry = 5000 + rnd(400), risk = pick([4, 5, 8, 10, 20]), r = pick([1, 1.5, 2, 2.5, 3, 4, 5]), sg = long ? 1 : -1, right = `1:${r}`;
     return choice('Risk math', `${long ? 'Long' : 'Short'} from ${entry}, stop ${entry - sg * risk}, target ${entry + sg * risk * r}. What is the reward to risk?`, right,
       shuffle([right, ...shuffle(['1:0.5', '1:1', '1:1.5', '1:2', '1:2.5', '1:3', '1:4', '1:5'].filter(v => v !== right)).slice(0, 3)]),
-      `Risk is ${risk} points, reward is ${risk * r} points. ${risk * r} / ${risk} = ${r}. ${r >= 3 ? 'It meets the 1:3 minimum of MS-LSD and M15.' : 'It is under the 1:3 minimum of MS-LSD and M15.'}`);
+      `Risk is ${risk} points, reward is ${risk * r} points. ${risk * r} / ${risk} = ${r}. ${r >= 3 ? 'It meets the 1:3 aim of MS-LSD and M15.' : r >= 1 ? 'Short of the 1:3 aim, but tradable when that is where structure sits.' : 'Under the 1:1 floor: pass.'}`);
   }),
   d('ticks', 'Risk', 'Ticks into dollars', 'Beginner', async () => {
     const sym = pick(['NQ', 'ES', 'GC']), spec = D.SYMBOLS[sym], size = pick(['micro', 'mini']), c = spec[size], n = pick([4, 8, 12, 20, 40, 60]), q = pick([1, 2, 3, 5]);

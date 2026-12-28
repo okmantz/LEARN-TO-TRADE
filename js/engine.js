@@ -247,3 +247,37 @@ export function major(bars) {
   if (bars.length) majorMemo.set(bars, { n: bars.length, end: bars[bars.length - 1], out });
   return out;
 }
+
+// Order blocks as the SMC Engine ruleset defines them: a displacement candle (body over 1.5 x ATR14) that
+// leaves a fair value gap; the block is the last opposite candle before it. Only blocks in the direction of
+// the structure bias at that moment count, and a close through a block mitigates it.
+export function smcBlocks(bars) {
+  const a = atr(bars), ev = smc(bars).events.filter(e => e.type !== 'sweep'), out = [];
+  let j = 0, bias = 0;
+  for (let d = 1; d < bars.length - 1; d++) {
+    while (j < ev.length && ev[j].k <= d + 1) bias = ev[j++].dir === 'up' ? 1 : -1;
+    const D = bars[d], s = D.c > D.o ? 1 : -1;
+    if (s !== bias || Math.abs(D.c - D.o) <= 1.5 * a[d - 1]) continue;
+    if (s > 0 ? !(bars[d - 1].h < bars[d + 1].l) : !(bars[d - 1].l > bars[d + 1].h)) continue;
+    let o = d - 1;
+    while (o >= Math.max(0, d - 4) && (bars[o].c - bars[o].o) * s >= 0) o--;
+    if (o < Math.max(0, d - 4)) continue;
+    const z = { dir: s > 0 ? 'up' : 'down', s: o, e: o, d, bot: bars[o].l, top: bars[o].h, tapped: null, broken: null };
+    for (let k = d + 2; k < bars.length; k++) {
+      const b = bars[k];
+      if (z.tapped === null && (s > 0 ? b.l <= z.top : b.h >= z.bot)) z.tapped = k;
+      if (s > 0 ? b.c < z.bot : b.c > z.top) { z.broken = k; break; }
+    }
+    out.push(z);
+  }
+  return out;
+}
+// The dealing range the major structure is working in: protected swing to the furthest price since.
+export function dealingRange(bars) {
+  const st = major(bars);
+  if (!st.bias || !st.protected) return null;
+  let far = st.protected.price;
+  for (let k = st.protected.i; k < bars.length; k++) far = st.bias > 0 ? Math.max(far, bars[k].h) : Math.min(far, bars[k].l);
+  const lo = Math.min(far, st.protected.price), hi = Math.max(far, st.protected.price);
+  return { lo, hi, mid: (lo + hi) / 2 };
+}

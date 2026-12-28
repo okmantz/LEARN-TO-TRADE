@@ -135,7 +135,7 @@ export const SCENES = {
     S(10, 'The next candle runs 104 into the zone and closes back up: the liquidity is swept.', [box(2, 100, 103, '15m demand', 'up'), seg(8, 104, 'Swept', 'accent'), focus(9, 'sweep')]),
     S(11, 'The 1m closes above the last lower high: change of character. The pullback has ended.', [seg(8, 108, 'CHoCH', 'up'), focus(10, 'CHoCH')]),
     S(12, 'Do not chase. Price returns to the new 1m demand and reacts. Enter here.', [box(9, 101, 105.5, '1m demand', 'up'), focus(11, 'tap')]),
-    S(12, 'Stop just beyond the 1m zone. Target the previous 15m high. It must be at least 3R.', [seg(11, 106, 'Entry', 'accent'), seg(11, 100.5, 'Stop', 'down'), seg(11, 123, 'Target 3R+', 'up')]),
+    S(12, 'Stop just beyond the 1m zone. Target the previous 15m high. Aim for 3R; 1R is the floor.', [seg(11, 106, 'Entry', 'accent'), seg(11, 100.5, 'Stop', 'down'), seg(11, 123, 'Target 3R+', 'up')]),
     S(15, 'Target hit. Breakeven after a new 5m swing, then trail behind each one.', [seg(11, 123, 'Target hit', 'up')])] },
   m15: { title: 'M15 Pro Trend: London sweep', tf: '15m into 1m', candles: m15C, steps: [
     S(5, 'M15 is making higher highs and higher lows: the bias is long. Only buys.', [mark(3, 'above', 'HH')]),
@@ -143,6 +143,6 @@ export const SCENES = {
     S(7, 'A wick takes the low and the candle closes back above it: session liquidity swept.', [seg(0, 99, 'London low', 'accent'), focus(6, 'sweep')]),
     S(9, 'On the 1m, price closes through the last high: change of character with the M15.', [seg(5, 106, '1m CHoCH', 'up'), focus(8, 'CHoCH')]),
     S(11, 'Price pulls back into the 1m order block or gap it left, then reacts. Enter.', [box(7, 105, 107, '1m OB', 'up'), focus(10, 'reaction')]),
-    S(11, 'Stop beyond the entry swing. Target at least 1:3, or the trade is invalid.', [seg(10, 108.5, 'Entry', 'accent'), seg(10, 103, 'Stop', 'down'), seg(10, 125, 'Target 3R', 'up')]),
+    S(11, 'Stop beyond the entry swing. Aim for 1:3; under 1:1 there is no trade.', [seg(10, 108.5, 'Entry', 'accent'), seg(10, 103, 'Stop', 'down'), seg(10, 125, 'Target 3R', 'up')]),
     S(14, 'Half off at halfway, stop to breakeven after the swing breaks, the rest to target.', [seg(10, 117, 'Take 50%', 'ink'), seg(10, 125, 'Target hit', 'up')])] },
 };
