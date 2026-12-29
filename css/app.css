@@ -916,15 +916,11 @@ body.noscroll #nav{display:none}
 
 /* ---- the stage: one fixed scene behind everything. It never scrolls with the page. ---- */
 body::before{content:"";position:fixed;inset:0;height:100lvh;pointer-events:none;z-index:-2;background:url(../img/bg.svg) center/cover no-repeat}
-/* a soft veil so text stays easy to read over the scene */
-body::after{content:"";position:fixed;inset:0;height:100lvh;pointer-events:none;z-index:-1;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 12%,transparent),color-mix(in srgb,var(--bg) 34%,transparent) 55%,color-mix(in srgb,var(--bg) 52%,transparent))}
 body{position:relative;min-height:100dvh}
-[data-theme=light] body::before{opacity:.22}
-[data-theme=light] body::after{background:color-mix(in srgb,var(--bg) 35%,transparent)}
-[data-theme=blacktie] body::before{opacity:.3;filter:grayscale(.85) sepia(.35)}
-body.full::before{opacity:.4}
-[data-theme=light] body.full::before{opacity:.12}
+[data-theme=light] body::before{opacity:.07;filter:invert(1)}
+[data-theme=blacktie] body::before{opacity:.75;filter:grayscale(.8) sepia(.3)}
+body.full::before{opacity:.6}
+[data-theme=light] body.full::before{opacity:.04}
 #view.enter{animation:view-in .26s var(--ease) backwards}
 
 /* ---- breathing room between the big cards ---- */
@@ -951,11 +947,12 @@ h1 .ic{-webkit-text-fill-color:initial}
 }
 
 /* ---- premium finish ---- */
-:root:not([data-theme]),:root[data-theme=dark]{--bg:#07090f;--surface:#0f1421;--surface2:#182035;--line:#222b42;--chart-bg:#090d17;--chart-grid:#121a2a}
+:root:not([data-theme]),:root[data-theme=dark]{--bg:#040507;--surface:#0a0c11;--surface2:#12151d;--line:#1b1f29;--muted:#939bad;--chart-bg:#07080c;--chart-grid:#10131a;--lift:0 1px 0 rgba(255,255,255,.045) inset,0 28px 56px -36px #000}
 html{background:var(--bg)}
 body{background:transparent}
 .card,.list,.ledger,.steps{background-color:var(--surface);border-color:color-mix(in srgb,var(--text) 9%,transparent)}
-.card{background-image:linear-gradient(165deg,color-mix(in srgb,var(--accent) 7%,transparent),transparent 46%)}
+.card{background-image:linear-gradient(168deg,rgba(255,255,255,.028),transparent 42%)}
+[data-theme=light] .card{background-image:none}
 h2.section{position:relative}
 .btn.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--accent2));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 14px 30px -16px var(--accent2);border-color:transparent}
 .hero{border-color:color-mix(in srgb,var(--accent) 34%,transparent);box-shadow:0 30px 70px -44px color-mix(in srgb,var(--accent) 80%,transparent),var(--lift)}
@@ -988,7 +985,7 @@ body.full #view{padding-top:calc(env(safe-area-inset-top) + 24px)}
 @media (min-width:900px){
   body{padding-left:236px}
   body.full{padding-left:0}
-  #nav{width:236px;background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 96%,var(--accent)),var(--surface) 38%)}
+  #nav{width:236px;background:linear-gradient(180deg,var(--surface),var(--bg))}
   #nav .brand{display:flex;align-items:center;gap:11px;font:560 18px/1.15 var(--display);padding:0 6px 24px}
   #nav .brand em{font-style:normal;color:var(--accent)}
   #nav a:not(.brand){position:relative}

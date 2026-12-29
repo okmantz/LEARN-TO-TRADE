@@ -6,7 +6,7 @@ import * as off from './offline.js';
 export function applyTheme() {
   const t = state.settings.theme;
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f2f4f9' : t === 'blacktie' ? '#050607' : '#07090f');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f2f4f9' : t === 'blacktie' ? '#050607' : '#040507');
 }
 
 export function profileView(root) {

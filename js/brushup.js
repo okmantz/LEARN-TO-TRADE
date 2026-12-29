@@ -2,10 +2,10 @@
 // Textbook governs; desk/Owen account rules are labeled as such, never as textbook.
 export const BRUSHUP = {
   dtr: {
-    recap: 'Macro picks the side. H4 gives the phase. A big M30 body midpoint gives the place, and it stays until a close beyond the candle open. Price leaves, comes back, and an M3 displacement pushes away. Retrace to its 0.50, wait for the candle to CLOSE, then enter. Stop past the completed retracement, take the nearest realistic objective, stop to entry halfway.',
-    checklist: ['Macro stated; news read against expectations', 'H4 phase: delivering, retracing or resuming', 'Price left a big M30 midpoint and came back (hours or days)', 'Clean M3 displacement, body to body', 'Completed rejection, reclaim or direct-touch candle at 0.50', 'Not chasing; target realistic and pays 1R+; halfway noted'],
-    traps: ['Entering because price touched a level before the candle closed', 'Chasing a move that already left 0.50', 'Fib from wicks, or using 0.618/0.786', 'A far target because the ratio looks good'],
-    example: 'Macro bullish. M30 body 100 to 110, midpoint 105. Price runs to 130, returns days later and wicks 104. M3 displaces body 105 to 113: 0.50 is 109. Price dips to 108.75 and closes 109.5, a rejection. Enter 109.5, stop under the rejection candle, take the nearest realistic high.',
+    recap: 'Macro picks the side. H4 gives the phase. A big M30 body midpoint gives the place, for a few trading days or until a close beyond the candle open. Price leaves, comes back, and an M3 displacement pushes away. Rest a limit at its 0.50. Stop at the start of the leg, take the nearest realistic objective, stop to entry halfway.',
+    checklist: ['Macro stated; news read against expectations', 'H4 phase: delivering, retracing or resuming', 'Price left a big M30 midpoint and came back (hours or days)', 'Clean M3 displacement, body to body', 'Limit resting at the 0.50 of a leg made of closed candles', 'Not chasing; target realistic and pays 1.3R+; halfway noted'],
+    traps: ['Entering at the M30 midpoint before M3 has displaced away from it', 'Chasing a move that already left 0.50', 'Fib from wicks, or using 0.618/0.786', 'A far target because the ratio looks good'],
+    example: 'Macro bullish. M30 body 100 to 110, midpoint 105. Price runs to 130, returns two days later and wicks 104. M3 displaces body 105 to 113: rest a buy limit at 109. It fills, stop at 104, target the untaken high at 118, stop to entry at 113.5.',
     source: 'DTR Handbook and textbook for the sequence. Numeric thresholds (candle size, leg size, target reach) are the app’s own. See the DTR rulebook.',
   },
   m15: {

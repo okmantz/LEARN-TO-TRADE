@@ -8,26 +8,28 @@
 import { bucketKey } from './data.js';
 
 export const RULES = {
-  // 1. which M30 candles are zones (measured from marked charts; the textbook gives no number)
-  bodyAtr: 1.4,      // body at least 1.4 x the M30 ATR before it
-  bodyUsual: 2.4,    // and 2.4 x the average body of the previous 200 M30 candles (about 4 days)
-  bodyShare: 0.47,   // and body at least this share of the candle's range
-  maxAge: 1200,      // a zone stays on the chart this many M30 candles (about 5 weeks)
+  // Fitted to Owen's 14 hand-marked trades (28 December 2026 export). The handbooks give no numbers.
+  // 1. which M30 candles are zones
+  bodyAtr: 0.9,      // body at least 0.9 x the M30 ATR before it
+  bodyUsual: 1.6,    // and 1.6 x the average body of the previous 200 M30 candles (about 4 days)
+  bodyShare: 0.45,   // and body at least this share of the candle's range
+  maxAge: 160,       // a zone stays live this many M30 candles (about 3 to 4 trading days)
   maxUses: 2,        // trades taken from one zone
-  // 2. the return. There is no clock on it: it can take hours or days.
-  leave: 0.75,       // price must first travel three quarters of a body past the midpoint
-  settle: 3,         // and at least 3 M30 candles must have closed
-  tap: 0.1,          // "at the midpoint" = within a tenth of a body of it
+  // 2. the return. There is no clock on it inside the zone's life.
+  leave: 0.5,        // price must first travel half a body past the midpoint
+  settle: 1,         // and at least 1 M30 candle must have closed
+  tap: 0.2,          // "at the midpoint" = within a fifth of a body of it
   runaway: 2,        // two bodies past the midpoint again = it has left; wait for a new return
   // 3. the M3 displacement
-  legAtr: 2.5,       // body to body, at least 2.5 x M3 ATR
+  legAtr: 1.5,       // body to body, at least 1.5 x M3 ATR
   clean: 0.55,       // net progress at least this share of the bodies inside it (overlap = not displacement)
   // 4. orders
-  stopTicks: 2,      // past the start (furthest wick) of the displacement leg
-  minStopAtr: 1.5,   // never closer than 1.5 x M3 ATR
-  maxStop30: 1.5,    // skip if the stop is wider than 1.5 x M30 ATR
-  orderLife: 40,     // an unfilled limit is pulled after 40 M3 candles (2 hours)
-  minR: 2.0,         // the target is the nearest untaken swing that pays at least 2:1
+  stopTicks: 2,      // buffer past the furthest wick of the return
+  stopLeg: 0.3,      // but no further than 0.3 of the leg past its starting body
+  minStopAtr: 1.0,   // never closer than 1 x M3 ATR
+  maxStop30: 2.2,    // skip if the stop is wider than 2.2 x M30 ATR
+  orderLife: 45,     // an unfilled limit is pulled after 45 M3 candles
+  minR: 1.3,         // the target is the nearest untaken swing that pays at least 1.3:1
   maxR: 6.0,         // further than 6:1 is not a realistic objective: no trade
 };
 
@@ -166,8 +168,8 @@ export function createDTR(tick, opts = {}) {
     a.level = a.ready ? (a.base + a.end) / 2 : null;
     if (a.spent !== undefined && a.origin >= a.spent) { a.pending = null; return; } // one order per leg
     if (a.pending) { if (i - a.pending.i > R.orderLife) { a.pending = null; a.spent = a.origin; } return; }
-    // the leg is complete once a candle closes without extending it; the order rests only while price is above 0.50
-    if (!a.ready || i <= a.endI || b.c * s <= a.level) return;
+    // the order rests as soon as the leg qualifies (and moves if it extends), while price is still above the 0.50
+    if (!a.ready || b.c * s <= a.level) return;
     const o = order(z, b, i);
     if (!o) return;
     a.pending = o;
@@ -176,10 +178,16 @@ export function createDTR(tick, opts = {}) {
 
   const legOf = (z, a) => ({ t0: a.originT, t1: a.endT, o: round(z.s * a.base), c: round(z.s * a.end), origin: round(z.s * a.origin) });
 
-  // Limit at the 0.50, stop past the start of the leg, target the swing liquidity.
+  // Beyond the furthest wick of the return, or 0.3 of the leg past its first body if the wick is further.
+  function stopFor(a, entry) {
+    const near = Math.max(a.origin - R.stopTicks * tick, a.base - R.stopLeg * (a.end - a.base));
+    return Math.min(near, entry - R.minStopAtr * a.atr);
+  }
+
+  // Limit at the 0.50, stop at the start of the leg, target the swing liquidity.
   function order(z, b, i) {
     const a = z.arm, s = z.s, entry = a.level, atr30 = prevAtr30, phase = h4Phase(h4s.bars, s);
-    const stop = Math.min(a.origin - R.stopTicks * tick, entry - R.minStopAtr * a.atr);
+    const stop = stopFor(a, entry);
     const e = round(s * entry) * s, sl = round(s * stop) * s, risk = e - sl;
     if (!(risk > 0) || risk > R.maxStop30 * atr30) return null;
     const t = target(z, e, risk);
@@ -233,7 +241,7 @@ export function createDTR(tick, opts = {}) {
         const a = z.arm, s = z.s;
         if (!a || out.some(x => x.t === z.t && x.side === s)) continue;
         const phase = h4Phase(h4s.bars, s), ready = a.ready && a.origin !== null;
-        const room = ready && !!target(z, a.level, Math.max(a.level - a.origin + R.stopTicks * tick, R.minStopAtr * a.atr));
+        const room = ready && !!target(z, a.level, a.level - stopFor(a, a.level));
         const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
         out.push({ side: s, size: z.size, t: z.t, o: z.o, c: z.c, mid: z.mid, tapT: a.tapT, phase, macro, h4: macro >= 0 && (phase === 'delivering' || phase === 'resuming') ? 1 : -1,
           leg: ready ? legOf(z, a) : null, touched: !!a.pending, room, order: a.pending || null });

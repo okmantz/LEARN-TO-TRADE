@@ -331,9 +331,9 @@ function sessionSetup(mk, long, m5) {
 // ---- DTR location: the body midpoint of a big M30 candle, waiting for price to come back ----
 // "Significant" is judged against the candles around it: mostly body, and either large on its own (a
 // normal range and twice the usual body of the last several days) or one of a strong pair. The level stays on the chart for up to
-// DTR_AGE M30 candles (about three weeks) until price returns to it or an M30 candle closes back through
+// DTR_AGE M30 candles (a few trading days) until price returns to it or an M30 candle closes back through
 // the whole candle.
-const DTR_AGE = 1200;
+const DTR_AGE = DTR.maxAge;
 export const bigCandles = once(bars => {
   const a = E.atr(bars), out = [], body = b => Math.abs(b.c - b.o);
   let sum = 0;
@@ -424,9 +424,9 @@ function dtr(mk, side) {
   const beyond = !!leg && (long ? mk.price > level : mk.price < level), canRest = !!o || (!!leg && !z.room && beyond);
   rules.push(rule('retrace', 'A limit order can rest at the 0.50 (not chasing)', canRest, !leg ? 'Nothing to measure yet.' : canRest ? `0.50 is ${fx(level)}.` : beyond ? 'This leg has had its order, or its stop would be too wide.' : 'Price is already through the 0.50.', dov, 'dtr'));
   rules.push(rule('valid', 'The start of the leg has not been closed through', !!leg, leg ? 'A close beyond the leg start cancels it.' : 'No displacement to protect yet.', dov, 'dtr'));
-  rules.push(rule('close', 'The leg is complete: an M3 candle closed without extending it', !!leg, leg ? 'Rest a limit order at the 0.50 of the body leg.' : 'Wait for the displacement to finish.', dov, 'dtr'));
-  rules.push(rule('room', 'An untaken swing pays at least 2R', z?.room, o ? `Target ${fx(o.tp)}, ${o.tpWhat}, is ${(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl)).toFixed(1)}R away.` : z?.room ? 'There is room from the 0.50.' : 'No swing between 2R and 6R.', o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'liquidity'));
-  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 10) / 10, why: 'Limit at the 0.50, stop beyond the start of the leg, target the swing liquidity, stop to entry halfway there.' }
+  rules.push(rule('close', 'The leg is measured on closed M3 candles', !!leg, leg ? 'Rest a limit order at the 0.50 of the body leg, and move it if the leg extends.' : 'Wait for a displacement to close.', dov, 'dtr'));
+  rules.push(rule('room', `An untaken swing pays at least ${DTR.minR}R`, z?.room, o ? `Target ${fx(o.tp)}, ${o.tpWhat}, is ${(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl)).toFixed(1)}R away.` : z?.room ? 'There is room from the 0.50.' : `No swing between ${DTR.minR}R and ${DTR.maxR}R.`, o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'liquidity'));
+  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 10) / 10, why: 'Limit at the 0.50, stop at the start of the leg, target the swing liquidity, stop to entry halfway there.' }
     : { sl: mk.price - (long ? 1 : -1) * 40 * mk.tick, rr: 2, why: 'No entry is confirmed.' };
   return { rules, plan };
 }

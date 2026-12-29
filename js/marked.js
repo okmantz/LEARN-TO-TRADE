@@ -50,7 +50,7 @@ export function buildRecord(pos, drawings, { key, sym, m1, blind = false }) {
       if (z.side !== side) rec.checks.push(`The zone candle points ${z.side}, the trade is ${side}. The rulebook only trades the candle’s side.`);
     }
     if (rec.fib && Math.abs(rec.fib.half - entry) > risk * .25) rec.checks.push(`Your entry is not at the 0.50 of your fib (${rec.fib.half}).`);
-    if (rec.rr < 2) rec.checks.push('The target pays under 2R. The rulebook would pass.');
+    if (rec.rr < RULES.minR) rec.checks.push(`The target pays under ${RULES.minR}R. The rulebook would pass.`);
     const earlier = state.marked.filter(x => x.strategy === 'dtr' && x.sym === sym && z && x.zone?.t === z.t && x.t < rec.t).length;
     const facts = { use: earlier, ageH: z ? (rec.t - z.t) / 3600 : 999, bodyAtr: z ? z.bodyAtr : 0, rr: rec.rr };
     const g2 = gradeOf(facts, D.etMin(rec.t));
@@ -79,7 +79,7 @@ async function engineView(rec, m1) {
     const live = zoneHistory(m1).filter(z => z.t < rec.t - 1800 && (z.end === null || z.end > rec.t) && z.s === dir);
     const hit = rec.zone && live.find(z => z.t === rec.zone.t);
     if (rec.zone && !hit) note += rec.zone.passes ? ' Your zone candle was no longer live for the app.' : ' Your zone candle is too small for the app’s size rules.';
-    else if (hit) note += ' The app had your zone, so the difference is in the return, displacement, 2R swing rule, or a trade already open.';
+    else if (hit) note += ' The app had your zone, so the difference is in the return, displacement, target rule, or a trade already open.';
     else note += live.length ? ` It had ${live.length} live zone(s) on this side.` : ' It had no live zone on this side.';
   }
   return { took: false, note };
