@@ -915,11 +915,13 @@ body.noscroll #nav{display:none}
 .tv-which .tv-date{width:11.5em}
 
 /* ---- the stage: one fixed scene behind everything. It never scrolls with the page. ---- */
-body::before{content:"";position:fixed;inset:0;height:100lvh;pointer-events:none;z-index:-2;background:url(../img/bg.svg) center/cover no-repeat}
+body::before{content:"";position:fixed;inset:0;height:100lvh;pointer-events:none;z-index:-2;background:url(../img/bg-tall.webp) center/cover no-repeat}
+@media (min-aspect-ratio:1/1){body::before{background-image:url(../img/bg-wide.webp)}}
 body{position:relative;min-height:100dvh}
 [data-theme=light] body::before{opacity:.07;filter:invert(1)}
 [data-theme=blacktie] body::before{opacity:.75;filter:grayscale(.8) sepia(.3)}
 body.full::before{opacity:.6}
+body:has(#view .prose:not(.cards))::before{opacity:.55} /* long reading: the scene steps back */
 [data-theme=light] body.full::before{opacity:.04}
 #view.enter{animation:view-in .26s var(--ease) backwards}
 
@@ -947,10 +949,12 @@ h1 .ic{-webkit-text-fill-color:initial}
 }
 
 /* ---- premium finish ---- */
-:root:not([data-theme]),:root[data-theme=dark]{--bg:#040507;--surface:#0a0c11;--surface2:#12151d;--line:#1b1f29;--muted:#939bad;--chart-bg:#07080c;--chart-grid:#10131a;--lift:0 1px 0 rgba(255,255,255,.045) inset,0 28px 56px -36px #000}
+:root:not([data-theme]),:root[data-theme=dark]{--bg:#03060d;--surface:#080e1b;--surface2:#111a2e;--line:#1a2540;--muted:#94a0ba;--accent:#a8c4ff;--accent2:#6f97ee;--on-accent:#071029;--chart-bg:#050a15;--chart-grid:#0f1729;--lift:0 1px 0 rgba(160,190,255,.07) inset,0 28px 56px -36px #000}
 html{background:var(--bg)}
 body{background:transparent}
 .card,.list,.ledger,.steps{background-color:var(--surface);border-color:color-mix(in srgb,var(--text) 9%,transparent)}
+/* dark theme: panels are smoked glass, so the scene behind stays part of the page */
+:root:not([data-theme]) :is(.card,.list,.ledger,.steps),[data-theme=dark] :is(.card,.list,.ledger,.steps){background-color:color-mix(in srgb,var(--surface) 70%,transparent);border-color:rgba(150,185,255,.13)}
 .card{background-image:linear-gradient(168deg,rgba(255,255,255,.028),transparent 42%)}
 [data-theme=light] .card{background-image:none}
 h2.section{position:relative}

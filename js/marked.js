@@ -4,7 +4,7 @@ import { h, icon, head, state, save, toast, today } from './ui.js';
 import * as D from './data.js';
 import { atr } from './engine.js';
 import { simulate } from './outcome.js';
-import { zoneHistory, bigCandle, RULES } from './dtr.js';
+import { zoneHistory, bigCandle, createDTR, RULES } from './dtr.js';
 import { gradeOf, GRADES } from './grade.js';
 import { GUIDES } from './guides.js';
 
@@ -27,7 +27,7 @@ function zoneFacts(zone, m1) {
   }
   const b = bars[k], prev = bars.slice(Math.max(0, k - 200), k), usual = prev.reduce((s, x) => s + Math.abs(x.c - x.o), 0) / (prev.length || 1), body = Math.abs(b.c - b.o);
   return { t: b.t, o: b.o, c: b.c, mid: r2((b.o + b.c) / 2), side: b.c > b.o ? 'long' : 'short', bodyAtr: r2(body / a[k - 1]), bodyUsual: r2(body / usual), bodyShare: r2(body / (b.h - b.l || 1)),
-    passes: bigCandle(RULES, b, k, usual, a[k - 1]) };
+    passes: bigCandle(RULES, b, k, usual) };
 }
 
 export function buildRecord(pos, drawings, { key, sym, m1, blind = false }) {
@@ -46,13 +46,15 @@ export function buildRecord(pos, drawings, { key, sym, m1, blind = false }) {
     const z = rec.zone;
     if (!z) rec.checks.push('No zone drawn. Mark the M30 candle with the Zone tool so the app can learn which candle you used.');
     else {
-      rec.checks.push(`Your zone candle (${et(z.t)} ET): body is ${z.bodyAtr}x ATR, ${z.bodyUsual}x the usual body, ${Math.round(z.bodyShare * 100)}% of its range. ${z.passes ? 'It passes the app size rules.' : 'The app size rules would not have marked it.'}`);
+      rec.checks.push(`Your zone candle (${et(z.t)} ET): body is ${z.bodyUsual}x the usual body, ${Math.round(z.bodyShare * 100)}% of its range. ${z.passes ? 'It passes the app size rules.' : 'The app size rules would not have marked it.'}`);
       if (z.side !== side) rec.checks.push(`The zone candle points ${z.side}, the trade is ${side}. The rulebook only trades the candle’s side.`);
     }
     if (rec.fib && Math.abs(rec.fib.half - entry) > risk * .25) rec.checks.push(`Your entry is not at the 0.50 of your fib (${rec.fib.half}).`);
-    if (rec.rr < RULES.minR) rec.checks.push(`The target pays under ${RULES.minR}R. The rulebook would pass.`);
+    if (rec.rr < RULES.targetR) rec.checks.push(`The target pays ${rec.rr}R. The app’s rules use ${RULES.targetR}R.`);
     const earlier = state.marked.filter(x => x.strategy === 'dtr' && x.sym === sym && z && x.zone?.t === z.t && x.t < rec.t).length;
-    const facts = { use: earlier, ageH: z ? (rec.t - z.t) / 3600 : 999, bodyAtr: z ? z.bodyAtr : 0, rr: rec.rr };
+    const M = createDTR(tick);
+    for (const b of m1) { if (b.t >= rec.t) break; M.push(b); }
+    const facts = { use: earlier, ageH: z ? (rec.t - z.t) / 3600 : 999, bodyUsual: z ? z.bodyUsual : 0, roomR: M.roomR(dir, entry, risk) };
     const g2 = gradeOf(facts, D.etMin(rec.t));
     rec.grade = z ? g2.grade : ''; rec.traits = g2.met;
     if (z) rec.checks.push(`Suggested grade ${g2.grade}: ${g2.met.length} of 5 (${g2.met.join(', ') || 'none'}).`);
@@ -133,7 +135,7 @@ export function myTradesView(root) {
     const shared = [
       `Typical stop: ${median(all.map(x => x.risk))} points. Typical planned reward: ${median(all.map(x => x.rr))}R.`,
       `Typical entry hour (New York): ${String(median(all.map(x => Math.floor(D.etMin(x.t) / 60)))).padStart(2, '0')}:00.`,
-      dtr.some(x => x.zone) ? `Typical DTR zone candle: ${median(dtr.map(x => x.zone?.bodyAtr))}x the M30 ATR (the app needs ${RULES.bodyAtr}x). ${dtr.filter(x => x.zone && !x.zone.passes).length} of your zones are ones the app would not mark.` : '',
+      dtr.some(x => x.zone) ? `Typical DTR zone candle: ${median(dtr.map(x => x.zone?.bodyUsual))}x the usual M30 body (the app needs ${RULES.bodyUsual}x). ${dtr.filter(x => x.zone && !x.zone.passes).length} of your zones are ones the app would not mark.` : '',
       checked.length ? `The app’s rules took ${checked.filter(x => x.engine.took).length} of your ${checked.length}.` : '',
       `${all.filter(x => x.blind).length} of ${all.length} were marked with the future hidden. Only those say anything about live trading.`,
     ].filter(Boolean);

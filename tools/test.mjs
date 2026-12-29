@@ -137,6 +137,23 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     }
   }
 }
+// The DTR machine: every order it fills obeys its own rules, and it never reads ahead.
+{
+  const { createDTR, RULES } = await imp('dtr.js');
+  const m1 = await D.loadWindow('NQ', '2025-06-16', 1);
+  const run = bars => { const M = createDTR(.25), out = []; for (const b of bars) out.push(...M.push(b)); return out; };
+  const fills = run(m1), cut = Math.floor(m1.length * .6), early = run(m1.slice(0, cut));
+  ok(fills.length >= 10, `dtr machine fills: ${fills.length}`);
+  ok(JSON.stringify(early) === JSON.stringify(fills.filter(f => f.fill <= m1[cut - 1].t)), 'dtr machine gives the same fills without the later candles');
+  for (const f of fills) {
+    const s = f.side, risk = (f.entry - f.sl) * s, half = (f.leg.o + f.leg.c) / 2;
+    ok(risk > 0 && Math.abs((f.tp - f.entry) * s - RULES.targetR * risk) <= .5, `dtr target is ${RULES.targetR}R: ${JSON.stringify([f.entry, f.sl, f.tp])}`);
+    ok(Math.abs(f.entry - half) <= .25, `dtr entry is the 0.50 of the body leg: ${f.entry} vs ${half}`);
+    ok(Math.abs((f.leg.origin - f.sl) * s - RULES.stopTicks * .25) < .01, `dtr stop sits past the leg start: ${f.sl} vs ${f.leg.origin}`);
+    ok((f.zone.c - f.zone.o) * s > 0, 'dtr trades only the side of the zone candle');
+  }
+}
+
 // DTR sequences: the leg launches from the M30 area, and grading follows the candle order
 {
   const { dtrScenes, cut, judge } = await imp('dtrscene.js'), { gradeFib } = await imp('drills.js');

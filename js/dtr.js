@@ -1,6 +1,6 @@
 // DTR as Owen trades it: a big M30 candle leaves its body midpoint behind, price returns to it, M3
 // displaces away, a fib is drawn body to body over that leg and a LIMIT order rests at the 0.50. Stop
-// beyond the start of the leg, target the swing liquidity, stop to entry halfway. The zone candle's own
+// beyond the start of the leg, target twice the risk, stop to entry halfway. The zone candle's own
 // direction is the side; the macro read is the trader's and is recorded, never used to drop a trade.
 // The leg is only ever read from closed candles. No sweep, CHoCH, order block or gap is used as a gate.
 // One streaming machine used by the backtest, the trade pages and the drills, fed one closed 1-minute
@@ -8,29 +8,28 @@
 import { bucketKey } from './data.js';
 
 export const RULES = {
-  // Fitted to Owen's 14 hand-marked trades (28 December 2026 export). The handbooks give no numbers.
+  // Version 5, checked against Owen's 15 hand-marked NQ trades (export of 28 December 2026).
+  // The handbooks give no numbers: every number here is the app's own.
   // 1. which M30 candles are zones
-  bodyAtr: 0.9,      // body at least 0.9 x the M30 ATR before it
-  bodyUsual: 1.6,    // and 1.6 x the average body of the previous 200 M30 candles (about 4 days)
-  bodyShare: 0.45,   // and body at least this share of the candle's range
-  maxAge: 160,       // a zone stays live this many M30 candles (about 3 to 4 trading days)
+  bodyUsual: 1.6,    // body at least 1.6 x the average body of the previous 200 M30 candles (about 4 days)
+  bodyShare: 0.45,   // and at least this share of the candle's own range
+  maxAge: 240,       // a zone stays live this many M30 candles (about 5 trading days)
   maxUses: 2,        // trades taken from one zone
-  // 2. the return. There is no clock on it inside the zone's life.
-  leave: 0.5,        // price must first travel half a body past the midpoint
-  settle: 1,         // and at least 1 M30 candle must have closed
-  tap: 0.2,          // "at the midpoint" = within a fifth of a body of it
-  runaway: 2,        // two bodies past the midpoint again = it has left; wait for a new return
+  // 2. the return
+  settle: 1,         // at least 1 M30 candle must have closed after the zone candle
+  tap: 0.1,          // "at the midpoint" = within a tenth of a body of it, or through it
+  away: 1.5,         // another return needs price 1.5 bodies away first (or a stop-out)
+  armHours: 16,      // a return with no order lapses after this long
   // 3. the M3 displacement
   legAtr: 1.5,       // body to body, at least 1.5 x M3 ATR
-  clean: 0.55,       // net progress at least this share of the bodies inside it (overlap = not displacement)
+  clean: 0.6,        // net progress at least this share of the bodies inside it (overlap = not displacement)
+  done: 3,           // the leg is finished once this many M3 candles fail to make a new extreme
+  stretch: 2.5,      // a leg that ends more than 2.5 zone bodies from the midpoint has left the zone
   // 4. orders
-  stopTicks: 2,      // buffer past the furthest wick of the return
-  stopLeg: 0.3,      // but no further than 0.3 of the leg past its starting body
-  minStopAtr: 1.0,   // never closer than 1 x M3 ATR
-  maxStop30: 2.2,    // skip if the stop is wider than 2.2 x M30 ATR
-  orderLife: 45,     // an unfilled limit is pulled after 45 M3 candles
-  minR: 1.3,         // the target is the nearest untaken swing that pays at least 1.3:1
-  maxR: 6.0,         // further than 6:1 is not a realistic objective: no trade
+  stopTicks: 2,      // buffer past the wick the leg started from
+  minStopAtr: 0.8,   // a stop closer than 0.8 x M3 ATR is inside the noise: no trade
+  orderLife: 60,     // an unfilled limit is pulled after 60 M3 candles (3 hours)
+  targetR: 2,        // target at twice the risk
 };
 
 const body = b => Math.abs(b.c - b.o);
@@ -86,26 +85,25 @@ export function h4Phase(bars, s) {
 }
 
 // Is this M30 candle big enough to carry a zone? One definition for the machine and the chart.
-export function bigCandle(R, b, i, usual, atrBefore) {
+export function bigCandle(R, b, i, usual) {
   const size = body(b);
-  return i >= 50 && size >= R.bodyAtr * atrBefore && size >= R.bodyUsual * usual && size >= R.bodyShare * (b.h - b.l);
+  return i >= 50 && size >= R.bodyUsual * usual && size >= R.bodyShare * (b.h - b.l);
 }
 
 // Every M30 zone on a 1m series with when it stopped being valid, for drawing. { t, end, o, c, mid, s }
 export function zoneHistory(m1) {
   const out = [], live = [];
-  let bodies = 0, prevAtr = 0;
+  let bodies = 0;
   const m30 = series(30, (b, i) => {
     for (let k = live.length - 1; k >= 0; k--) {
       const z = live[k];
       if ((b.c - z.o) * z.s < 0 || i - z.i > RULES.maxAge) { z.end = b.t + 1800; live.splice(k, 1); }
     }
-    if (bigCandle(RULES, b, i, i ? bodies / Math.min(i, 200) : 0, prevAtr)) {
+    if (bigCandle(RULES, b, i, i ? bodies / Math.min(i, 200) : 0)) {
       const z = { i, s: b.c > b.o ? 1 : -1, t: b.t, end: null, o: b.o, c: b.c, mid: (b.o + b.c) / 2 };
       out.push(z); live.push(z);
     }
     bodies += body(b); if (i >= 200) bodies -= body(m30.bars[i - 200]);
-    prevAtr = b.atr;
   });
   for (const b of m1) m30.add(b);
   return out;
@@ -126,10 +124,10 @@ export function createDTR(tick, opts = {}) {
       const z = zones[k];
       if ((b.c - z.o) * z.s < 0 || i - z.i > R.maxAge) zones.splice(k, 1);
     }
-    const size = body(b);
-    if (bigCandle(R, b, i, i ? bodies / Math.min(i, 200) : 0, prevAtr30)) {
+    const size = body(b), usual = i ? bodies / Math.min(i, 200) : 0;
+    if (bigCandle(R, b, i, i ? bodies / Math.min(i, 200) : 0)) {
       const s = b.c > b.o ? 1 : -1;
-      zones.push({ i, s, t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, size, atr: prevAtr30, mid: (b.o + b.c) / 2, far: b.c, uses: 0, arm: null });
+      zones.push({ i, s, t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, size, usual, atr: prevAtr30, mid: (b.o + b.c) / 2, uses: 0, arm: null, ready: true, held: null });
     }
     bodies += size; if (i >= 200) bodies -= body(m30.bars[i - 200]);
     prevAtr30 = b.atr;
@@ -155,76 +153,91 @@ export function createDTR(tick, opts = {}) {
     const low = s > 0 ? b.l : -b.h, high = s > 0 ? b.h : -b.l, lo = Math.min(b.o * s, b.c * s), hi = Math.max(b.o * s, b.c * s);
     a.atr = b.atr;
     if (a.origin === null || low < a.origin) {
-      // a new origin: the old leg and any order on it are void. The body extreme may belong to the two candles before.
-      const near = m3.bars.slice(Math.max(0, i - 2), i + 1);
-      Object.assign(a, { origin: low, originI: i, originT: b.t, base: Math.min(...near.map(x => Math.min(x.o * s, x.c * s))), end: hi, endI: i, endT: b.t, ready: false, level: null, pending: null });
-      return;
+      // a new origin: the old leg and any order on it are void. A candle that moved against the trade
+      // gives the leg its starting body only; its open is not progress.
+      const up = b.c * s > b.o * s;
+      Object.assign(a, { origin: low, originI: i, originT: b.t, base: lo, baseI: i, end: up ? hi : lo, endI: i, endT: b.t, top: high, stall: 0, ready: false, frozen: false, level: null, pending: null });
+    } else {
+      if (!a.frozen) {
+        if (lo < a.base) Object.assign(a, { base: lo, baseI: i });
+        if (hi > a.end) Object.assign(a, { end: hi, endI: i, endT: b.t });
+      }
+      if (high > a.top) { a.top = high; a.stall = 0; } else a.stall++;
     }
-    if (i - a.originI <= 2 && lo < a.base) a.base = lo;
-    if (hi > a.end) Object.assign(a, { end: hi, endI: i, endT: b.t, pending: null }); // the leg extends: the 0.50 moves
     const size = a.end - a.base;
-    const travel = m3.bars.slice(a.originI, a.endI + 1).reduce((t, x) => t + body(x), 0);
-    a.ready = size >= R.legAtr * b.atr && size >= R.clean * travel;
+    // a leg that has travelled far past the zone before finishing is a move that left, not a launch
+    if (!a.frozen && !a.pending && (a.end - z.mid * s) > R.stretch * z.size) { disarm(z); return; }
+    const first = m3.bars[a.baseI], from = a.baseI + ((first.c - first.o) * s > 0 ? 0 : 1);
+    const travel = m3.bars.slice(from, a.endI + 1).reduce((t, x) => t + body(x), 0);
+    if (!a.ready && size > 0 && size >= R.legAtr * b.atr && size >= R.clean * travel) a.ready = true;
     a.level = a.ready ? (a.base + a.end) / 2 : null;
+    if (a.ready && a.stall >= R.done) a.frozen = true;
     if (a.spent !== undefined && a.origin >= a.spent) { a.pending = null; return; } // one order per leg
-    if (a.pending) { if (i - a.pending.i > R.orderLife) { a.pending = null; a.spent = a.origin; } return; }
+    if (a.pending && i - a.pending.i > R.orderLife) { a.pending = null; a.spent = a.origin; return; }
     // the order rests as soon as the leg qualifies (and moves if it extends), while price is still above the 0.50
     if (!a.ready || b.c * s <= a.level) return;
     const o = order(z, b, i);
-    if (!o) return;
+    if (!o) { a.pending = null; return; }
+    if (a.pending && a.pending.entry === o.entry && a.pending.sl === o.sl) return;
+    o.i = a.pending ? a.pending.i : i; // the clock runs from the first order on this leg
     a.pending = o;
     fresh.push(o);
   }
 
+  // Forget the current return. The next one needs price well away from the midpoint first.
+  function disarm(z) { z.arm = null; z.ready = false; }
+
   const legOf = (z, a) => ({ t0: a.originT, t1: a.endT, o: round(z.s * a.base), c: round(z.s * a.end), origin: round(z.s * a.origin) });
+  const stopFor = a => a.origin - R.stopTicks * tick;
 
-  // Beyond the furthest wick of the return, or 0.3 of the leg past its first body if the wick is further.
-  function stopFor(a, entry) {
-    const near = Math.max(a.origin - R.stopTicks * tick, a.base - R.stopLeg * (a.end - a.base));
-    return Math.min(near, entry - R.minStopAtr * a.atr);
-  }
-
-  // Limit at the 0.50, stop at the start of the leg, target the swing liquidity.
+  // Limit at the 0.50, stop just past the wick the leg started from, target a multiple of that risk.
   function order(z, b, i) {
-    const a = z.arm, s = z.s, entry = a.level, atr30 = prevAtr30, phase = h4Phase(h4s.bars, s);
-    const stop = stopFor(a, entry);
-    const e = round(s * entry) * s, sl = round(s * stop) * s, risk = e - sl;
-    if (!(risk > 0) || risk > R.maxStop30 * atr30) return null;
-    const t = target(z, e, risk);
-    if (!t) return null;
+    const a = z.arm, s = z.s, phase = h4Phase(h4s.bars, s);
+    const e = round(s * a.level) * s, sl = round(s * stopFor(a)) * s, risk = e - sl;
+    if (!(risk > 0) || risk < R.minStopAtr * a.atr) return null;
+    const tp = round(s * (e + R.targetR * risk)) * s;
     const near = zones.filter(x => x !== z).sort((x, y) => Math.abs(x.mid - z.mid) - Math.abs(y.mid - z.mid)).slice(0, 4);
     const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
-    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * t.price), tpT: t.t ?? b.t, tpWhat: t.what, style: 'limit', phase, macro, i, placed: b.t,
+    const swing = nextSwing(s, e);
+    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: `${R.targetR}R, twice the risk`, style: 'limit', phase, macro, i, placed: b.t,
       h4: phase === 'delivering' || phase === 'resuming' ? 1 : -1,
       // what was true when the order was placed, used to grade it
-      facts: { use: z.uses, ageH: Math.round((b.t - z.t) / 3600), rr: Math.round((t.price - e) / risk * 100) / 100, bodyAtr: Math.round(z.size / z.atr * 100) / 100, legAtr: Math.round((a.end - a.base) / a.atr * 100) / 100 },
+      facts: { use: z.uses, ageH: Math.round((b.t - z.t) / 3600), roomR: swing === null ? 99 : Math.round((swing - e) / risk * 100) / 100, bodyUsual: Math.round(z.size / z.usual * 100) / 100, legAtr: Math.round((a.end - a.base) / a.atr * 100) / 100 },
       zone: { t: z.t, o: z.o, c: z.c, mid: z.mid }, others: near.map(x => ({ t: x.t, o: x.o, c: x.c })), tapT: a.tapT, leg: legOf(z, a) };
   }
 
-  // The nearest untaken swing (M3, five candles each side, or M30) that pays at least minR.
-  function target(z, entry, risk) {
-    const s = z.s;
+  // The nearest untaken M30 swing beyond the entry: how much room the trade has before older orders.
+  function nextSwing(s, entry) {
     let best = null;
     for (const p of liquidity) {
-      if (p.type !== (s > 0 ? 'H' : 'L')) continue;
-      const price = p.price * s - tick;
-      if (price - entry >= R.minR * risk - 1e-9 && (!best || price < best.price)) best = { price, t: p.t, what: `the ${p.src} swing ${s > 0 ? 'high' : 'low'} at ${p.price.toFixed(2)}` };
+      if (p.src !== 'M30' || p.type !== (s > 0 ? 'H' : 'L')) continue;
+      if (p.price * s > entry && (best === null || p.price * s < best)) best = p.price * s;
     }
-    return best && best.price - entry <= R.maxR * risk ? best : null;
+    return best;
   }
 
-  // A resting limit against one new 1m candle: filled, missed (target reached first) or still waiting.
+  // Resting limits against one new 1m candle: filled, missed (target reached first) or still waiting.
+  // A filled trade is watched until it ends, because a stop-out frees the zone for one more try.
   function fillOrders(b) {
     const out = [];
     for (const z of zones) {
+      const s = z.s, h = z.held;
+      if (h) {
+        // stopped out (at the stop, or back at entry after halfway): the zone may be tried again at once
+        if (s > 0 ? b.l <= h.stop : b.h >= h.stop) { z.held = null; z.ready = true; }
+        else if (s > 0 ? b.h >= h.tp : b.l <= h.tp) z.held = null;
+        else if (s > 0 ? b.h >= h.half : b.l <= h.half) h.stop = h.entry;
+      }
       const a = z.arm, o = a?.pending;
       if (!o) continue;
-      const s = z.s, touched = s > 0 ? b.l <= o.entry : b.h >= o.entry, ran = s > 0 ? b.h >= o.tp : b.l <= o.tp;
+      const touched = s > 0 ? b.l <= o.entry : b.h >= o.entry, ran = s > 0 ? b.h >= o.tp : b.l <= o.tp;
       if (!touched && !ran) continue;
       a.pending = null; a.spent = a.origin;
-      if (ran) continue; // left without us: do not chase
+      if (!touched) continue; // left without us: do not chase
       out.push({ ...o, fill: b.t });
-      if (++z.uses >= R.maxUses) z.arm = null;
+      z.uses++;
+      disarm(z);
+      if (z.uses < R.maxUses) z.held = { entry: o.entry, stop: o.sl, tp: o.tp, half: (o.entry + o.tp) / 2 };
     }
     return out;
   }
@@ -233,15 +246,17 @@ export function createDTR(tick, opts = {}) {
     zones, m30: m30.bars, m3: m3.bars,
     get liquidity() { return liquidity; },
     get macro() { return macroBias; },
+    // R from an entry to the nearest untaken M30 swing beyond it (99 when there is none).
+    roomR(side, entry, risk) { const x = nextSwing(side, entry * side); return x === null ? 99 : Math.round((x - entry * side) / risk * 100) / 100; },
     // Zones price has returned to right now. `order` is set only on the candle whose close confirmed it;
     // `preview` says what a resting reference at the 0.50 would look like before then.
     watch() {
-      const out = fresh.map(o => ({ side: o.side, size: Math.abs(o.zone.c - o.zone.o), ...o.zone, tapT: o.tapT, phase: o.phase, macro: o.macro, h4: o.h4, leg: o.leg, touched: true, room: true, order: o }));
+      const out = fresh.filter(o => zones.some(z => z.arm?.pending === o)).map(o => ({ side: o.side, size: Math.abs(o.zone.c - o.zone.o), ...o.zone, tapT: o.tapT, phase: o.phase, macro: o.macro, h4: o.h4, leg: o.leg, touched: true, room: true, order: o }));
       for (const z of zones) {
         const a = z.arm, s = z.s;
         if (!a || out.some(x => x.t === z.t && x.side === s)) continue;
         const phase = h4Phase(h4s.bars, s), ready = a.ready && a.origin !== null;
-        const room = ready && !!target(z, a.level, a.level - stopFor(a, a.level));
+        const room = ready && a.level - stopFor(a) >= R.minStopAtr * a.atr;
         const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
         out.push({ side: s, size: z.size, t: z.t, o: z.o, c: z.c, mid: z.mid, tapT: a.tapT, phase, macro, h4: macro >= 0 && (phase === 'delivering' || phase === 'resuming') ? 1 : -1,
           leg: ready ? legOf(z, a) : null, touched: !!a.pending, room, order: a.pending || null });
@@ -257,19 +272,18 @@ export function createDTR(tick, opts = {}) {
       // 2. liquidity this minute traded through is gone
       liquidity = liquidity.filter(p => (p.type === 'H' ? b.h <= p.price : b.l >= p.price) || p.t >= b.t - 60);
       m3.add(b);
-      // 3. zone state: departure, return, leaving again. No clock runs on a return.
+      // 3. zone state: the return to the midpoint, and leaving again
       for (const z of zones) {
         const s = z.s, edge = s > 0 ? b.l : b.h, ahead = s > 0 ? b.h : b.l;
         if (z.arm) {
-          if ((ahead - z.mid) * s > R.runaway * z.size) { z.arm = null; z.far = ahead; }
-          continue;
+          const a = z.arm;
+          if (!a.pending && ((ahead - z.mid) * s > R.away * z.size || b.t - a.tapT > R.armHours * 3600)) disarm(z);
+          else continue;
         }
-        if (z.uses >= R.maxUses) continue;
-        const gone = (z.far - z.mid) * s >= R.leave * z.size;
-        if (gone && m30.bars.length - 1 - z.i >= R.settle && (edge - z.mid) * s <= R.tap * z.size && (b.c - z.o) * s > 0) {
+        if (z.uses >= R.maxUses || z.held) continue;
+        if (!z.ready) { if ((ahead - z.mid) * s >= R.away * z.size) z.ready = true; continue; }
+        if (m30.bars.length - 1 - z.i >= R.settle && (edge - z.mid) * s <= R.tap * z.size && (b.c - z.o) * s > 0)
           z.arm = { tapT: b.t, origin: null, ready: false, level: null, originI: 0, pending: null };
-          z.far = b.c;
-        } else if ((ahead - z.far) * s > 0) z.far = ahead;
       }
       return fills;
     },

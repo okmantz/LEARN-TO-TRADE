@@ -1,11 +1,11 @@
-// DTR grades. Every trade here already passes the full rule set; the grade counts five extra qualities
-// that were all true of Owen's marked example (10 Nov 2026, NQ). Each is known when the order is placed.
+// DTR grades. Every app trade already passes the full rule set; the grade counts five extra qualities.
+// Each is known when the order is placed.
 // A grade is NOT a result: win rates per grade are measured and shown on the DTR rulebook screen.
 export const TRAITS = [
   ['fresh', 'First trade from this zone', f => f.use === 0],
   ['recent', 'Zone candle is 36 hours old or less', f => f.ageH <= 36],
-  ['strong', 'Zone body is at least 3x the M30 ATR', f => f.bodyAtr >= 3],
-  ['room', 'Swing target pays at least 3R', f => f.rr >= 3],
+  ['strong', 'Zone body is at least 4x the usual M30 body', f => f.bodyUsual >= 4],
+  ['room', 'No untaken M30 swing sits in front of the 2R target', f => f.roomR >= 2],
   ['session', 'Filled 09:30 to 15:00 New York', (f, et) => et >= 570 && et < 900],
 ];
 export const GRADES = ['A+', 'A', 'B+', 'B'];

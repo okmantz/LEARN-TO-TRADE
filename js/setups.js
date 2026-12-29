@@ -3,7 +3,7 @@
 // drills and draws the walkthroughs, so what is taught and what is graded cannot drift apart.
 import { aggregate, etMin, tradingDay, dayNum, bucketKey } from './data.js';
 import * as E from './engine.js';
-import { createDTR, RULES as DTR } from './dtr.js';
+import { createDTR, bigCandle, RULES as DTR } from './dtr.js';
 
 export const SETUPS = {
   orb: { name: 'Classic Opening Range Breakout', short: 'ORB', tfs: [1440, 15, 5], tf: 5, minRR: 0.5 },
@@ -329,8 +329,8 @@ function sessionSetup(mk, long, m5) {
 }
 
 // ---- DTR location: the body midpoint of a big M30 candle, waiting for price to come back ----
-// "Significant" is judged against the candles around it: mostly body, and either large on its own (a
-// normal range and twice the usual body of the last several days) or one of a strong pair. The level stays on the chart for up to
+// "Significant" is judged against the candles around it: mostly body, and well above the usual body of
+// the last several days (the same test the DTR machine uses). The level stays on the chart for up to
 // DTR_AGE M30 candles (a few trading days) until price returns to it or an M30 candle closes back through
 // the whole candle.
 const DTR_AGE = DTR.maxAge;
@@ -343,7 +343,7 @@ export const bigCandles = once(bars => {
     // A zone candle must be a BIG displacement candle, judged against its neighbours (thresholds
     // live in dtr.js, measured from marked-up charts). A pair of
     // moderate candles does not qualify either candle: tiny moves do not create DTR zones.
-    const big = n >= 50 && body(b) >= DTR.bodyAtr * a[i - 1] && body(b) >= DTR.bodyUsual * usual && body(b) >= DTR.bodyShare * (b.h - b.l);
+    const big = bigCandle(DTR, b, i, usual);
     if (big) {
       const s = b.c > b.o ? 1 : -1, z = { i, s, t: b.t, o: b.o, c: b.c, size: body(b), mid: E.midpoint(b), w: Math.max(.1 * body(b), .2 * a[i]), left: null, touch: null, touches: [], dead: null };
       let away = false;
@@ -425,8 +425,8 @@ function dtr(mk, side) {
   rules.push(rule('retrace', 'A limit order can rest at the 0.50 (not chasing)', canRest, !leg ? 'Nothing to measure yet.' : canRest ? `0.50 is ${fx(level)}.` : beyond ? 'This leg has had its order, or its stop would be too wide.' : 'Price is already through the 0.50.', dov, 'dtr'));
   rules.push(rule('valid', 'The start of the leg has not been closed through', !!leg, leg ? 'A close beyond the leg start cancels it.' : 'No displacement to protect yet.', dov, 'dtr'));
   rules.push(rule('close', 'The leg is measured on closed M3 candles', !!leg, leg ? 'Rest a limit order at the 0.50 of the body leg, and move it if the leg extends.' : 'Wait for a displacement to close.', dov, 'dtr'));
-  rules.push(rule('room', `An untaken swing pays at least ${DTR.minR}R`, z?.room, o ? `Target ${fx(o.tp)}, ${o.tpWhat}, is ${(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl)).toFixed(1)}R away.` : z?.room ? 'There is room from the 0.50.' : `No swing between ${DTR.minR}R and ${DTR.maxR}R.`, o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'liquidity'));
-  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 10) / 10, why: 'Limit at the 0.50, stop at the start of the leg, target the swing liquidity, stop to entry halfway there.' }
+  rules.push(rule('room', `The stop has room: at least ${DTR.minStopAtr} M3 ATR from the entry`, z?.room, o ? `Stop ${fx(o.sl)}, just past the wick the leg started from. Target ${fx(o.tp)} is ${DTR.targetR}R.` : z?.room ? `The wick the leg started from leaves a usable stop. The target is ${DTR.targetR}R.` : 'The stop would sit inside ordinary noise, or there is no leg yet.', o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'risk'));
+  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr: DTR.targetR, why: 'Limit at the 0.50, stop just past the start of the leg, target twice the risk, stop to entry halfway there.' }
     : { sl: mk.price - (long ? 1 : -1) * 40 * mk.tick, rr: 2, why: 'No entry is confirmed.' };
   return { rules, plan };
 }

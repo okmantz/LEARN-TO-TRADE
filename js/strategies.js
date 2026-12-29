@@ -4,7 +4,7 @@ import * as E from './engine.js';
 
 export const STRATEGIES = {
   dtr: { name: 'DTR', full: 'Dynamic Trading Range', minRR: 0, tfs: [240, 30, 3],
-    check: ['Macro stated and the trade agrees', 'H4 phase read (delivering, retracing or resuming)', 'Price left a big M30 midpoint and came back', 'M3 displacement away from the midpoint', 'Limit at the 0.50 of the body leg', 'Stop at the leg start, swing target of 1.3R or more, halfway noted'] },
+    check: ['Macro stated and the trade agrees', 'H4 phase read (delivering, retracing or resuming)', 'Price left a big M30 midpoint and came back', 'M3 displacement away from the midpoint', 'Limit at the 0.50 of the body leg', 'Stop just past the leg start, target at 2R, halfway noted'] },
   m15: { name: 'M15 Pro Trend', full: 'M15 Pro Trend Intraday Model', minRR: 1, tfs: [15, 5, 1],
     check: ['M15 trend is clear and trade follows it', 'A named session setup (sweep, or NY return to a London POI)', 'M1 CHoCH or BOS in the direction of M15', 'M1 to M5 order block or FVG for entry', 'Target is at least 1:1 to real liquidity', 'Inside the 02:00 to 10:00 window, no red-folder news'] },
   orb: { name: 'ORB', full: 'Classic Opening Range Breakout', minRR: 0.5, tfs: [15, 5, 1],

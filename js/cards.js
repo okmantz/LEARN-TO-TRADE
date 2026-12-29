@@ -5,7 +5,7 @@ import { GUIDES } from './guides.js';
 // Candles are [open, high, low, close] on a 0-100 price scale.
 const k = s => s.split(' ').map(x => x.split(',').map(Number));
 const ART = {
-  dtr: { tfs: ['H4', 'M30', 'M3'], risk: 'Target set by liquidity',
+  dtr: { tfs: ['H4', 'M30', 'M3'], risk: 'Target at twice the risk',
     c: k('18,24,15,22 22,27,19,20 20,36,18,34 34,52,32,50 50,70,48,68 68,82,66,80 80,83,68,70 70,72,58,60 60,63,49,52 52,66,48,64 64,76,62,74 74,90,72,88'),
     marks: [['line', 2, 11, 51, '0.50', 'key'], ['line', 8, 11, 43, 'Stop', 'down']] },
   m15: { tfs: ['M15', 'M5', 'M1'], risk: 'At least 1:1',

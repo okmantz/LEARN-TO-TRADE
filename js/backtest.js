@@ -21,7 +21,7 @@ const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0
 const RISK = 300; // the fixed dollar risk used to put R into money
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
-  dtr: 'Every limit order at the 0.50 that the DTR rules placed and price filled, at any hour, one position at a time, with the stop to entry at halfway. No trade is removed for a macro reason. Grades count five qualities known at entry: see the DTR rulebook. Candle-size numbers are the app’s own, and the grade traits were chosen after looking at this data.',
+  dtr: 'Every limit order at the 0.50 that the DTR rules placed and price filled, at any hour, one position at a time, with the stop to entry at halfway. No trade is removed for a macro reason. Grades count five qualities known at entry: see the DTR rulebook. Every number is the app’s own, checked against 15 hand-marked trades. These rules have lost a little on average after costs.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
   mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, paying at least 1:1. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',

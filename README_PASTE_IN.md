@@ -1,25 +1,25 @@
-# LEARN-TO-TRADE v19 paste-in
+# LEARN-TO-TRADE v20 paste-in
 
-Paste every file in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run: DTR backtests, zone lists, drill bank and offline manifest are already rebuilt.
+Paste every file in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run: DTR backtests, zone lists, drill bank and offline manifest are already rebuilt. You can also delete `img/bg.svg`, which is no longer used.
 
 ## Background
-New near-black background: one soft light from the top, fine grain, a few hairline curves. Dark theme surfaces are darker too.
+New scene in deep navy: a rising candle chart, fine grid and volume bars, light lines and a glowing horizon. One version for phones, one for wide screens. Panels in the Dark theme are now smoked glass.
 
-## DTR rules, fitted to your 14 marked trades
-| Rule | v18 | v19 |
+## DTR version 5 (checked against your 15 marked trades)
+| Rule | v19 | v20 |
 |---|---|---|
-| Zone candle body | 1.4x ATR, 2.4x usual | 0.9x ATR, 1.6x usual |
-| Zone life | about 5 weeks | about 3 to 4 trading days |
-| Return to midpoint | within 0.1 body, after 0.75 body away | within 0.2 body, after 0.5 body away |
-| M3 leg | 2.5x ATR | 1.5x ATR |
-| Limit order | after a candle fails to extend the leg | as soon as the leg qualifies, moves if it extends |
-| Stop | beyond the wick, at least 1.5 M3 ATR | beyond the wick, capped at 0.3 leg past the body start, at least 1 M3 ATR |
-| Target | 2R to 6R | 1.3R to 6R |
+| Zone candle | 0.9x ATR, 1.6x usual body, 45% of range | 1.6x usual body, 45% of range |
+| Zone life | 160 M30 candles | 240 M30 candles |
+| Return | must travel half a body away first | reaches within 0.1 body of the midpoint, or through it |
+| M3 leg | 1.5x ATR, 55% net | 1.5x ATR, 60% net, finished after 3 candles with no new extreme |
+| Stop | capped inside the wick, at least 1 ATR | 2 ticks past the wick; skip if under 0.8 ATR |
+| Target | swing, 1.3R to 6R | 2R |
 
-The app now finds 8 of your 14 trades (v18 found 1).
+Run over the same 1-minute data it places the same trade 10 of 15 times and trades the same zone on another leg 4 more times. The full comparison is in the in-app DTR rulebook.
 
 ## What the test says
-NQ, ES, GC, 2019 to November 2026, after slippage and commission: 20,184 trades, average -0.04R.
-These rules lose a little. v18 was close to break even with about a fifth as many trades. Grades do not predict results (A+ did worst).
-Filters chosen on 2019 to 2023 did not hold on 2024 to 2026, so none was added.
-Do not treat this as a proven edge. Test it with "Hide the future" on before risking money.
+NQ, ES, GC, 2019 to November 2026, after slippage and commission: 29,241 trades, average -0.05R. v19 was 20,184 trades at -0.04R.
+The new rules look much more like your trades. They do not test better. No filter tried made them profitable across both periods and all three markets.
+Do not treat this as a proven edge. Mark with "Hide the future" on, log the setups you skip too, and compare after 50.
+
+Test suite: 3,406 of 3,406 checks passed.

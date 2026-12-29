@@ -220,7 +220,7 @@ C('midpoint', 'Strategy tools', 'Candle midpoints and the 0.50', 'The two DTR re
   find: ['Pick M30 candles with large bodies and small wicks that agree with your macro.', 'Average each open and close.', 'At that area, wait for an M3 displacement.', 'Draw from body start to body end and mark 0.50.'],
   trade: `<p>Wait for price to touch the 0.50 area and for a candle to close back your way before entering.</p>`,
   mistakes: ['Using high and low instead of open and close.', 'Entering just because price arrives at a midpoint.', 'Requiring an exact touch.'],
-  faq: [['How wide is the area?', 'The method leaves it to judgment. For grading this app allows 0.25 of the M30 ATR either side.']],
+  faq: [['How wide is the area?', 'The method leaves it to judgment. The drills allow 0.25 of the M30 ATR either side. The backtest counts a return within a tenth of the zone body, or through the midpoint.']],
   quiz: [['Midpoint of open 120, close 100', '110', '120', '105'], ['The M3 fib uses', 'body extremes', 'wick extremes', 'session highs']] }),
 
 C('macro', 'Strategy tools', 'Macro bias', 'The fundamental read that chooses DTR direction.',

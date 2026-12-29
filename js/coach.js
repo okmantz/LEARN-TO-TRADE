@@ -8,7 +8,7 @@ export const COACH = {
     retrace: 'Fib the leg body to body. Is price still on the far side of 0.50, so a limit can rest there?',
     close: 'Has a candle closed without extending the leg? Then rest the limit at 0.50.',
     valid: 'Has any candle closed beyond the start of the leg? If so the setup is dead.',
-    room: 'Mark the opposing M30 swing. Is there still somewhere realistic for price to go?',
+    room: 'Stop two ticks past the wick the leg started from. Is it at least 0.8 M3 ATR away? The target is twice that.',
   },
   m15: {
     trend: 'On M15, find the protected swing: the low that launched the last break up, or the high that launched the last break down. A close through it flips the trend.',
