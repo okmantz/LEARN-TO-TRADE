@@ -23,6 +23,30 @@
 "pdf": "docs/dtr-handbook.pdf"
 },
 {
+"id": "dtr-workbook",
+"title": "DTR Practical Trading Workbook (v3)",
+"cat": "DTR",
+"kind": "pages",
+"pages": 38,
+"pdf": "docs/dtr-workbook.pdf"
+},
+{
+"id": "dtr-case-study",
+"title": "DTR Chart Case Study: 32 cases (v3)",
+"cat": "DTR",
+"kind": "pages",
+"pages": 34,
+"pdf": "docs/dtr-case-study.pdf"
+},
+{
+"id": "macro-guide",
+"title": "How to Read Macro: A Beginner's Guide",
+"cat": "DTR",
+"kind": "pages",
+"pages": 11,
+"pdf": "docs/macro-guide.pdf"
+},
+{
 "id": "m15-playbook",
 "title": "M15 Pro Trend Intraday Model Playbook",
 "cat": "M15 Pro Trend",

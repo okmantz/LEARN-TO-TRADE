@@ -37,3 +37,19 @@ Written on 2026-12-27, before any of these variants was run. Nothing below is ch
 - Contracts = risk divided by the stop distance in dollars, rounded down. Zero contracts means no trade.
 - Stop early at any point if drawdown exceeds 12R.
 - Decide at 40 trades: average R of +0.05 or more continues to 100 trades. Anything lower ends ORB.
+
+## Test 5: DTR, the textbook rules against the shipped v5 rules
+Written on 2026-12-29, before any of these arms was run.
+- Data, slices, costs (1x and 2x) and markets as in tests 1 and 2. Verdict market NQ, check slice 2024 to 2026, at 2x costs.
+- Pass: average R per trade is 0 or higher. An arm replaces v5 as the default only if it passes AND is above v5
+  in the design slice on NQ too. Otherwise v5 stays and the arm is reported.
+- v5: limit at the 0.50, stop past the start of the leg, 2R (the shipped rules).
+- macro: v5, keeping only trades where the daily 20-day proxy agrees (textbook: entries align with macro).
+  The proxy is not the textbook's news-based macro.
+- h4: v5, keeping only trades with H4 delivering or resuming when the order was placed.
+- liquidity: v5 entries, target one tick in front of the nearest untaken M30 swing, at least 1R and at most 3R
+  (2R when there is none). Under 1R of room, no trade.
+- confirmed: no resting limit. After the retrace to the 0.50 a completed M3 candle must close back with the
+  trade; enter next, stop past that candle, 2R. A close beyond the body the leg started from cancels. A close
+  more than 0.3 of the leg past the 0.50 is chasing: no trade.
+- textbook: confirmed, macro and liquidity together.
