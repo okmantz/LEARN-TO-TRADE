@@ -1011,3 +1011,30 @@ body.full #view{padding-top:calc(env(safe-area-inset-top) + 24px)}
 /* marking and logging */
 .tool.log{color:var(--accent)}
 .tools .tool{flex:1 0 46px}
+
+/* guided analysis */
+.gw-top{scroll-margin-top:calc(env(safe-area-inset-top) + 8px)}
+.gw-top .ask{margin:6px 0 10px;font-size:18px;line-height:1.35}
+.gw-top .sub{margin:8px 0 0}
+.gw-phases{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+.gw-phases li{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted);border-top:3px solid var(--surface2);padding-top:5px;overflow:hidden;white-space:nowrap}
+.gw-phases li.done{border-color:color-mix(in srgb,var(--accent) 55%,var(--surface2))}
+.gw-phases li.on{border-color:var(--accent);color:var(--text);font-weight:600}
+.chart.gw-chart{height:clamp(240px,44vh,440px)}
+.gw-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.gw-bar .tfs{margin:0;width:auto;flex:none;display:flex}
+.gw-bar .tfs button{flex:none;min-width:44px;min-height:38px;padding:0 8px}
+.gw-tf{font-size:13px;color:var(--muted);font-weight:600}
+.gw-zooms{display:flex;gap:4px;margin-left:auto}
+.gw-zoom{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted);cursor:pointer;touch-action:manipulation}
+.gw-tap{text-align:center;border:1px dashed var(--accent);border-radius:12px;padding:12px;margin:0 0 8px;font-weight:600}
+.gw-pick{display:flex;align-items:center;gap:8px}
+.gw-pick strong{flex:1;text-align:center}
+.gw-pick .btn{min-width:56px;min-height:44px}
+.gw-hint{color:var(--text);border-left:3px solid var(--down);padding:4px 10px;margin:0 0 10px}
+.gw-stop{border-top:1px solid var(--line);padding-top:8px}
+.gw-how,.gw-notes{margin:10px 0;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface);font-size:14px}
+.gw-how summary,.gw-notes summary{cursor:pointer;font-weight:600}
+.gw-how ul,.gw-notes ol{margin:8px 0 0;padding-left:20px}
+.gw-how li,.gw-notes li{margin:4px 0;line-height:1.45}
+.gw-notes li.ok::marker{color:var(--up)}.gw-notes li.no::marker{color:var(--down)}
