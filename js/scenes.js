@@ -31,7 +31,7 @@ const dtrSteps = long => {
   const mid = seg(0, 110, 'M30 midpoint 110', long ? 'up' : 'down'), leg = [seg(0, s.o, '1.00 (leg start)'), seg(0, s.c, '0.00 (leg end)'), seg(0, 110, '0.50 = 110', 'accent')];
   return [
     S(3, `Macro is ${s.way} and price reached your M30 area. The M3 displaces with large bodies from ${s.o} to ${s.c}.`, [box(0, 100, 120, 'Displacement', 'accent', 2)]),
-    S(3, 'Fib the leg body to body. Only 0, 0.50 and 1. The 0.50 is 110. Do not chase: wait.', leg),
+    S(3, 'Fib the leg body to body. Only 0, 0.50 and 1. The 0.50 is 110. Do not rest an order. Watch.', leg),
     S(5, `Price retraces to 110. Touching it is not the entry. This is the pullback you were waiting for.`, [...leg, focus(4, 'touch')]),
     S(6, `A ${s.way} candle CLOSES back ${s.side} 0.50 at ${s.en}. That is the rejection. ${s.act} the next candle.`, [...leg, focus(5, 'rejection')]),
     S(6, `Stop ${long ? 'below' : 'above'} the completed candle ${s.ext} at ${s.sl}. Target the opposing liquidity at ${s.tp}.`, [seg(5, s.en, `Entry ${s.en}`, 'accent'), seg(5, s.sl, `Stop ${s.sl}`, 'down'), seg(5, s.tp, `Target ${s.tp}`, 'up')]),

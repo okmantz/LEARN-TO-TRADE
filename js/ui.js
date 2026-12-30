@@ -33,10 +33,13 @@ const P = {
 export const icon = (n, s = 20) => h('span', { class: 'ic', html: `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>` });
 
 const KEY = 'ltt.v1';
-const DEF = { srs: {}, srsDone: {}, tiers: {}, waits: null, seen: {}, prop: null, routine: {}, vocab: {}, onboarded: false, drillLog: [], settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, marked: [], scorecards: [], eval: null, sniper: [], forward: { log: [], orb: { lock: null, trades: [] } }, path: { key: null, passed: {}, placement: {}, fixed: {} } };
+const DEF = { schema: 2, labels: [], desk: { zones: [], cards: {}, log: [] }, srs: {}, srsDone: {}, tiers: {}, waits: null, seen: {}, prop: null, routine: {}, vocab: {}, onboarded: false, drillLog: [], settings: { theme: 'dark', tz: 'ET', bsl: 'conventional', account: 50000, riskPct: 1 }, profile: { name: '', avatar: '', bio: '', market: 'NQ', strategy: 'mslsd', goal: 20 }, journal: [], notes: {}, tradeDrills: [], studied: {}, skills: {}, days: {}, lessons: {}, trades: [], drawings: {}, marked: [], scorecards: [], eval: null, sniper: [], forward: { log: [], orb: { lock: null, trades: [] } }, path: { key: null, passed: {}, placement: {}, fixed: {} } };
 export let state = structuredClone(DEF);
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; } catch { /* storage unavailable */ }
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; /* quota or private mode */ } }
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch { if (typeof window !== 'undefined') dispatchEvent(new Event('savefailed')); return false; /* quota or private mode */ }
+}
 export function replaceState(s) { state = { ...structuredClone(DEF), ...s, settings: { ...DEF.settings, ...s.settings }, profile: { ...DEF.profile, ...s.profile } }; return save(); }
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function logRep(skill, ok, kind = 'drill') {

@@ -99,7 +99,7 @@ function timing(root, params) {
 }
 
 // ---- grade the setup ----
-export const GRADES = [['A+', 'Every rule met, and the 1H trend agrees'], ['A', 'Every rule met, 1H not agreeing'], ['B+', 'Exactly one rule short'], ['B', 'Two or more rules short']];
+export const GRADES = [['A+', 'Every rule met, and the 1H trend agrees'], ['A', 'Every rule met, 1H not agreeing'], ['B+', 'Exactly one rule short: do not take it'], ['B', 'Two or more rules short: do not take it']];
 export function gradeOf(side, oneHour) {
   if (side.valid) return oneHour === (side.side === 'long' ? 'up' : 'down') ? 'A+' : 'A';
   return side.failed <= 1 ? 'B+' : 'B';

@@ -15,7 +15,7 @@ const BUCKETS = [['early', 'Early', ['early', 'lucky', 'dead']], ['on', 'On time
 const ADVICE = {
   early: 'You jump the gun. Say it out loud before you click: touched the 0.50, and the candle has closed.',
   on: 'Your timing is disciplined. Start drawing the fib yourself each round, as you would live.',
-  late: 'You hesitate, then chase. Set an alert at the 0.50 so you are already watching when price gets there.',
+  late: 'You hesitate, then chase. Set an alert just before the 0.50 so you are already watching when price gets there.',
   missed: 'You freeze or give up early. Once the leg prints, your only job is to wait for the 0.50.',
 };
 
@@ -79,7 +79,7 @@ export function sniperView(root) {
       const recent = w.bars.slice(Math.max(0, at - 2), at + 1), sl = long ? Math.min(...recent.map(b => b.l)) - 2 * tick : Math.max(...recent.map(b => b.h)) + 2 * tick;
       const entry = meta.m1[cur].c, risk = (entry - sl) * k_; if (risk <= 3 * tick) return null;
       const m30 = D.aggregate(meta.m1, 30, Math.max(0, cur - 6000), cur + 1).slice(0, -1);
-      const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - entry) * k_ >= risk).sort((a, b) => Math.abs(a - entry) - Math.abs(b - entry))[0];
+      const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - entry) * k_ >= .8 * risk).sort((a, b) => Math.abs(a - entry) - Math.abs(b - entry))[0];
       const tp = liq !== undefined && Math.abs(liq - entry) <= 5 * risk ? liq : entry + k_ * 2 * risk;
       const res = simulate(meta.m1, cur, { side: sc.side, entry, sl, tp }, { tick, minute: pt, maxBars: 480, breakeven: true, manage: 'dtr' });
       return { ...res, entryPrice: entry, sl, tp };

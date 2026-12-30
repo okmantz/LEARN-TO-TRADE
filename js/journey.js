@@ -7,7 +7,7 @@ import { decideView } from './practice.js';
 import { CORE, PATHS, pathKey, choosePath, status, reason, goal, action } from './path.js';
 
 const ABOUT = {
-  dtr: ['Macro, then an M30 level, then an M3 entry at the 0.50.', 'Good if you follow the news and like one clean sequence.'],
+  dtr: ['Macro, then an M30 level, then an M3 entry you judge at the 0.50.', 'Good if you follow the news and like one clean sequence.'],
   m15: ['M15 trend, a point of interest or session sweep, 1m entry.', 'Good if you trade London or early New York.'],
   orb: ['Two filters, one 5m close outside the opening range, one trade a day.', 'The shortest rule list. A good first strategy.'],
   mslsd: ['4H bias, 15m order block, liquidity sweep, 1m turn.', 'Good if you want the full smart-money sequence.'],

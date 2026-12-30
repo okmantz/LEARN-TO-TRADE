@@ -25,12 +25,15 @@ import { propView } from './propview.js';
 import { selfCheckView } from './selfcheck.js';
 import { watchTerms } from './define.js';
 import { shell } from './shell.js';
+import { labelView } from './label.js';
+import { deskView } from './desk.js';
 
 function parse() {
   const [, name = '', a, b, c] = location.hash.split('/');
   if (name === 'learn') return { view: learnView, tab: 'learn', params: { kind: a, id: b, sub: c } };
   if (name === 'practice') {
     if (a === 'trade') return b ? { view: (m) => tradeRun(m, b), tab: 'practice', full: true, params: {} } : { view: tradeHub, tab: 'practice', params: {} };
+    if (a === 'label') return { view: labelView, tab: 'practice', full: true, params: {} };
     if (a === 'sniper') return { view: sniperView, tab: 'practice', full: true, params: {} };
     if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
     if (isMode(a)) return { view: modeView, tab: 'practice', full: true, params: { mode: a, key: b } };
@@ -38,6 +41,7 @@ function parse() {
     if (a === 'stops') return { view: stopsView, tab: 'practice', full: true, params: { key: b } };
     return { view: V.practice, tab: 'practice', params: {} };
   }
+  if (name === 'desk') return { view: deskView, tab: 'practice', bare: true, params: { page: a } };
   if (name === 'welcome') return { view: welcomeView, tab: '', full: true, params: {} };
   if (name === 'vocab') return { view: vocabView, tab: 'learn', bare: true, params: {} };
   if (name === 'map') return { view: mapView, tab: 'learn', bare: true, params: {} };
@@ -91,6 +95,8 @@ if (!location.hash.replace('#/', '') && !state.onboarded && !state.path?.key && 
 addEventListener('hashchange', render);
 addEventListener('profile', () => { nav(); document.querySelector('#nav a[data-tab=you]')?.classList.add('on'); });
 render();
+// a silent failed save is how people lose weeks of work: say so, and keep saying so
+addEventListener('savefailed', () => { if ($('#savefail')) return; document.body.append(h('a', { id: 'savefail', class: 'savefail', role: 'alert', href: '#/you' }, 'Not saving: this browser\u2019s storage is full or blocked. Back up now.')); });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

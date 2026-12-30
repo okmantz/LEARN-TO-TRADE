@@ -29,7 +29,7 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 ## Notes
 - A public repository publishes `data/` and `docs/` to anyone. Check that you have the right to share both.
 - Progress and journal live in the browser. Use You, Download backup.
-- The app downloads itself (about 55 MB) on first visit and then works offline. YouTube and Google Drive links need a connection.
+- The app downloads itself (about 80 MB) on first visit and then works offline. YouTube and Google Drive links need a connection.
 - Education only, not financial advice.
 
 ## Personal path
@@ -39,6 +39,11 @@ a step passes at 80% over 10 reps (5 for guided charts and rule-only steps, 70% 
 and three misses of the same kind in the last 12 chart reads send you back to the step that teaches it.
 `js/journey.js` draws the screens, `js/coach.js` holds the guided hints.
 
+## v23
+- Take or skip: an endless labeling loop (`js/label.js`, queue in `js/labelq.js`, pool in `data/label/pool.json` made by `node tools/candidates.mjs`). Export your labels from its menu and run `node tools/train.mjs <file>`.
+- Trading desk (`js/desk.js`, math in `js/deskmath.js`): pre-market card, your zones, position size and payout, 20-second log.
+- Chart drills are 80% execution and 20% wait, scored on process only (`js/rubric.js`).
+
 ## v13
 - Backtests have three tabs: Chart, Results, All trades.
 - Every trade is drawn as a long or short position with its strategy marks, on 1m up to H4 or daily. Step through them, filter winners and losers, or jump to a date.
@@ -46,7 +51,7 @@ and three misses of the same kind in the last 12 chart reads send you back to th
 ## v12
 - Every backtest trade has its own page: setup chart, entry chart, rule checklist and timeline.
 - Major structure (`engine.major`) splits the SMC Engine swings into the protected swing that sets direction and the internal swings inside it. MS-LSD needs 4H and 15m major structure on the trade's side; M15 Pro Trend follows 15m alone and takes only its named session setups.
-- DTR levels are the body midpoints of big M30 candles (body at least 1.6 times the usual M30 body and 45% of its range). A level stays live for about five trading days, or until an M30 candle closes beyond the candle open. The stop is just past the start of the M3 leg and the target is twice that risk. The macro is taken as the candle's direction, because fundamentals cannot be read offline. Taken mechanically, these rules have lost a little on average after costs.
+- DTR levels are the body midpoints of big M30 candles (body at least 1.6 times the usual M30 body and 45% of its range). A level stays live until it ages out or an M30 candle closes beyond the candle open. Entry is a completed M3 candle that holds the 0.50 of the leg (your discretion, not a resting limit). The stop is just past the start of the M3 leg and the target is the nearest untaken M30 swing (0.8R to 5R), otherwise 2R. The macro is taken as the candle's direction, because fundamentals cannot be read offline. Taken mechanically, these rules have lost on average after costs.
 - MS-LSD targets the nearest untaken 15m swing (3R or more) and trails real 5m swings. A stop moved to entry is filled on the same candle if that candle closes back through it.
 - M15 breakeven and MS-LSD exit tests: both failed on NQ 2024 to 2026 at twice the costs. See the Backtests screen.
 - Forward tests under Practice.

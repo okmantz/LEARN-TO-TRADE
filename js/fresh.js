@@ -1,5 +1,5 @@
 // When every stored chart of a kind has been seen, find a new one in the price history on the device,
-// with the same rules and the same winners-only filter the bank is built with (tools/build.mjs).
+// with the same rules the bank is built with (tools/build.mjs): a valid setup is kept win or lose.
 import * as D from './data.js';
 import { SETUPS, market, analyze, macroOf, pt } from './setups.js';
 import { playModel } from './outcome.js';
@@ -29,7 +29,7 @@ export async function freshMoment(key, cls, seen, budget = 2500) {
       if (cls === 'wait') { if (a.answer !== 'wait' || a.best.failed !== 1) continue; }
       else if (a.answer !== cls) continue;
       const r = a.best.plan ? playModel(key, m1, i, a.best.side, a.best.plan, tick, pt) : null;
-      if (cls === 'wait' ? !r || (!won(r) && r.r <= .25) : r && won(r)) return [sym, day, m1[i].t, macro || 0];
+      if (cls === 'wait' ? !r || (!won(r) && r.r <= .25) : r && r.result !== 'unfilled') return [sym, day, m1[i].t, macro || 0];
       if (j % 20 === 19) await new Promise(res => setTimeout(res, 0)); // let the screen breathe
     }
   }

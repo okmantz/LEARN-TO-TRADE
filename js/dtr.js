@@ -1,6 +1,8 @@
 // DTR as Owen trades it: a big M30 candle leaves its body midpoint behind, price returns to it, M3
-// displaces away, a fib is drawn body to body over that leg and a LIMIT order rests at the 0.50. Stop
-// beyond the start of the leg, target twice the risk, stop to entry halfway. The zone candle's own
+// displaces away, a fib is drawn body to body over that leg and price is WATCHED at the 0.50. Entry is a
+// decision made on a completed M3 candle that shows the level holding, never a blind resting limit. Stop
+// beyond the start of the leg, target the nearest untaken M30 swing (opposing liquidity), stop to entry
+// halfway. The machine can still rest a limit (confirm: false) for the old test arm. The zone candle's own
 // direction is the side; the macro read is the trader's and is recorded, never used to drop a trade.
 // The leg is only ever read from closed candles. No sweep, CHoCH, order block or gap is used as a gate.
 // One streaming machine used by the backtest, the trade pages and the drills, fed one closed 1-minute
@@ -8,7 +10,7 @@
 import { bucketKey } from './data.js';
 
 export const RULES = {
-  // Version 5, checked against Owen's 15 hand-marked NQ trades (export of 28 December 2026).
+  // Version 6 (execution), on the version 5 geometry checked against Owen's 15 hand-marked NQ trades (export of 28 December 2026).
   // The handbooks give no numbers: every number here is the app's own.
   // 1. which M30 candles are zones
   bodyUsual: 1.6,    // body at least 1.6 x the average body of the previous 200 M30 candles (about 4 days)
@@ -29,9 +31,13 @@ export const RULES = {
   stopTicks: 2,      // buffer past the wick the leg started from
   minStopAtr: 0.8,   // a stop closer than 0.8 x M3 ATR is inside the noise: no trade
   orderLife: 60,     // an unfilled limit is pulled after 60 M3 candles (3 hours)
-  targetR: 2,        // target at twice the risk
-  // Textbook confirmed execution (off in v5, measured as test 5 in docs/preregistration.md)
-  confirm: false,    // true: wait for a completed M3 rejection candle instead of resting a limit
+  target: 'liquidity', // nearest untaken M30 swing ('r' = a fixed multiple, the old rule)
+  targetR: 2,        // used when no swing is in range (or with target: 'r')
+  minTargetR: 0.8,   // a swing closer than this is not a target (app number)
+  maxTargetR: 5,     // one farther than this is not realistic (app number)
+  // Execution. The app teaches discretion: a completed M3 candle must show the 0.50 holding.
+  confirm: true,     // false: rest a limit at the 0.50 (the old rule, kept as a test arm)
+  stopAt: 'leg',     // 'leg': past the wick the leg started from. 'candle': past the rejection candle
   chase: 0.3,        // a rejection closing more than this share of the leg past the 0.50 is chasing
 };
 
@@ -175,6 +181,7 @@ export function createDTR(tick, opts = {}) {
     if (!a.frozen && !a.pending && (a.end - z.mid * s) > R.stretch * z.size) { disarm(z); return; }
     const first = m3.bars[a.baseI], from = a.baseI + ((first.c - first.o) * s > 0 ? 0 : 1);
     const travel = m3.bars.slice(from, a.endI + 1).reduce((t, x) => t + body(x), 0);
+    a.cleanV = travel ? size / travel : 0;
     if (!a.ready && size > 0 && size >= R.legAtr * b.atr && size >= R.clean * travel) a.ready = true;
     a.level = a.ready ? (a.base + a.end) / 2 : null;
     if (a.ready && a.stall >= R.done) a.frozen = true;
@@ -201,7 +208,7 @@ export function createDTR(tick, opts = {}) {
     if (low <= a.level) a.touched = true;
     if (!a.touched || (b.c - b.o) * s <= 0 || b.c * s < a.level) return;
     if (b.c * s - a.level > R.chase * (a.end - a.base)) { a.spent = a.origin; return; }
-    const e = b.c * s, sl = low - R.stopTicks * tick;
+    const e = b.c * s, sl = (R.stopAt === 'candle' ? low : a.origin) - R.stopTicks * tick;
     if (e - sl < R.minStopAtr * a.atr) return;
     done.push({ z, o: describe(z, b, i, e, sl, 'confirmed') });
   }
@@ -222,23 +229,27 @@ export function createDTR(tick, opts = {}) {
   function describe(z, b, i, up, stop, style) {
     const a = z.arm, s = z.s, phase = h4Phase(h4s.bars, s);
     const e = round(s * up) * s, sl = round(s * stop) * s, risk = e - sl;
-    const tp = round(s * (e + R.targetR * risk)) * s;
+    const swing = nextSwing(s, e, R.target === 'liquidity' ? R.minTargetR * risk : 0);
+    const useSwing = R.target === 'liquidity' && swing !== null && swing - e <= R.maxTargetR * risk;
+    // one tick in front of the pool, so the order is filled before the level is run
+    const tp = round(s * (useSwing ? swing - tick : e + R.targetR * risk)) * s;
     const near = zones.filter(x => x !== z).sort((x, y) => Math.abs(x.mid - z.mid) - Math.abs(y.mid - z.mid)).slice(0, 4);
     const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
-    const swing = nextSwing(s, e);
-    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: `${R.targetR}R, twice the risk`, style, phase, macro, i, placed: b.t,
+    const first = nextSwing(s, e);
+    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: useSwing ? 'nearest untaken M30 swing' : `${R.targetR}R (no usable swing)`, style, phase, macro, i, placed: b.t,
       h4: phase === 'delivering' || phase === 'resuming' ? 1 : -1,
       // what was true when the order was placed, used to grade it
-      facts: { use: z.uses, ageH: Math.round((b.t - z.t) / 3600), roomR: swing === null ? 99 : Math.round((swing - e) / risk * 100) / 100, bodyUsual: Math.round(z.size / z.usual * 100) / 100, legAtr: Math.round((a.end - a.base) / a.atr * 100) / 100 },
+      facts: { use: z.uses, ageH: Math.round((b.t - z.t) / 3600), roomR: first === null ? 99 : Math.round((first - e) / risk * 100) / 100, bodyUsual: Math.round(z.size / z.usual * 100) / 100, legAtr: Math.round((a.end - a.base) / a.atr * 100) / 100,
+        clean: Math.round(a.cleanV * 100) / 100, share: Math.round(z.size / (z.h - z.l || z.size) * 100) / 100, stopAtr: Math.round((up - stop) / a.atr * 100) / 100, chase: Math.round((up - (a.base + a.end) / 2) / (a.end - a.base) * 100) / 100 },
       zone: { t: z.t, o: z.o, c: z.c, mid: z.mid }, others: near.map(x => ({ t: x.t, o: x.o, c: x.c })), tapT: a.tapT, leg: legOf(z, a) };
   }
 
   // The nearest untaken M30 swing beyond the entry: how much room the trade has before older orders.
-  function nextSwing(s, entry) {
+  function nextSwing(s, entry, atLeast = 0) {
     let best = null;
     for (const p of liquidity) {
       if (p.src !== 'M30' || p.type !== (s > 0 ? 'H' : 'L')) continue;
-      if (p.price * s > entry && (best === null || p.price * s < best)) best = p.price * s;
+      if (p.price * s > entry && p.price * s - entry >= atLeast && (best === null || p.price * s < best)) best = p.price * s;
     }
     return best;
   }
@@ -278,7 +289,7 @@ export function createDTR(tick, opts = {}) {
     // Zones price has returned to right now. `order` is set only on the candle whose close confirmed it;
     // `preview` says what a resting reference at the 0.50 would look like before then.
     watch() {
-      const out = fresh.filter(o => zones.some(z => z.arm?.pending === o)).map(o => ({ side: o.side, size: Math.abs(o.zone.c - o.zone.o), ...o.zone, tapT: o.tapT, phase: o.phase, macro: o.macro, h4: o.h4, leg: o.leg, touched: true, room: true, order: o }));
+      const out = [...fresh.filter(o => zones.some(z => z.arm?.pending === o)), ...done.map(d => d.o)].map(o => ({ side: o.side, size: Math.abs(o.zone.c - o.zone.o), ...o.zone, tapT: o.tapT, phase: o.phase, macro: o.macro, h4: o.h4, leg: o.leg, touched: true, room: true, order: o }));
       for (const z of zones) {
         const a = z.arm, s = z.s;
         if (!a || out.some(x => x.t === z.t && x.side === s)) continue;
@@ -286,7 +297,7 @@ export function createDTR(tick, opts = {}) {
         const room = ready && a.level - stopFor(a) >= R.minStopAtr * a.atr;
         const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
         out.push({ side: s, size: z.size, t: z.t, o: z.o, c: z.c, mid: z.mid, tapT: a.tapT, phase, macro, h4: macro >= 0 && (phase === 'delivering' || phase === 'resuming') ? 1 : -1,
-          leg: ready ? legOf(z, a) : null, touched: !!a.pending, room, order: a.pending || null });
+          leg: ready ? legOf(z, a) : null, touched: R.confirm ? !!a.touched : !!a.pending, room, spent: a.spent !== undefined && a.origin >= a.spent, order: a.pending || null });
       }
       return out;
     },
@@ -309,7 +320,7 @@ export function createDTR(tick, opts = {}) {
         }
         if (z.uses >= R.maxUses || z.held) continue;
         if (!z.ready) { if ((ahead - z.mid) * s >= R.away * z.size) z.ready = true; continue; }
-        if (m30.bars.length - 1 - z.i >= R.settle && (edge - z.mid) * s <= R.tap * z.size && (b.c - z.o) * s > 0)
+        if (m30.bars.length - 1 - z.i >= R.settle && (edge - z.mid) * s <= R.tap * z.size && (ahead - z.mid) * s >= -R.tap * z.size && (b.c - z.o) * s > 0)
           z.arm = { tapT: b.t, origin: null, ready: false, level: null, originI: 0, pending: null };
       }
       // confirmed entries go in at the market on the candle after the rejection close

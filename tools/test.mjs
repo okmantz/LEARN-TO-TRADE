@@ -137,20 +137,27 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     }
   }
 }
-// The DTR machine: every order it fills obeys its own rules, and it never reads ahead.
+// The DTR machine: every trade it takes obeys its own rules, and it never reads ahead.
 {
   const { createDTR, RULES } = await imp('dtr.js');
   const m1 = await D.loadWindow('NQ', '2025-06-16', 1);
-  const run = bars => { const M = createDTR(.25), out = []; for (const b of bars) out.push(...M.push(b)); return out; };
-  const fills = run(m1), cut = Math.floor(m1.length * .6), early = run(m1.slice(0, cut));
-  ok(fills.length >= 10, `dtr machine fills: ${fills.length}`);
-  ok(JSON.stringify(early) === JSON.stringify(fills.filter(f => f.fill <= m1[cut - 1].t)), 'dtr machine gives the same fills without the later candles');
-  for (const f of fills) {
-    const s = f.side, risk = (f.entry - f.sl) * s, half = (f.leg.o + f.leg.c) / 2;
-    ok(risk > 0 && Math.abs((f.tp - f.entry) * s - RULES.targetR * risk) <= .5, `dtr target is ${RULES.targetR}R: ${JSON.stringify([f.entry, f.sl, f.tp])}`);
-    ok(Math.abs(f.entry - half) <= .25, `dtr entry is the 0.50 of the body leg: ${f.entry} vs ${half}`);
-    ok(Math.abs((f.leg.origin - f.sl) * s - RULES.stopTicks * .25) < .01, `dtr stop sits past the leg start: ${f.sl} vs ${f.leg.origin}`);
-    ok((f.zone.c - f.zone.o) * s > 0, 'dtr trades only the side of the zone candle');
+  const run = (bars, opts) => { const M = createDTR(.25, opts), out = []; for (const b of bars) out.push(...M.push(b)); return out; };
+  const cut = Math.floor(m1.length * .6);
+  for (const [name, opts] of [['confirmed', {}], ['limit', { confirm: false, target: 'r' }]]) {
+    const fills = run(m1, opts), early = run(m1.slice(0, cut), opts);
+    ok(fills.length >= 5, `dtr ${name} fills: ${fills.length}`);
+    ok(JSON.stringify(early) === JSON.stringify(fills.filter(f => f.fill <= m1[cut - 1].t)), `dtr ${name} gives the same fills without the later candles`);
+    for (const f of fills) {
+      const s = f.side, risk = (f.entry - f.sl) * s, half = (f.leg.o + f.leg.c) / 2, rr = (f.tp - f.entry) * s / risk;
+      ok(risk > 0 && (f.zone.c - f.zone.o) * s > 0, `dtr ${name} trades only the side of the zone candle with a real stop`);
+      ok(Math.abs((f.leg.origin - f.sl) * s - RULES.stopTicks * .25) < .01, `dtr ${name} stop sits past the leg start: ${f.sl} vs ${f.leg.origin}`);
+      if (name === 'limit') { ok(Math.abs(rr - RULES.targetR) * risk <= .5, `dtr limit target is ${RULES.targetR}R: ${rr}`); ok(Math.abs(f.entry - half) <= .25, `dtr limit entry is the 0.50: ${f.entry} vs ${half}`); }
+      else {
+        ok((f.entry - half) * s >= -.25, `dtr confirmed entry closes back on the trade side of the 0.50: ${f.entry} vs ${half}`);
+        ok((f.entry - half) * s <= RULES.chase * Math.abs(f.leg.c - f.leg.o) + .25, `dtr confirmed entry does not chase: ${f.entry} vs ${half}`);
+        ok(rr >= RULES.minTargetR - .05 && rr <= RULES.maxTargetR + .05, `dtr target stays in range: ${rr}`);
+      }
+    }
   }
 }
 
@@ -346,6 +353,30 @@ for (const key of Object.keys(PHASES)) for (const cls of ['long', 'short', 'wait
   const m1 = await D.loadWindow(sym, day, 1), w = buildWalk(key, m1, m1.findIndex(b => b.t === t), D.SYMBOLS[sym].tick, macro || null), id = `walk ${key} ${cls} ${sym} ${day}`;
   ok(cls === 'wait' ? !w.valid && !!w.stop : w.valid && w.side === cls, `${id}: verdict disagrees with the bank`);
   w.steps.forEach((s, i) => ok(PHASES[key].includes(s.phase) && (!s.stop || i === w.steps.length - 1) && (s.type !== 'choice' || s.options.some(o => o[0] === s.answer)) && (s.type !== 'price' || (Number.isFinite(s.price) && s.tol > 0)) && (s.type !== 'candle' || s.targets.length > 0 || !!s.none), `${id}: step ${i} cannot be answered`));
+}
+// labeling pool, queue, self-agreement, process rubric and desk arithmetic
+{
+  const Q = await imp('labelq.js'), Ru = await imp('rubric.js'), M = await imp('deskmath.js');
+  const pool = JSON.parse(fs.readFileSync(path.join(root, 'data/label/pool.json')));
+  const list = pool.candidates;
+  ok(list.length > 3000 && new Set(list.map(c => c.id)).size === list.length, `labeling pool: ${list.length} unique cards`);
+  ok(list.every(c => c.day && !c.day.startsWith('2022') && c.day < '2026-05-11'), 'the sealed holdout is never in the pool');
+  ok(list.every(c => c.k === 'S5' || (c.d > 0 ? c.sl < c.e && c.tp > c.e : c.sl > c.e && c.tp < c.e)), 'pool plans are on the right side');
+  ok(list.every(c => !('r' in c) && !('result' in c) && !('won' in c)), 'pool carries no outcomes');
+  let labels = [], rand = 0;
+  for (let i = 0; i < 300; i++) { const n = Q.nextCard(list, labels, { rand: () => (rand = (rand + .6180339887) % 1), now: 1 }); ok(n && (n.dup || !labels.some(l => l.c.id === n.c.id)), 'the loop keeps dealing fresh cards'); labels.push({ id: 'l' + i, at: 1, c: n.c, decision: i % 3 ? 'skip' : 'take', ms: 9000 }); }
+  ok(Q.labelStats(labels).calls === 300 && Q.toJSONL(labels).trim().split('\n').length === 300, 'no daily cap, everything exports');
+  const rep = [...labels.slice(0, 20), ...labels.slice(0, 20).map(l => ({ ...l, id: 'd' + l.id, dup: l.id }))];
+  ok(Q.consistency(rep).n === 20 && Q.consistency(rep).kappa === 1, 'kappa of identical repeats is 1');
+  const count = { long: 0, short: 0, wait: 0 }; let x = 0; for (let i = 0; i < 1000; i++) count[Ru.pickClass(['long', 'short', 'wait'], () => (x = (x + .6180339887) % 1))]++;
+  ok(count.wait > 170 && count.wait < 230 && count.long > 370 && count.short > 370, `drill mix ${JSON.stringify(count)}`);
+  ok(Ru.scoreTrade({ valid: false, counterMacro: false, chase: false, stop: 'ok', rr: 3, minRR: 2 }).score <= Ru.CAP && Ru.scoreTrade({ valid: true, stop: 'ok', rr: 2, minRR: 2 }).score === 100 && Ru.scoreWait({ anyValid: false }).score === 100, 'a bad trade never beats a good wait');
+  const z = M.size({ symbol: 'MNQ', entry: 20000, stop: 19980, target: 20060, maxRisk: 300, minTarget: 300 });
+  ok(z.qty === 7 && z.risk === 280 && z.reward === 840 && !z.wrongSide, `sizing ${JSON.stringify(z)}`);
+  ok(M.size({ symbol: 'NQ', entry: 20000, stop: 19980, target: 0, maxRisk: 300 }).tooSmall, 'a stop too wide for one contract says so');
+  const p = M.payout([250, 250, 250, 250, 250]); ok(p.ok && p.request === 625 && p.youGet === 562.5, `payout ${JSON.stringify(p)}`);
+  ok(!M.payout([900, 200, 200, 200, 200]).ok && M.payout([900, 200, 200, 200, 200]).moreForConsistency === 550, 'consistency blocks a lopsided run');
+  ok(M.dayState([{ date: 'd', pnl: -300 }, { date: 'd', pnl: -300 }], 'd').stop && !M.dayState([], 'd').stop, 'daily halt');
 }
 console.log(`${checks - fails} of ${checks} checks passed`);
 process.exit(fails ? 1 : 0);

@@ -49,7 +49,7 @@ export function home(root) {
         h('div', { class: 'hero-calls', 'aria-hidden': 'true' }, h('span', { class: 'sell' }, 'Sell'), h('span', {}, 'Wait'), h('span', { class: 'buy' }, 'Buy')),
         h('div', { class: 'hero-text' }, h('strong', {}, `Trade a ${GUIDES[key].name} chart`), h('span', {}, s.graded ? s.graded < 10 ? `${s.graded} chart${s.graded === 1 ? '' : 's'} read so far` : `${s.read}% correct reads (n=${s.graded})` : 'A real market moment. Make the call, then see what happened.'))));
   }
-  if (!key || key === 'dtr') root.append(sniperCard());
+  if (!key || key === 'dtr') root.append(h('a', { class: 'btn primary wide', href: '#/practice/label', style: 'margin-top:14px' }, 'Take or skip: keep the reps going'), h('a', { class: 'btn wide', href: '#/desk', style: 'margin-top:8px' }, 'Trading desk'), sniperCard());
   root.append(h('a', { class: 'searchlink', href: '#/search', style: 'margin-top:14px' }, icon('search', 17), 'Search lessons, drills and terms'),
     h('h2', { class: 'section' }, 'Jump to'), h('div', { class: 'tile-grid quick' },
       tile({ href: '#/drill/daily', toneName: 'Liquidity', art: bigIcon('fire'), title: 'Daily reps', sub: dailyPlan().map(x => x.name).join(', ') }),
@@ -80,6 +80,8 @@ export function practice(root, params) {
   root.append(head('Practice', 'Go in order for each strategy: learn, guided, drill, replay.'),
     h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, extra: flowRail(k), current: pathKey() === k, status: status(k) }))),
     h('h2', { class: 'section' }, 'Other reps'),
+    choice('#/practice/label', 'Take or skip', 'Real DTR moments from seven years, one after another, as many as you like. Take, skip, edit or draw your own.', state.labels?.length ? `${state.labels.length} labeled` : 'Your endless queue', 'Mark up', 'target'),
+    choice('#/desk', 'Trading desk', 'Your zones, the pre-market card, size and consistency math, and a 20-second trade log.', 'For live sessions', 'Risk', 'journal'),
     sniperCard(),
     choice('#/practice/trade', 'Trade charts', 'A real chart stops. Mark it up, choose buy, sell or wait, set your stop and target, and see whether you win. Free reps or graded strategy setups.', s.graded ? `${s.read}% correct reads (n=${s.graded})` : s.trades ? `${s.trades} trades taken` : 'Start here', 'Market structure', 'chart'),
     choice('#/practice/skills', 'Skill drills', 'One skill at a time: find the swing, draw the order block, size the position.', `${DRILLS.length} drills and mixed sets`, 'Liquidity', 'target'),

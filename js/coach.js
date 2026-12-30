@@ -5,10 +5,10 @@ export const COACH = {
     h4: 'On H4, is price delivering your way, retracing, or showing a supporting candle? Read the last two closed candles.',
     mid: 'On M30, scroll back days. Find a large candle that agrees with the macro, take (open + close) / 2. Is this the first return?',
     disp: 'On M3, look for large bodies with little overlap moving in the macro direction.',
-    retrace: 'Fib the leg body to body. Is price still on the far side of 0.50, so a limit can rest there?',
-    close: 'Has a candle closed without extending the leg? Then rest the limit at 0.50.',
+    retrace: 'Price is at the 0.50. Has a candle CLOSED back your way off it? If not, you are only watching.',
+    close: 'Judge the finished candle, not the forming one. Would you still take it if the next candle went against you?',
     valid: 'Has any candle closed beyond the start of the leg? If so the setup is dead.',
-    room: 'Stop two ticks past the wick the leg started from. Is it at least 0.8 M3 ATR away? The target is twice that.',
+    room: 'Stop two ticks past the wick the leg started from. Is it at least 0.8 M3 ATR away? The target is the nearest untaken M30 swing.',
   },
   m15: {
     trend: 'On M15, find the protected swing: the low that launched the last break up, or the high that launched the last break down. A close through it flips the trend.',

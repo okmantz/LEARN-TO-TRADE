@@ -63,13 +63,13 @@ function buildDTR(m1, trade, i) {
   const rule = (id, label, pass, detail, items) => ({ id, label, pass, detail, items });
   const fib = [[1, o, 'ink'], [.5, level, 'accent'], [0, c, 'ink']].map(([f, price, color]) => ({ kind: 'seg', t: t0, price, label: `Fib ${f === .5 ? '0.50' : f}`, color, on: 'entry' }));
   const phase = { delivering: 'actively delivering with the trade', resuming: 'showing a supporting candle after a pullback', retracing: 'retracing against the trade', unclear: 'not clear' }[m.phase] || 'not recorded';
-  const how = `Limit at the 0.50 (${n(level)}) filled at ${n(trade.entry)}.`;
+  const how = m.style === 'confirmed' ? `A closed candle held the 0.50 (${n(level)}). Entry ${n(trade.entry)}.` : `Limit at the 0.50 (${n(level)}) filled at ${n(trade.entry)}.`;
   const rules = [
     rule('mid', 'Price left and came back to the midpoint of a big M30 candle', true, `M30 body ${n(zo)} to ${n(zc)}, midpoint ${n(mid)}. Price came back ${Math.max(1, Math.round((m.tap - zt) / 3600))} hours after the candle opened.`, [slab(30), slab('entry')]),
     rule('disp', 'M3 displacement away from the midpoint', true, `Body leg ${n(o)} to ${n(c)}.`, [{ kind: 'glow', t: t0, t2: t1, on: 'entry' }, ...fib]),
-    rule('close', 'Limit order at the 0.50 of the leg', true, how, [...fib, { kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'accent', label: '50% entry', on: 'entry' }]),
+    rule('close', 'Entry on a closed candle holding the 0.50', true, how, [...fib, { kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'accent', label: '50% entry', on: 'entry' }]),
     rule('valid', 'Stop at the start of the leg', true, `Stop ${n(trade.sl)}. The leg started at ${n(origin)}.`, [{ kind: 'seg', t: t0, price: origin, label: 'Leg start', color: 'down', on: 'entry' }]),
-    rule('room', 'Target at twice the risk', true, `Target ${n(trade.tp)}: ${m.tpw || 'twice the risk'}.`, [30, 'entry'].map(on => ({ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target', color: 'accent', on }))),
+    rule('room', 'Target at untaken liquidity', true, `Target ${n(trade.tp)}: ${m.tpw || 'twice the risk'}.`, [30, 'entry'].map(on => ({ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target', color: 'accent', on }))),
     rule('h4', 'Context (recorded, never blocks a trade)', true, `H4 was ${phase}. Daily trend ${m.macro > 0 ? 'agreed' : m.macro < 0 ? 'disagreed' : 'was flat'}.`, [slab(240)]),
     ...(m.facts ? TRAITS.map(([id, label, test]) => rule('g-' + id, `${m.grade} check: ${label}`, m.met.includes(id), '', [])) : []),
   ];

@@ -53,3 +53,22 @@ Written on 2026-12-29, before any of these arms was run.
   trade; enter next, stop past that candle, 2R. A close beyond the body the leg started from cancels. A close
   more than 0.3 of the leg past the 0.50 is chasing: no trade.
 - textbook: confirmed, macro and liquidity together.
+
+## Version 6 (30 December 2026): a teaching change, not a test result
+
+The default DTR execution is now a completed M3 candle holding the 0.50 (not a resting limit), with the
+target at the nearest untaken M30 swing (0.8R to 5R, else 2R) and the stop still past the leg start.
+Test 5 did not justify this: its confirmed-entry arm lost more than v5 at twice costs. The change was made
+by the owner so the app trains discretionary execution, which a mechanical rule can only approximate.
+
+## Test 6: variants of v6
+
+Same pass mark as test 5 (NQ 2024 onward, twice costs, average R at least 0). Arms: v6; macro proxy agrees;
+H4 delivering or resuming; stop past the trigger candle; fixed 2R target; old v5 resting limit.
+
+## Test 7: does the owner's selection add anything?
+
+Written before any label exists. Candidates from calendar 2022 and the last six months of data are never
+shown. After at least 600 take or skip labels, tools/train.mjs reports the average R of taken against
+skipped candidates, out of sample by time. Selection counts as useful only if taken beats skipped by at
+least 0.2R and the taken average is at least 0 at twice costs.

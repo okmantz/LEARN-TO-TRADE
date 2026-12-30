@@ -1,5 +1,5 @@
 // What is due, how practice is going, and a weekly review. Every number here carries its sample size,
-// and nothing is estimated from the drill bank, which only holds winners.
+// and nothing is estimated from the drill bank, which is weighted toward execution.
 import { h, icon, state, save, head, row, streak, today, mastery } from './ui.js';
 import { dueItems, rate, shortRate, calibration, mistakeTrend, rank, RANKS, TIERS, tierOf, addDays, DAILY_CAP, INTERVALS } from './metrics.js';
 import { MISTAKES, remedyHref } from './remedy.js';
@@ -28,7 +28,7 @@ export function reviewView(root, params) {
 
 function calibrationBlock(records) {
   const c = calibration(records);
-  if (c.n < 5) return h('p', { class: 'sub' }, 'Pick a confidence before you place a chart trade. After a few, this shows whether "sure" really means right.');
+  if (c.n < 5) return h('p', { class: 'sub' }, 'State the chance a setup is valid before you answer a chart drill. After a few, this shows whether "sure" really means right.');
   const trend = c.before === null || c.recent === null ? '' : c.recent < c.before - .01 ? ' Improving over your last 20.' : c.recent > c.before + .01 ? ' Slipping over your last 20.' : ' Holding steady.';
   return h('div', {},
     h('table', { class: 'table' }, h('tr', {}, h('th', {}, 'You said'), h('th', {}, 'You were right')), c.buckets.filter(b => b.n).map(b => h('tr', {}, h('td', {}, `${b.c} of 5`), h('td', {}, shortRate(b.k, b.n))))),
@@ -56,7 +56,7 @@ export function expectancy() {
 function expectancyBlock() {
   const rows = expectancy();
   return h('div', {}, rows.length ? h('table', { class: 'table' }, h('tr', {}, h('th', {}, ''), h('th', {}, 'n'), h('th', {}, 'Average R')), rows.map(r => h('tr', {}, h('td', {}, r.label), h('td', {}, String(r.n)), h('td', {}, r.n < 10 ? `${r.avg.toFixed(2)} (too few)` : r.avg.toFixed(2))))) : h('p', { class: 'sub' }, 'Take replay trades or log journal trades and this fills in.'),
-    h('p', { class: 'sub' }, 'Only replay and journal trades count. Drill charts are filtered to winners, so their results would flatter every rule follower.'));
+    h('p', { class: 'sub' }, 'Only replay and journal trades count. Drill charts are a weighted sample, so their results say nothing about an edge.'));
 }
 export function routineDays(n = 7) {
   let done = 0; for (let i = 0; i < n; i++) if (state.routine?.[addDays(today(), -i)]) done++;

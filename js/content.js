@@ -16,7 +16,7 @@ export const CARDS = {
     ['A candle closes back through the 0.50 after passing it. The setup', 'can renew', 'is automatically dead', 'needs double size', 'becomes counter macro'],
     ['Which of these is required, not judgment?', 'M30 body midpoints', 'Entry style', 'Target choice', 'Position size'],
     ['The H4 is in a deep retracement with no sign of resuming. You', 'wait', 'enter anyway on M3', 'reverse the macro', 'widen the stop'],
-    ['Where does the app’s DTR model put the target?', 'At twice the risk', 'At a fixed 1:6', 'At the daily open', 'At twice the M3 candle'],
+    ['Where does the app’s DTR model put the target?', 'At the nearest untaken M30 swing', 'At a fixed 1:6', 'At the daily open', 'At twice the M3 candle'],
   ] },
   m15: { name: 'M15 Pro Trend', q: [
     ['Which timeframe sets the bias?', 'M15, with the pro trend', 'M1', 'Daily only', 'Whatever is moving'],

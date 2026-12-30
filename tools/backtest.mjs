@@ -87,11 +87,11 @@ export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true
   return out;
 }
 
-// DTR: each resting limit the streaming machine sees filled is one signal. The bar index is the one
-// before the fill, so the fill model places the order there and fills it on the next candle. No trade is
-// dropped for a macro reason: the daily trend is only recorded on the trade.
-function dtrSignals(sym, m1, { from, to, skip, confirm = false }) {
-  const M = createDTR(SYMBOLS[sym].tick, { confirm }), out = [], z3 = z => [z.t, z.o, z.c];
+// DTR: each entry the streaming machine takes is one signal: a closed candle holding the 0.50 (v6), or,
+// with confirm false, a resting limit that filled (the v5 test arm). No trade is dropped for a macro
+// reason: the daily trend is only recorded on the trade.
+function dtrSignals(sym, m1, { from, to, skip, ...rules }) {
+  const M = createDTR(SYMBOLS[sym].tick, rules), out = [], z3 = z => [z.t, z.o, z.c];
   for (let i = 0; i < to; i++) for (const f of M.push(m1[i])) {
     if (i <= from || skip.has(tradingDay(m1[i].t))) continue;
     // a confirmed entry is a market order on the close that confirmed it, a limit fills on a later touch
@@ -141,27 +141,16 @@ const objects = rows => rows.map(row => Object.fromEntries(COLS.map((k, i) => [k
 export const ARMS = {
   m15: [['shipped', 'Playbook: BE on close through entry swing'], ['wick', 'Old rule: BE on wick touch of prior 30m extreme'], ['none', 'No breakeven']],
   mslsd: [['shipped', 'Playbook exits']],
-  dtr: [['shipped', 'v5: limit at 0.50, 2R'], ['macro', 'Daily macro proxy agrees'], ['h4', 'H4 delivering or resuming'], ['liquidity', 'Target at the next M30 swing'], ['confirmed', 'Textbook confirmed entry'], ['textbook', 'Confirmed + macro + swing target']],
+  dtr: [['shipped', 'v6: closed candle holds 0.50, liquidity target'], ['macro', 'Daily macro proxy agrees'], ['h4', 'H4 delivering or resuming'], ['candlestop', 'Stop past the trigger candle'], ['fixed2r', 'Fixed 2R target'], ['limit', 'Old v5: resting limit, 2R']],
 };
 
-// Test 5: the same v5 orders, filtered or retargeted, and the textbook's confirmed entry.
+// Test 6: the v6 entries, filtered, or with one choice changed.
 function dtrArm(arm, sym, m1, sigs, skip) {
-  const tick = SYMBOLS[sym].tick;
-  const liquidity = list => list.flatMap(([i, side, p, f]) => {
-    const room = f.facts.roomR;
-    if (room === 99) return [[i, side, p, f]];
-    if (room < 1) return [];
-    const s = side === 'long' ? 1 : -1, risk = (p.entry - p.sl) * s;
-    const tp = Math.round((p.entry + s * (Math.min(room, 3) * risk - (room <= 3 ? tick : 0))) / tick) * tick;
-    return [[i, side, { ...p, tp }, f]];
-  });
-  const macro = list => list.filter(x => x[3].macro === 1);
   if (arm === 'shipped') return sigs;
-  if (arm === 'macro') return macro(sigs);
+  if (arm === 'macro') return sigs.filter(x => x[3].macro === 1);
   if (arm === 'h4') return sigs.filter(x => x[3].h4 === 1);
-  if (arm === 'liquidity') return liquidity(sigs);
-  const confirmed = dtrSignals(sym, m1, { from: 0, to: m1.length, skip, confirm: true });
-  return arm === 'confirmed' ? confirmed : liquidity(macro(confirmed));
+  const rules = { candlestop: { stopAt: 'candle' }, fixed2r: { target: 'r' }, limit: { confirm: false, target: 'r' } }[arm];
+  return dtrSignals(sym, m1, { from: 0, to: m1.length, skip, ...rules });
 }
 export function sliceStats(trades, sym, costMult) {
   const spec = SYMBOLS[sym].mini, part = (from, to) => {

@@ -241,7 +241,7 @@ C('sample', 'Strategy tools', 'Sample size and variance', 'Why twenty trades tel
   find: ['Find n first, then read the percentage.', 'Under 30, treat the number as a hint.', 'Compare average R as well as win rate: a low win rate can still make money, and a high one can lose.', 'Judge the process on every trade, the results only over many.'],
   trade: `<p>Set the review point before you start: for example, 50 trades with the rules followed. Until then, change nothing because of results. Fix rule breaks immediately, because those do not need a sample.</p>`,
   mistakes: ['Changing rules after three losses.', 'Calling a method proven after a good week.', 'Counting rule-breaking trades as evidence about the rules.'],
-  faq: [['How long a losing run should I expect?', 'At a 50% win rate over 100 trades, a run of five or six losses is normal.'], ['Does practice here count?', 'Drill charts are filtered to winners, so they measure your reading, not what a strategy earns. The backtest screens keep every loser.']],
+  faq: [['How long a losing run should I expect?', 'At a 50% win rate over 100 trades, a run of five or six losses is normal.'], ['Does practice here count?', 'Drill charts are weighted toward setups to execute, so your drill results say nothing about what a strategy earns. Replay, forward tests and the backtest page do.']],
   quiz: [['You won 7 of your first 10 trades. Your true win rate is', 'still very uncertain', '70%', 'at least 60%'], ['Before judging a change to your method you should', 'collect many trades taken the same way', 'wait for one big winner', 'look at yesterday only'], ['A long losing run in a sound method is', 'possible and normal', 'proof it is broken', 'impossible']] }),
 ];
 

@@ -1,6 +1,6 @@
 // Trade practice: a real moment from the data. Mark it up, choose buy, sell or wait, set the stop and
-// target, then watch it play out. Free reps are scored on the result alone. Strategy drills also grade
-// the decision against the written rules, separately from whether it won.
+// target, then watch it play out. Free reps record what happened but grade nothing: a result is not a
+// score. Strategy drills grade the decision against the written rules, separately from whether it won.
 import { h, icon, state, save, sheet, toast, seg, logRep, head, row } from './ui.js';
 import * as D from './data.js';
 import * as E from './engine.js';
@@ -13,6 +13,7 @@ import { freshMoment } from './fresh.js';
 import { BRUSHUP, brushupHtml } from './brushup.js';
 import { CORE } from './path.js';
 import { MISTAKES, remedyHref } from './remedy.js';
+import { pickClass, scoreTrade, scoreWait, brierOf } from './rubric.js';
 import { srsNote, noteDecision, noteTier, tierOf, TIERS, shortRate, rate } from './metrics.js';
 
 let bankPromise;
@@ -58,16 +59,17 @@ export function tradeHub(root) {
     s.graded ? h('p', { class: 'sub' }, `Correct reads: ${rate(state.tradeDrills.filter(x => x.ok).length, s.graded)}.`) : '',
     h('a', { class: 'btn wide', href: '#/progress' }, 'Full progress: calibration, mistakes, rank'),
     h('h2', { class: 'section' }, 'Free reps'),
-    h('p', { class: 'sub' }, 'No rules and no checklist. Read the chart, take your trade, get the result. The fastest way to stack up screen time.'),
+    h('p', { class: 'sub' }, 'No rules and no checklist. Read the chart, take your trade, see what happened. Free reps are screen time only: they are never scored, because one result says nothing about the decision.'),
     h('label', { class: 'field' }, 'Market'), seg([['any', 'Any'], ['NQ', 'Nasdaq'], ['ES', 'S&P'], ['GC', 'Gold']], free.sym, v => { free.sym = v; save(); }),
     h('label', { class: 'field' }, 'Time of day'), seg(Object.entries(FREE_TIMES).map(([k, v]) => [k, v[0]]), free.time, v => { free.time = v; save(); }),
     h('label', { class: 'field' }, 'Entry chart'), seg([[1, '1m'], [3, '3m'], [5, '5m'], [15, '15m']], free.tf, v => { free.tf = v; save(); }),
     h('a', { class: 'btn primary wide', href: '#/practice/trade/free' }, 'Start free reps'),
     h('h2', { class: 'section' }, 'Strategy setups'),
-    h('p', { class: 'sub' }, 'About a third of the moments are valid buys, a third valid sells and a third near-misses where the answer is wait. Valid moments are kept whether they won or lost: a correct read can still lose, here and live. The backtest page has the real win rates.'),
+    h('p', { class: 'sub' }, 'About four in five are a setup to execute (buys and sells, split evenly) and one in five is a near-miss where the answer is wait. Valid moments are kept whether they won or lost: a correct read can still lose, here and live. Real sessions have far more waiting.'),
     miss.length ? h('div', { class: 'callout' }, h('strong', {}, 'Your most repeated mistakes'), ...miss.map(m => h('p', {}, h('a', { href: remedyHref(m.id) }, `${m.label} (${m.count}), fix it`)))) : '',
     h('a', { class: 'btn wide', href: '#/routine' }, 'Pre-session routine (3 minutes)'),
     sessionChecklist(),
+    forecasts(),
     list,
     h('h2', { class: 'section' }, 'Other ways to practice'),
     h('div', { class: 'list' },
@@ -82,8 +84,15 @@ export function tradeHub(root) {
     h('h2', { class: 'section' }, '60-second brush-ups'),
     h('p', { class: 'sub' }, 'Recap, checklist, traps and a worked example per strategy. Read one, then drill it.'),
     ...Object.keys(SETUPS).map(k => h('details', { class: 'brushup-wrap' }, h('summary', {}, `${SETUPS[k].name} brush-up`), brushupHtml(h, k), h('a', { class: 'btn wide', href: `#/practice/trade/${k}` }, `Drill ${SETUPS[k].short}`))),
-    h('p', { class: 'sub' }, 'Practice moments are hand-filtered to winners and evenly split. Real sessions contain far more waiting and include losses, so drill results say nothing about what a strategy would earn.'),
+    h('p', { class: 'sub' }, 'Drills are weighted toward execution on purpose. Drill results say nothing about what a strategy would earn: the backtest page does.'),
     mixNote());
+}
+
+// how well your two stated probabilities match what happened (0 is perfect, 0.25 is guessing)
+function forecasts() {
+  const v = brierOf(state.tradeDrills, 'pValid', 'wasValid'), w = brierOf(state.tradeDrills, 'pWin', 'won');
+  if (v.n < 10) return '';
+  return h('p', { class: 'sub' }, `Your forecasts (Brier, lower is better, 0.25 is a coin flip): setup is valid ${v.brier.toFixed(2)} over ${v.n}${w.n >= 10 ? `, trade wins ${w.brier.toFixed(2)} over ${w.n}` : ''}.`);
 }
 
 // what the stored moments are made of, so the mix is not hidden
@@ -122,7 +131,8 @@ async function setupMoment(key) {
   const k = key === 'mix' ? CORE[rnd(CORE.length)] : key;
   const seen = new Set([...state.tradeDrills.map(x => x.id), ...Object.keys(state.seen || {})]);
   const classes = ['long', 'short', 'wait'].filter(c => bank[k][c].length);
-  const cls = bank[k][classes[rnd(classes.length)]];
+  // most drills are a trade to execute; a few are waits
+  const cls = bank[k][pickClass(classes)];
   const fresh = cls.filter(x => !seen.has(`${k}|${x[0]}|${x[2]}`));
   let pick_ = fresh.length ? fresh[rnd(fresh.length)] : null, made = false;
   // every stored chart of this kind has been seen: look for a new one in the price history first
@@ -254,12 +264,18 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     q.pick = side; q.entry = q.m1[q.cur].c; q.sl = null; q.tp = null; chart.setTool('cursor'); chart.manual = null; lines(); paintDock();
   }
   const orderType = () => { const m = q.m1[q.cur].c, long = q.pick === 'long'; return Math.abs(q.entry - m) <= q.tick * 2 ? 'at market' : (long ? q.entry < m : q.entry > m) ? 'limit' : 'stop order'; };
+  // a stated probability, one tap; untouched stays empty and is not scored
+  function chance(label, key) {
+    return h('div', { class: 'chance' }, h('p', { class: 'sub' }, label),
+      h('div', { class: 'chips' }, [10, 30, 50, 70, 90].map(n => h('button', { type: 'button', class: q[key] === n / 100 ? 'on' : '', onclick: () => { q[key] = q[key] === n / 100 ? null : n / 100; paintDock(); } }, `${n}%`))));
+  }
   function paintDock() {
     if (q.done) return;
     if (!q.pick) {
       chart.placing = false;
       return panel.replaceChildren(
         h('div', { class: 'order' }, h('button', { class: 'btn sell', onclick: () => choose('short') }, '\u25bc Sell'), h('button', { class: 'btn', onclick: () => submit('wait') }, 'Wait'), h('button', { class: 'btn buy', onclick: () => choose('long') }, '\u25b2 Buy')),
+        free() ? '' : chance('Chance a valid setup is here', 'pValid'),
         free() ? h('button', { class: 'btn quiet wide', onclick: advance }, icon('step', 16), 'Not sure yet, show one more candle') : h('p', { class: 'step hint' }, 'Step 1: tick your checklist. Step 2: call it.'));
     }
     const long = q.pick === 'long', risk = q.sl === null ? null : Math.abs(q.entry - q.sl), spec = sym$(q.sym).micro;
@@ -274,8 +290,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       q.tp !== null && q.key === 'm15' ? h('p', { class: 'note' }, 'Management simulated: 50% off halfway to target, stop to entry after the entry swing breaks.') : '',
       q.tp !== null && q.key === 'mslsd' ? h('p', { class: 'note' }, 'Management simulated: breakeven after the 2nd new 5m swing, then trail behind each new swing.') : '',
       q.tp !== null && q.key === 'orb' ? h('p', { class: 'note' }, 'Playbook target is 0.5R. Leave stop and target alone; flat at 16:00.') : '',
-      q.tp !== null ? h('div', {}, h('p', { class: 'sub' }, 'Confidence in this read (1 guessing, 5 textbook)'),
-        h('div', { class: 'chips' }, [1, 2, 3, 4, 5].map(n => h('button', { class: (q.confidence || 3) === n ? 'on' : '', onclick: () => { q.confidence = n; paintDock(); } }, String(n))))) : '',
+      q.tp !== null && !free() ? h('div', {}, chance('Chance this setup is valid', 'pValid'), chance('Chance it wins', 'pWin')) : '',
       h('div', { class: 'order sticky' }, h('button', { class: 'btn', onclick: () => { q.pick = null; q.sl = q.tp = q.entry = null; lines(); paintDock(); } }, 'Cancel'),
         h('button', { class: `btn grow ${long ? 'buy' : 'sell'}`, disabled: !ready, onclick: () => submit(q.pick) }, `Place ${long ? 'buy' : 'sell'} ${orderType()}`)));
   }
@@ -298,7 +313,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
   function grade(pick, ticks) {
     q.pick = pick === 'wait' ? null : pick; q.done = true; q.from = q.cur;
     const notes = [], mistakes = [];
-    let ok = null, proc = null, res = null, model = null, shown = null;
+    let ok = null, proc = null, res = null, model = null, shown = null, breakdown = null;
     const beTrigger = q.key === 'm15' && pick !== 'wait' ? beTriggerFor(q.m1, q.cur, pick) : null;
     const run = () => simulate(q.m1, q.cur, { side: pick, entry: q.entry, sl: q.sl, tp: q.tp }, { tick: q.tick, breakeven: q.key === 'dtr' && q.be, minute: pt, maxBars: 480, manage: ['dtr', 'm15', 'mslsd'].includes(q.key) ? q.key : null, beTrigger, slip: state.settings.costs === false ? 0 : q.tick });
     if (free()) {
@@ -309,27 +324,29 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
       shown = mine || a.best;
       const anyValid = a.sides.find(s => s.valid);
       if (pick === 'wait') {
-        ok = !anyValid && !q.missed; proc = ok ? 100 : 0;
+        ok = !anyValid && !q.missed; breakdown = scoreWait({ anyValid: !!anyValid, missed: q.missed }); proc = breakdown.score;
         if (!ok) { mistakes.push('missed'); notes.push(anyValid ? `There was a valid ${anyValid.side === 'long' ? 'buy' : 'sell'} here. All rules were met.` : 'A valid setup printed while you were watching, and it passed.'); }
         else notes.push(shown.failed === 1 ? 'Right. It looked close, but one rule was missing.' : 'Right. Too many rules were missing.');
         model = shown.plan;
       } else {
         const counterMacro = q.key === 'dtr' && q.macro && pick !== q.macro;
-        ok = mine.valid && !counterMacro; proc = ok ? 60 : 0;
+        ok = mine.valid && !counterMacro;
         if (counterMacro) { mistakes.push('macro'); notes.push(`Counter-macro: your stated macro was ${q.macro === 'long' ? 'bullish' : 'bearish'}. DTR standard trades are macro-aligned; the counter-macro exception is advanced, large-range only, and is not graded as a standard setup.`); }
         const chase = Math.abs(q.entry - q.m1[q.cur].c) > Math.abs(q.entry - q.sl) * .5 && (pick === 'long' ? q.entry > q.m1[q.cur].c : q.entry < q.m1[q.cur].c);
-        if (chase) { mistakes.push('entry'); proc = Math.max(0, proc - 10); notes.push('Entry: dragged far past the trigger close. That is chasing, not the planned entry.'); }
+        if (chase) { mistakes.push('entry'); notes.push('Entry: dragged far past the trigger close. That is chasing, not the planned entry.'); }
         if (!ok) { mine.rules.filter(r => !r.pass).forEach(r => mistakes.push(r.id)); notes.push(anyValid && anyValid.side !== pick ? `The valid trade here was the other side: a ${anyValid.side === 'long' ? 'buy' : 'sell'}.` : anyValid ? '' : 'The rules said wait.'); }
         model = mine.plan;
         if (ok && model) q.setup = playModel(q.key, q.m1, q.cur, pick, model, q.tick, pt);
         const risk = Math.abs(q.entry - q.sl), rr = Math.abs(q.tp - q.entry) / risk, min = SETUPS[q.key].minRR;
-        if (model) {
+        let stop = 'none';
+        if (ok && model) {
           const need = Math.abs(q.entry - model.sl);
-          if (risk < need * .8) { mistakes.push('stop-tight'); notes.push(`Stop: inside the structure. The level that proves you wrong is ${fmt(model.sl)}.`); }
-          else if (risk > need * 2) { mistakes.push('stop-wide'); proc += 10; notes.push(`Stop: much wider than needed. ${fmt(model.sl)} would have been enough.`); }
-          else { proc += 20; notes.push('Stop: well placed.'); }
-        } else proc += 10;
-        if (rr >= min - .05) proc += 20; else { mistakes.push('rr-low'); notes.push(`Target: 1:${rr.toFixed(1)} is under the 1:${min} this drill asks for.`); }
+          if (risk < need * .8) { stop = 'tight'; mistakes.push('stop-tight'); notes.push(`Stop: inside the structure. The level that proves you wrong is ${fmt(model.sl)}.`); }
+          else if (risk > need * 2) { stop = 'wide'; mistakes.push('stop-wide'); notes.push(`Stop: much wider than needed. ${fmt(model.sl)} would have been enough.`); }
+          else { stop = 'ok'; notes.push('Stop: well placed.'); }
+        }
+        if (rr < min - .05) { mistakes.push('rr-low'); notes.push(`Target: 1:${rr.toFixed(1)} is under the 1:${min} this drill asks for.`); }
+        breakdown = scoreTrade({ valid: mine.valid, counterMacro, chase, stop, rr, minRR: min }); proc = breakdown.score;
         res = run();
       }
       if (ticks) {
@@ -347,7 +364,8 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     const r = res && res.result !== 'unfilled' ? res.r : null;
     if (ok) score.ok++;
     if (r !== null) { score.r += r; score.trades++; }
-    state.tradeDrills.push({ id: q.id, key: q.key, pick, ok, proc, r, mistakes, hint: q.hint, confidence: q.confidence || null, at: Date.now() });
+    state.tradeDrills.push({ id: q.id, key: q.key, pick, ok, proc, r, mistakes, hint: q.hint, confidence: q.pValid === undefined || q.pValid === null ? null : Math.max(1, Math.round((pick === 'wait' ? 1 - q.pValid : q.pValid) * 5)),
+      pValid: q.pValid ?? null, pWin: q.pWin ?? null, wasValid: free() ? null : !!(analyze(q.key, market(q.m1, q.cur, q.tick), q.macro).sides.some(x => x.valid)), won: r === null ? null : r > 0, parts: breakdown?.parts || null, at: Date.now() });
     if (state.tradeDrills.length > 1000) state.tradeDrills.shift();
     if (free()) logRep(null, true, 'drill'); else logRep('t-' + q.key, ok);
     let shouldWait = null;
@@ -365,7 +383,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     q.list?.reveal(shown.rules);
     // a correct setup is always played to its own result, even if your orders ended earlier
     const far = q.setup && (!res || q.setup.end > res.end) ? { ...res, ...(res || {}), end: q.setup.end } : res;
-    const data = { pick, ok, proc, res, far, shown, model, shouldWait, mistakes, notes: notes.filter(Boolean), rec: state.tradeDrills[state.tradeDrills.length - 1] };
+    const data = { breakdown, pick, ok, proc, res, far, shown, model, shouldWait, mistakes, notes: notes.filter(Boolean), rec: state.tradeDrills[state.tradeDrills.length - 1] };
     if (free()) return reveal(far, () => showReview(data, true));
     // the read is judged first; the result plays only after you have judged it yourself
     if (state.settings.askFirst === false) reveal(far, () => showReview(data, true));
@@ -404,7 +422,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
   }
 
   function showReview(data, played) {
-    const { pick, ok, proc, res, far, shown, model, shouldWait, mistakes, rec } = data;
+    const { breakdown, pick, ok, proc, res, far, shown, model, shouldWait, mistakes, rec } = data;
     const notes = [...data.notes];
     wrap.classList.add('reviewing');
     const waitRight = !free() && pick === 'wait' && ok;
@@ -434,7 +452,7 @@ export function trader(wrap, { key = 'free', moment = null, onBack = null } = {}
     const verdict = free() ? '' : h('div', { class: `verdict4 ${ok ? 'good' : 'break'}` },
       h('strong', {}, ok ? 'Good process' : 'Rule break'),
       h('span', {}, ok ? `Process score ${proc} of 100` : `${[...new Set(mistakes)].slice(0, 2).map(m => MISTAKES[m] || m).join(', ') || 'Wrong call'}. Process score ${proc}`),
-      h('p', {}, sentence));
+      h('p', {}, sentence), breakdown ? h('p', { class: 'sub' }, breakdown.parts.map(([n, got, of]) => `${n} ${got}/${of}`).join(', ') + (breakdown.fatal.length ? `. Capped at 39: ${breakdown.fatal.join(', ')}.` : '')) : '');
     const playIt = () => reveal(far, () => showReview(data, true));
     const judge = v => { rec.self = v; save(); playIt(); };
     const result = !played
