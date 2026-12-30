@@ -1,10 +1,7 @@
 // Learn: concept lessons and whole-strategy guides.
 import { h, icon, state, save, seg, toast, head, row, today } from './ui.js';
-import * as D from './data.js';
-import * as E from './engine.js';
-import { Chart } from './chart.js';
-import { place, toolbar, expander } from './tools.js';
-import { casesView, identifyView, decideView, RULE_TF, IDENTIFY } from './practice.js';
+import { casesView, identifyView, decideView, IDENTIFY } from './practice.js';
+import { watchView } from './guided.js';
 import { CASES } from './cases.js';
 import { CONCEPTS, GROUPS, concept } from './concepts.js';
 import { GUIDES } from './guides.js';
@@ -15,9 +12,8 @@ import { strategyCard } from './cards.js';
 import { CORE, pathKey, status } from './path.js';
 import { DRILLS } from './drills.js';
 import { CARDS, VIDEOS } from './content.js';
-import { sceneArt, tile, tone, groupHead, TONES } from './art.js';
-import { SETUPS, market, analyze, analyzeSide } from './setups.js';
-import { loadBank } from './tradedrill.js';
+import { sceneArt, tile, tone, groupHead } from './art.js';
+import { SETUPS } from './setups.js';
 
 const prog = id => state.studied[id] || (state.studied[id] = {});
 const done = id => !!state.studied[id]?.quiz;
@@ -93,7 +89,7 @@ function conceptPage(root, c, sub) {
       const v = identifyView(c.id, c.example?.tf); cleanup.push(v); body.append(v.el);
     } else if (tab === 'drill') {
       if (c.drills?.length) body.append(h('a', { class: 'btn primary wide', href: `#/drill/${c.drills[0]}/5` }, 'Finish with 5 reps'));
-      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded`); }), c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
+      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded`); }), c.setup ? row(`#/guided/${c.setup}`, `Guided ${SETUPS[c.setup].short}`, 'Step by step on a real chart') : '', c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
     } else body.append(quiz(c.quiz, () => { prog(c.id).quiz = today(); save(); toast('Concept checked off'); }));
     // one obvious way on to the next stage of the lesson
     const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
@@ -109,50 +105,6 @@ function conceptPage(root, c, sub) {
     nx ? h('div', { class: 'list nextup' }, row(`#/learn/concept/${nx.id}`, `Next: ${nx.title}`, nx.group)) : '');
   show();
   return () => cleanup.forEach(x => x.destroy());
-}
-
-// ---- real walkthrough: reveal a valid setup one rule at a time ----
-function walkthrough(key) {
-  let chart = null, step = 0, q = null, run = 0, leave = () => {};
-  const tools = h('div');
-  const el = h('div', { class: 'chart example' }), text = h('div', { class: 'walk-text', 'aria-live': 'polite' }), tfs = h('div', { class: 'tfs' });
-  const prev = h('button', { class: 'btn', onclick: () => { step--; paint(); } }, 'Back'), nextB = h('button', { class: 'btn primary grow', onclick: () => { step++; paint(); } }, 'Next rule');
-  async function load() {
-    const mine = ++run;
-    el.replaceChildren(h('div', { class: 'loading' }, 'Loading a real example'));
-    const bank = await loadBank(), list = [...bank[key].long, ...bank[key].short];
-    const [sym, day, t, macro] = list[Math.floor(Math.random() * list.length)];
-    const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
-    if (mine !== run || !el.isConnected) return;
-    const mk = market(m1, cur, D.SYMBOLS[sym].tick), a = analyze(key, mk, macro || null);
-    q = { sym, day, m1, cur, side: a.best.side, rules: a.best.rules, plan: a.best.plan, tf: SETUPS[key].tf, macro }; step = 0;
-    el.replaceChildren(); leave(); chart?.destroy();
-    chart = new Chart(el, { tz: state.settings.tz, decimals: sym === 'GC' ? 1 : 2, scrollPage: true });
-    tools.replaceChildren(toolbar(chart)); leave = expander(box, chart);
-    tfs.replaceChildren(...SETUPS[key].tfs.map(v => h('button', { onclick: () => { q.tf = v; paint(true); } }, D.TFS.find(x => x[0] === v)[1])));
-    paint();
-  }
-  function paint(keepTf) {
-    const n = q.rules.length; step = Math.max(0, Math.min(n, step));
-    const r = q.rules[step];
-    if (!keepTf && r) q.tf = RULE_TF[key][r.id] || q.tf;
-    if (!keepTf && !r) q.tf = SETUPS[key].tf;
-    [...tfs.children].forEach((b, i) => b.classList.toggle('on', SETUPS[key].tfs[i] === q.tf));
-    const at = keepTf ? chart.anchor() : null;
-    chart.bars = D.aggregate(q.m1, q.tf, 0, q.cur + 1); chart.tfSec = q.tf * 60;
-    chart.resetView(70); chart.keepAt(at);
-    chart.overlays = place(chart, r ? r.ov : q.rules.flatMap(x => x.ov).filter(o => o.kind !== 'focus'));
-    chart.lines = r ? [] : [{ price: q.plan.entry, color: '#6b7a99', label: 'Entry', fit: true }, { price: q.plan.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: q.plan.tp, color: '#23a07c', label: 'Target', fit: true }];
-    chart.draw();
-    const head_ = `${q.sym} ${q.day}, ${q.side === 'long' ? 'buy' : 'sell'} setup`;
-    text.replaceChildren(h('small', {}, r ? `${head_}, rule ${step + 1} of ${n}` : head_), h('strong', {}, r ? r.label : 'All rules met: the plan'),
-      h('p', {}, r ? (r.detail || 'Met.') : `${q.plan.why} Entry ${q.plan.entry.toFixed(2)}, stop ${q.plan.sl.toFixed(2)}, target ${q.plan.tp.toFixed(2)}.`));
-    prev.disabled = step === 0; nextB.disabled = step === n; nextB.textContent = step === n - 1 ? 'Show the plan' : 'Next rule';
-  }
-  const box = h('div', { class: 'lesson-chart' }, el, tools);
-  const node = h('div', {}, tfs, box, text, h('div', { class: 'actions' }, prev, nextB), h('button', { class: 'btn quiet wide', onclick: () => load() }, 'Another real example'));
-  queueMicrotask(() => load().catch(e => text.replaceChildren(h('p', {}, e.message))));
-  return { el: node, destroy() { run++; leave(); chart?.destroy(); } };
 }
 
 function guidePage(root, key, sub) {
@@ -175,10 +127,10 @@ function guidePage(root, key, sub) {
         h('article', { class: 'prose', html: g.models }));
     } else if (tab === 'decide') {
       const v = decideView(g.setup, { coach: true }); cleanup.push(v);
-      body.append(h('p', { class: 'sub' }, 'Run the whole checklist yourself on a real moment. Each rule is marked as you go, then you make the call. Some moments are valid, many are one rule short.'), v.el);
+      body.append(h('p', { class: 'sub' }, 'Analyse a real moment yourself, one question at a time: find the levels by tapping the chart, then make the call.'), v.el);
     } else if (tab === 'walk') {
-      const w = walkthrough(g.setup); cleanup.push(w);
-      body.append(h('p', { class: 'sub' }, 'A real moment from the data where every rule the app checks was met. Step through them in order. This one went on to reach its target.'), w.el);
+      const w = watchView(g.setup); cleanup.push(w);
+      body.append(h('p', { class: 'sub' }, 'A real setup, worked through one question at a time with the answer marked on the chart. Then try one yourself in the next tab.'), w.el);
     } else {
       body.append(h('h2', { class: 'section' }, 'Do not trade'), h('ul', { class: 'plain' }, g.avoid.map(x => h('li', {}, x))),
         h('h2', { class: 'section' }, 'What the written rules leave open'), h('p', { class: 'sub' }, 'Where the course does not set a number, this is what the app does. Your judgment may differ.'),

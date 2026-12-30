@@ -31,7 +31,7 @@ export function controls(chart, more = []) {
     b('next', 'Pan forward 10 candles', () => chart.panCandles(10)),
     b('minus', 'Zoom out', () => chart.zoomStep(1 / 1.3)),
     b('plus', 'Zoom in', () => chart.zoomStep(1.3)),
-    b('expand', 'Fit all candles', () => chart.fitAll()),
+    b('fit', 'Fit all candles', () => chart.fitAll()),
     b('end', 'Jump to the latest candle and reset the price scale', () => chart.toEnd()), ...more);
   chart.el.appendChild(chart.ctrlEl);
   return chart.ctrlEl;

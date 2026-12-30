@@ -465,7 +465,8 @@ export class Chart {
     const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
     const day = this.hideDate ? '' : `${DAY[d.getUTCDay()]} ${MON[d.getUTCMonth()]} ${d.getUTCDate()}`;
     if (this.tfSec >= 86400) return this.hideDate ? '' : `${MON[d.getUTCMonth()]} ${d.getUTCDate()}${full ? ' ' + d.getUTCFullYear() : ''}`;
-    return full ? `${day} ${hm} ${this.tz}`.trim() : hm;
+    if (full) return `${day} ${hm} ${this.tz}`.trim();
+    return this.tfSec >= 3600 ? `${DAY[d.getUTCDay()]} ${hm}` : hm;
   }
   draw() {
     if (!this.w || this.dead) return;

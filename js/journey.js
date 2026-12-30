@@ -64,6 +64,6 @@ export function stepView(root, { key, id }) {
 export function guidedView(root, { key }) {
   if (!CORE.includes(key)) { location.hash = '#/start'; return; }
   const v = decideView(key, { coach: true });
-  root.append(head(`Guided ${GUIDES[key].name}`, 'One rule at a time on a real chart. The coach tells you where to look, you decide, then you see why.', '#/'), v.el);
+  root.append(head(`Guided ${GUIDES[key].name}`, 'Tap what you find, see why, then make the call.', '#/'), v.el);
   return () => v.destroy();
 }

@@ -133,13 +133,13 @@ function tapOf(bars, k, z, long) {
   const n = bars.length - 1, b = bars[n];
   let touched = -1;
   for (let i = k + 1; i <= n; i++) {
-    if (long ? bars[i].c < z.bot : bars[i].c > z.top) return { pass: false, why: 'Price closed through the zone. It failed.' };
+    if (long ? bars[i].c < z.bot : bars[i].c > z.top) return { pass: false, code: 'failed', why: 'Price closed through the zone. It failed.' };
     if (long ? bars[i].l <= z.top : bars[i].h >= z.bot) touched = i;
   }
-  if (touched < 0) return { pass: false, why: 'Price has not pulled back into the zone yet. Do not chase the break.' };
-  if (touched < n - 2) return { pass: false, why: 'The tap was several candles ago. That entry has gone.' };
+  if (touched < 0) return { pass: false, code: 'away', why: 'Price has not pulled back into the zone yet. Do not chase the break.' };
+  if (touched < n - 2) return { pass: false, code: 'gone', why: 'The tap was several candles ago. That entry has gone.' };
   const turned = long ? b.c > b.o && b.c > z.bot : b.c < b.o && b.c < z.top;
-  return turned ? { pass: true, why: 'Price tapped the zone and the candle closed back your way.' } : { pass: false, why: 'Price is in the zone, but no reaction candle has closed yet.' };
+  return turned ? { pass: true, code: 'ok', why: 'Price tapped the zone and the candle closed back your way.' } : { pass: false, code: 'noreact', why: 'Price is in the zone, but no reaction candle has closed yet.' };
 }
 
 // Regular-session (09:30 to 16:00 ET) closes of the days before this one, for the ORB trend filter.
@@ -234,6 +234,7 @@ function mslsd(mk, side) {
   const gapped = !!o && o.gaps.length > 0; // displacement, not a drift through the level
   rules.push(rule('tap', `The turn left a gap, and price has returned to the new 1m ${long ? 'demand' : 'supply'} zone and reacted`, tap.pass && gapped, o && !gapped ? 'The 1m break left no fair value gap: no displacement behind it.' : tap.why, tov, 'ob'));
   if (o) rules[rules.length - 1].zones = timed(m1, [o.ob, ...o.gaps]);
+  rules[rules.length - 1].code = !o ? 'nozone' : !gapped ? 'nogap' : tap.code;
   const sl = o ? o.extreme - (long ? 1 : -1) * mk.tick * 2 : (long ? Math.min(...m1.slice(-30).map(b => b.l)) - mk.tick * 2 : Math.max(...m1.slice(-30).map(b => b.h)) + mk.tick * 2);
   rules.push(rule('asia', 'Not inside the Asian session', !(mk.min >= -240 && mk.min < 0), 'The playbook skips Asian session setups.', [], 'sessions'));
   const risk = Math.abs(mk.price - sl);
@@ -271,6 +272,7 @@ function m15model(mk, side) {
   const gapped = !!o && o.gaps.length > 0, dr = rangeOf(m15), priced = !!z && !!dr && (long ? z.bot <= dr.mid : z.top >= dr.mid);
   rules.push(rule('tap', `Displacement left a gap, and price reacted from the 1m order block or gap in ${long ? 'discount' : 'premium'}`, tap.pass && gapped && priced, o && !gapped ? 'The 1m break left no fair value gap: no displacement behind it.' : o && !priced ? `The entry zone is not in ${long ? 'discount' : 'premium'} of the M15 range. Do not chase.` : tap.why, z ? [zone(m1[z.s].t, z.bot, z.top, z.label, dir)] : [], 'fvg'));
   if (o) { rules[rules.length - 1].zones = timed(m1, [o.ob, ...o.gaps]); rules[rules.length - 1].used = z && { bot: z.bot, top: z.top }; }
+  rules[rules.length - 1].code = !o ? 'nozone' : !gapped ? 'nogap' : !priced ? 'price' : tap.code;
   const sl = o ? (long ? o.extreme - mk.tick * 2 : o.extreme + mk.tick * 2) : (long ? Math.min(...m1.slice(-30).map(b => b.l)) - mk.tick * 2 : Math.max(...m1.slice(-30).map(b => b.h)) + mk.tick * 2);
   const risk = Math.abs(mk.price - sl);
   // Target is the NEAREST untaken opposing liquidity: M15 swing or session level. 1:3 is the aim; 1:1 or 1:2
