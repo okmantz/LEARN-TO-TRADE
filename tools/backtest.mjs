@@ -90,11 +90,12 @@ export function signals(key, sym, m1, { from = 0, to = m1.length, useGate = true
 // DTR: each resting limit the streaming machine sees filled is one signal. The bar index is the one
 // before the fill, so the fill model places the order there and fills it on the next candle. No trade is
 // dropped for a macro reason: the daily trend is only recorded on the trade.
-function dtrSignals(sym, m1, { from, to, skip }) {
-  const M = createDTR(SYMBOLS[sym].tick), out = [], z3 = z => [z.t, z.o, z.c];
+function dtrSignals(sym, m1, { from, to, skip, confirm = false }) {
+  const M = createDTR(SYMBOLS[sym].tick, { confirm }), out = [], z3 = z => [z.t, z.o, z.c];
   for (let i = 0; i < to; i++) for (const f of M.push(m1[i])) {
     if (i <= from || skip.has(tradingDay(m1[i].t))) continue;
-    out.push([i - 1, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
+    // a confirmed entry is a market order on the close that confirmed it, a limit fills on a later touch
+    out.push([f.market ? i : i - 1, f.side > 0 ? 'long' : 'short', { entry: f.entry, sl: f.sl, tp: f.tp },
       { h4: f.h4, tap: f.tapT, tpT: f.tpT, zone: z3(f.zone), others: f.others.map(z3), leg: [f.leg.t0, f.leg.t1, f.leg.o, f.leg.c, f.leg.origin, 0], style: f.style, phase: f.phase, macro: f.macro, tpw: f.tpWhat,
         placed: f.placed, facts: f.facts, ...gradeOf(f.facts, etMin(m1[i].t)) }]);
   }
@@ -120,7 +121,7 @@ export function execute(key, sym, m1, sigs, { beRule = 'shipped', slipTicks = 1 
   let busy = -1;
   for (const [i, side, plan, meta = null] of sigs) {
     if (i <= busy) continue;
-    const x = playModel(key, m1, i, side, plan, tick, pt, { beRule, slip: tick * slipTicks, resting: key === 'dtr' });
+    const x = playModel(key, m1, i, side, plan, tick, pt, { beRule, slip: tick * slipTicks, resting: key === 'dtr' && meta?.style !== 'confirmed' });
     if (x.result === 'unfilled' || x.entry === null) continue;
     busy = x.end;
     const dir = side === 'long' ? 1 : -1, tp = plan.tp;
@@ -140,7 +141,28 @@ const objects = rows => rows.map(row => Object.fromEntries(COLS.map((k, i) => [k
 export const ARMS = {
   m15: [['shipped', 'Playbook: BE on close through entry swing'], ['wick', 'Old rule: BE on wick touch of prior 30m extreme'], ['none', 'No breakeven']],
   mslsd: [['shipped', 'Playbook exits']],
+  dtr: [['shipped', 'v5: limit at 0.50, 2R'], ['macro', 'Daily macro proxy agrees'], ['h4', 'H4 delivering or resuming'], ['liquidity', 'Target at the next M30 swing'], ['confirmed', 'Textbook confirmed entry'], ['textbook', 'Confirmed + macro + swing target']],
 };
+
+// Test 5: the same v5 orders, filtered or retargeted, and the textbook's confirmed entry.
+function dtrArm(arm, sym, m1, sigs, skip) {
+  const tick = SYMBOLS[sym].tick;
+  const liquidity = list => list.flatMap(([i, side, p, f]) => {
+    const room = f.facts.roomR;
+    if (room === 99) return [[i, side, p, f]];
+    if (room < 1) return [];
+    const s = side === 'long' ? 1 : -1, risk = (p.entry - p.sl) * s;
+    const tp = Math.round((p.entry + s * (Math.min(room, 3) * risk - (room <= 3 ? tick : 0))) / tick) * tick;
+    return [[i, side, { ...p, tp }, f]];
+  });
+  const macro = list => list.filter(x => x[3].macro === 1);
+  if (arm === 'shipped') return sigs;
+  if (arm === 'macro') return macro(sigs);
+  if (arm === 'h4') return sigs.filter(x => x[3].h4 === 1);
+  if (arm === 'liquidity') return liquidity(sigs);
+  const confirmed = dtrSignals(sym, m1, { from: 0, to: m1.length, skip, confirm: true });
+  return arm === 'confirmed' ? confirmed : liquidity(macro(confirmed));
+}
 export function sliceStats(trades, sym, costMult) {
   const spec = SYMBOLS[sym].mini, part = (from, to) => {
     const R = trades.filter(t => t.day >= from && t.day < to).map(t => (t.pts * spec.point - 2 * spec.fee * costMult) / (t.risk * spec.point));
@@ -158,9 +180,10 @@ function job(key, sym) {
   writeFileSync(`${OUT}/${key}-${sym}.json`, JSON.stringify({ key, sym, from: tradingDay(m1[0].t), to: tradingDay(m1[m1.length - 1].t), cols: COLS, trades }));
   if (key === 'dtr') writeFileSync(`${OUT}/dtr-zones-${sym}.csv`, zoneLedger(sym, m1, trades));
   if (ARMS[key]) {
-    const arms = ARMS[key].map(([beRule, label]) => ({ beRule, label,
-      x1: sliceStats(objects(execute(key, sym, m1, sigs, { beRule })), sym, 1),
-      x2: sliceStats(objects(execute(key, sym, m1, sigs, { beRule, slipTicks: 2 })), sym, 2) }));
+    const arms = ARMS[key].map(([beRule, label]) => {
+      const list = key === 'dtr' ? dtrArm(beRule, sym, m1, sigs, skip) : sigs;
+      return { beRule, label, x1: sliceStats(objects(execute(key, sym, m1, list, { beRule })), sym, 1), x2: sliceStats(objects(execute(key, sym, m1, list, { beRule, slipTicks: 2 })), sym, 2) };
+    });
     writeFileSync(`${OUT}/tests/${key}-${sym}.json`, JSON.stringify({ key, sym, arms }));
   }
   const s = summarize(objects(trades), sym);

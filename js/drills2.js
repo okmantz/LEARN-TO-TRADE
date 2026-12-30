@@ -3,8 +3,9 @@
 import * as D from './data.js';
 import * as E from './engine.js';
 import { priorCloses, pt } from './setups.js';
-import { dtrScene, sample, search, mark, box, seg_, swingsIn, eventsIn, rnd, pick, shuffle, fx } from './drills.js';
+import { dtrScene, sample, search, mark, box, seg_, swingsIn, eventsIn, rnd, pick, shuffle, fx, majorAgrees } from './drills.js';
 import { state } from './ui.js';
+import { h4Phase } from './dtr.js';
 import { cut, areaOverlays, legGlow } from './dtrscene.js';
 
 const none = () => { throw new Error('Could not build a question, try again'); };
@@ -122,26 +123,28 @@ export const NEW_DRILLS = [
   }),
   d('tap-bos', 'Structure', 'Spot the break of structure', 'Intermediate', () => search([5, 15, 60], 50, (bars, s, a) => {
     const all = eventsIn(E.smc(s.bars).events, a, bars.length).filter(e => e.type === 'BOS'); if (all.length !== 1 || all[0].k <= 20 || all[0].from < 0) return null;
+    if (!majorAgrees(s.bars, all[0].k + a, 'BOS', all[0].dir)) return null;
     const e = all[0];
     return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the break of structure.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'BOS'), { kind: 'focus', i: e.k }],
       explain: 'A break of structure is a close beyond a confirmed swing in the direction structure was already going.' };
   }, 160)),
   d('dtr-h4', 'DTR', 'Read the H4 phase', 'Intermediate', () => {
-    const want = pick(['go', 'retrace', 'against']), long = Math.random() < .5, sign = long ? 1 : -1;
+    const want = pick(['delivering', 'retracing', 'resuming']), long = Math.random() < .5, sign = long ? 1 : -1;
     return search([240], 24, (_, s) => {
      // try many places in the loaded months, so the rarer phases turn up too
      for (const from of shuffle(Array.from({ length: Math.max(0, s.bars.length - 25) }, (_, i) => i))) {
-      const bars = s.bars.slice(from, from + 24), a = E.atr(bars), n = bars.length - 1, h1 = bars[n], h2 = bars[n - 1], aligned = b => (b.c - b.o) * sign > 0;
-      const travel = (h1.c - bars[n - 6].c) * sign, body = Math.abs(h1.c - h1.o);
-      if (Math.abs(travel) < a[n] || body < .4 * a[n]) continue;
-      const two = aligned(h2) && (h1.c - h2.o) * sign > 0;
-      if (!aligned(h1) && aligned(h2) && Math.abs(h1.c - h2.o) < .3 * a[n]) continue;
-      const got = travel < 0 ? 'against' : aligned(h1) || two ? 'go' : 'retrace';
-      if (got !== want) continue;
-      return { bars, kind: 'choice', prompt: `Your macro is ${long ? 'bullish' : 'bearish'}. What is H4 doing at the right edge?`,
-        options: [['go', 'Delivering or resuming with the macro'], ['retrace', 'Still retracing: wait'], ['against', 'Traveled against the macro: wait']], answer: got,
-        reveal: [{ kind: 'focus', i: n - 6, label: '6 candles ago' }, { kind: 'focus', i: n }],
-        explain: got === 'go' ? 'Net movement over the last six candles agrees with the macro, and the latest candles are delivering that way.' : got === 'retrace' ? 'The bigger movement still agrees with the macro, but the latest candles are pulling back. Wait for resumption.' : 'Over the last six H4 candles price has traveled against your macro. That is a deep retracement, so wait.' };
+      const bars = s.bars.slice(from, from + 24), a = E.atr(bars), n = bars.length - 1, c = bars[n], p = bars[n - 1];
+      if (h4Phase(bars, sign) !== want || Math.abs(c.c - c.o) < .4 * a[n]) continue;
+      // only clear examples: a visible move with the macro, and margins nobody has to squint at
+      const lead = (bars[want === 'delivering' ? n : n - 2].c - bars[n - 10].c) * sign;
+      if (lead < 1.5 * a[n]) continue;
+      if (want === 'delivering' && ((p.c - p.o) * sign <= 0 || (c.c - p.c) * sign < .25 * a[n])) continue;
+      if (want === 'retracing' && (c.c - p.c) * sign > -.25 * a[n]) continue;
+      if (want === 'resuming' && (Math.abs(p.c - p.o) < .3 * a[n] || (c.c - p.o) * sign < .1 * a[n])) continue;
+      return { bars, kind: 'choice', prompt: `Your macro is ${long ? 'bullish' : 'bearish'}. Which H4 phase is at the right edge?`,
+        options: [['delivering', 'Active delivery'], ['retracing', 'Retracement'], ['resuming', 'Potential resumption']], answer: want,
+        reveal: [{ kind: 'focus', i: n - 1 }, { kind: 'focus', i: n }],
+        explain: want === 'delivering' ? `Price is already traveling ${long ? 'up' : 'down'}: candle after candle closing further with the macro.` : want === 'retracing' ? 'The macro move is being pulled back. A retracement is allowed by the method: note it, and let M30 and M3 time the turn.' : 'A candle with the macro has closed back through the whole body of the last counter candle. That is the engulfing or supporting candle the method looks for. It is potential, not proof.' };
      }
      return null;
     }, 160);

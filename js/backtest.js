@@ -21,7 +21,7 @@ const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0
 const RISK = 300; // the fixed dollar risk used to put R into money
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
-  dtr: 'Every limit order at the 0.50 that the DTR rules placed and price filled, at any hour, one position at a time, with the stop to entry at halfway. No trade is removed for a macro reason. Grades count five qualities known at entry: see the DTR rulebook. Every number is the app’s own, checked against 15 hand-marked trades. These rules have lost a little on average after costs.',
+  dtr: 'Every limit order at the 0.50 that the DTR rules placed and price filled, at any hour, one position at a time, with the stop to entry at halfway. No trade is removed for a macro reason. Grades count five qualities known at entry: see the DTR rulebook. Every number is the app’s own, checked against 15 hand-marked trades. These rules have lost a little on average after costs, and none of the five textbook variants in the test below fixed that.',
   m15: 'Takes setups 02:00 to 10:00 ET and skips NFP Fridays. CPI and FOMC days are not filtered, because the data has no news calendar.',
   orb: 'One trade a day, first 5m close outside the range by 11:00 ET. Contract roll days and early closes are skipped.',
   mslsd: 'New setups 02:00 to 15:00 ET (no Asian session). Target is the nearest untaken 15m swing, paying at least 1:1. The stop goes to entry on the first 5m swing made in your favor, then trails each better one.',
@@ -37,6 +37,7 @@ export function backtestView(root, params) {
 const VERDICT = {
   m15: 'M15 Pro Trend breakeven test',
   mslsd: 'MS-LSD playbook exits test',
+  dtr: 'DTR textbook rules test',
 };
 // The pre-registered tests (docs/preregistration.md): pass means average R is not below zero on NQ,
 // 2024 onward, at twice the costs. ES and GC are shown but do not decide.
@@ -46,7 +47,7 @@ function testCard(key, markets) {
   const passed = arms.filter(a => a.beRule !== 'shipped' || key === 'mslsd').filter(a => a.x2.check.avgR >= 0);
   const cell = x => h('td', { class: tone(x.avgR) }, `${x.avgR > 0 ? '+' : ''}${x.avgR.toFixed(3)}`);
   return h('div', { class: 'card' },
-    h('div', { class: 'bt-verdict' }, h('h3', {}, VERDICT[key]), h('span', { class: `bt-chip ${passed.length ? 'up' : 'down'}` }, passed.length ? 'Passed: paper trade only' : 'Failed: dropped')),
+    h('div', { class: 'bt-verdict' }, h('h3', {}, VERDICT[key]), h('span', { class: `bt-chip ${passed.length ? 'up' : 'down'}` }, passed.length ? 'Passed: paper trade only' : key === 'dtr' ? 'Failed: v5 stays' : 'Failed: dropped')),
     h('div', { class: 'bt-scroll' }, h('table', { class: 'bt-table bt-test' },
       h('thead', {}, h('tr', {}, ['Rule', '2019–23', '2024–26', 'Trades'].map(x => h('th', {}, x)))),
       h('tbody', {}, SYMS.filter(s => markets[s]).flatMap(s => [h('tr', { class: 'bt-group' }, h('td', { colspan: 4 }, s === 'NQ' ? 'NQ (decides)' : `${s} (shown only)`)), ...markets[s].map(a => h('tr', {}, h('td', {}, a.label), cell(a.x2.design), cell(a.x2.check), h('td', {}, String(a.x2.check.n))))])))),

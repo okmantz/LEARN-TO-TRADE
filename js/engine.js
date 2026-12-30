@@ -90,7 +90,24 @@ export function trendFrom(sw) {
   if (H[1].price < H[0].price && L[1].price < L[0].price) return 'down';
   return 'range';
 }
-export const trend = bars => { const b = smc(bars).bias; return b > 0 ? 'up' : b < 0 ? 'down' : 'range'; };
+// The trend is the major (protected swing) structure: an internal break inside a pullback does not flip it.
+// Before there is a major break to go by, the internal read stands in.
+export const trend = bars => { const b = major(bars).bias || smc(bars).bias; return b > 0 ? 'up' : b < 0 ? 'down' : 'range'; };
+
+// A plain sideways range in the last `n` candles: at least two confirmed highs and two lows, each set level
+// with itself, a height worth the name and no close outside. Returns null when it is not that clear.
+export function rangeOf(bars, n = 45) {
+  if (bars.length < n) return null;
+  const from = bars.length - n, a = atr(bars), x = a[a.length - 1];
+  const sw = smc(bars).swings.filter(p => p.i >= from), H = sw.filter(p => p.type === 'H').map(p => p.price), L = sw.filter(p => p.type === 'L').map(p => p.price);
+  if (H.length < 2 || L.length < 2) return null;
+  const top = Math.max(...H), bot = Math.min(...L);
+  // level means within a fifth of the box height (and never more than one ATR)
+  const height = top - bot, level = Math.min(x, .2 * height);
+  if (height < 3 * x || top - Math.min(...H) > level || Math.max(...L) - bot > level) return null;
+  if (bars.slice(from).some(b => b.c > top + .1 * x || b.c < bot - .1 * x || b.h > top + .5 * x || b.l < bot - .5 * x)) return null;
+  return { top, bot, from };
+}
 // BOS / CHoCH / sweep events from the same engine.
 export const structure = bars => smc(bars).events;
 // Three-candle fair value gaps. i is the middle candle.

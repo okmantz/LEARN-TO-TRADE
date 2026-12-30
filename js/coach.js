@@ -38,7 +38,8 @@ export const COACH = {
 export const HINTS = {
   highs: 'After each peak, did three candles in a row fail to go above it?',
   lows: 'After each dip, did three candles in a row fail to go below it?',
-  trend: 'Find the last candle that CLOSED through a swing. Which side did it break?',
+  trend: 'Look at the last two swing highs and lows. Both rising, both falling, or both stopping at the same prices?',
+  pullback: 'Find the swing that launched the last break of structure. Did this candle close beyond that one, or only a smaller one?',
   bos: 'First ask: did it close beyond the line? If not, it is a sweep. If it did, was that with or against the trend?',
   liquidity: 'Scan for two or more turns at almost exactly the same price.',
   fvg: 'For each big candle, check whether the wicks either side of it overlap. No overlap means a gap.',
@@ -67,7 +68,7 @@ export const HINTS = {
   'draw-sd': 'Demand: lowest wick to top of the bodies. Supply: highest wick to bottom of the bodies.',
   'label-swing': 'First: is it a high or a low? Then: is it above or below the previous one of the same kind?',
   'tap-bos': 'Find the trend first, then the first close beyond the last swing in that same direction.',
-  'dtr-h4': 'Compare the latest close with the close six candles back, then look at the newest one or two candles.',
+  'dtr-h4': 'Is the newest candle going with your macro? If it is, did it just swallow a candle that went against it?',
   'dtr-valid': 'Only a CLOSE beyond the start of the leg kills it. Wicks do not count.',
   'orb-side': 'Two votes: yesterday\u2019s close against the average, and the color of the first 15 minutes. Both must agree.',
   'orb-plan': 'Stop: one tick past the far side of the box. Target: half of the stop distance.',

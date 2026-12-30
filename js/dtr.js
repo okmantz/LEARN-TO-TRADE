@@ -30,6 +30,9 @@ export const RULES = {
   minStopAtr: 0.8,   // a stop closer than 0.8 x M3 ATR is inside the noise: no trade
   orderLife: 60,     // an unfilled limit is pulled after 60 M3 candles (3 hours)
   targetR: 2,        // target at twice the risk
+  // Textbook confirmed execution (off in v5, measured as test 5 in docs/preregistration.md)
+  confirm: false,    // true: wait for a completed M3 rejection candle instead of resting a limit
+  chase: 0.3,        // a rejection closing more than this share of the leg past the 0.50 is chasing
 };
 
 const body = b => Math.abs(b.c - b.o);
@@ -75,11 +78,14 @@ function pivots(bars, i, n) {
 }
 
 // The H4 phase from the last two closed H4 candles, read against the trade direction s (+1 / -1).
+// The textbook names three phases: active delivery, retracement, potential resumption. A small candle in
+// the trade's direction that stays inside a larger counter candle is none of them yet: 'unclear'.
 export function h4Phase(bars, s) {
   if (bars.length < 2) return 'unclear';
   const c = bars[bars.length - 1], p = bars[bars.length - 2];
   if ((c.c - c.o) * s > 0 && (p.c - p.o) * s < 0 && (c.c - p.o) * s >= 0) return 'resuming'; // supporting engulfing candle
-  if ((c.c - c.o) * s > 0 && (c.c - p.c) * s > 0) return 'delivering';
+  const extreme = s > 0 ? p.h : p.l;
+  if ((c.c - c.o) * s > 0 && (c.c - p.c) * s > 0 && ((p.c - p.o) * s > 0 || (c.c - extreme) * s > 0)) return 'delivering';
   if ((c.c - c.o) * s < 0 && (c.c - p.c) * s < 0) return 'retracing';
   return 'unclear';
 }
@@ -114,7 +120,7 @@ export function createDTR(tick, opts = {}) {
   const round = x => Math.round(Math.round(x / tick) * tick * 100) / 100;
   const zones = [];                       // every live M30 zone
   let liquidity = [];                     // M3 and M30 turning points not yet traded through
-  let bodies = 0, prevAtr30 = 0, fresh = [], macroBias = 0;
+  let bodies = 0, prevAtr30 = 0, fresh = [], done = [], macroBias = 0;
   const dayCloses = [];
 
   const addPivots = (bars, i, n, src) => { for (const p of pivots(bars, i, n)) liquidity.push({ ...p, src, i }); };
@@ -156,7 +162,7 @@ export function createDTR(tick, opts = {}) {
       // a new origin: the old leg and any order on it are void. A candle that moved against the trade
       // gives the leg its starting body only; its open is not progress.
       const up = b.c * s > b.o * s;
-      Object.assign(a, { origin: low, originI: i, originT: b.t, base: lo, baseI: i, end: up ? hi : lo, endI: i, endT: b.t, top: high, stall: 0, ready: false, frozen: false, level: null, pending: null });
+      Object.assign(a, { origin: low, originI: i, originT: b.t, base: lo, baseI: i, end: up ? hi : lo, endI: i, endT: b.t, top: high, stall: 0, ready: false, frozen: false, level: null, pending: null, touched: false });
     } else {
       if (!a.frozen) {
         if (lo < a.base) Object.assign(a, { base: lo, baseI: i });
@@ -172,6 +178,7 @@ export function createDTR(tick, opts = {}) {
     if (!a.ready && size > 0 && size >= R.legAtr * b.atr && size >= R.clean * travel) a.ready = true;
     a.level = a.ready ? (a.base + a.end) / 2 : null;
     if (a.ready && a.stall >= R.done) a.frozen = true;
+    if (R.confirm) { confirmStep(z, b, i, low); return; }
     if (a.spent !== undefined && a.origin >= a.spent) { a.pending = null; return; } // one order per leg
     if (a.pending && i - a.pending.i > R.orderLife) { a.pending = null; a.spent = a.origin; return; }
     // the order rests as soon as the leg qualifies (and moves if it extends), while price is still above the 0.50
@@ -184,6 +191,21 @@ export function createDTR(tick, opts = {}) {
     fresh.push(o);
   }
 
+  // Confirmed execution: the retrace must reach the 0.50 and a completed candle must close back with the trade.
+  // Closing past the 0.50 first and reclaiming it later is allowed; closing past the leg's start is not.
+  function confirmStep(z, b, i, low) {
+    const a = z.arm, s = z.s;
+    if (!a.ready || (a.spent !== undefined && a.origin >= a.spent)) return;
+    if (a.endI === i) { a.touched = false; return; } // the leg is still extending: nothing to retrace yet
+    if (b.c * s < a.base) { a.spent = a.origin; return; }
+    if (low <= a.level) a.touched = true;
+    if (!a.touched || (b.c - b.o) * s <= 0 || b.c * s < a.level) return;
+    if (b.c * s - a.level > R.chase * (a.end - a.base)) { a.spent = a.origin; return; }
+    const e = b.c * s, sl = low - R.stopTicks * tick;
+    if (e - sl < R.minStopAtr * a.atr) return;
+    done.push({ z, o: describe(z, b, i, e, sl, 'confirmed') });
+  }
+
   // Forget the current return. The next one needs price well away from the midpoint first.
   function disarm(z) { z.arm = null; z.ready = false; }
 
@@ -192,14 +214,19 @@ export function createDTR(tick, opts = {}) {
 
   // Limit at the 0.50, stop just past the wick the leg started from, target a multiple of that risk.
   function order(z, b, i) {
+    const a = z.arm, e = a.level, sl = stopFor(a);
+    return e - sl > 0 && e - sl >= R.minStopAtr * a.atr ? describe(z, b, i, e, sl, 'limit') : null;
+  }
+
+  // Entry and stop arrive in "trade direction is up" numbers (price x s); everything returned is a real price.
+  function describe(z, b, i, up, stop, style) {
     const a = z.arm, s = z.s, phase = h4Phase(h4s.bars, s);
-    const e = round(s * a.level) * s, sl = round(s * stopFor(a)) * s, risk = e - sl;
-    if (!(risk > 0) || risk < R.minStopAtr * a.atr) return null;
+    const e = round(s * up) * s, sl = round(s * stop) * s, risk = e - sl;
     const tp = round(s * (e + R.targetR * risk)) * s;
     const near = zones.filter(x => x !== z).sort((x, y) => Math.abs(x.mid - z.mid) - Math.abs(y.mid - z.mid)).slice(0, 4);
     const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
     const swing = nextSwing(s, e);
-    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: `${R.targetR}R, twice the risk`, style: 'limit', phase, macro, i, placed: b.t,
+    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: `${R.targetR}R, twice the risk`, style, phase, macro, i, placed: b.t,
       h4: phase === 'delivering' || phase === 'resuming' ? 1 : -1,
       // what was true when the order was placed, used to grade it
       facts: { use: z.uses, ageH: Math.round((b.t - z.t) / 3600), roomR: swing === null ? 99 : Math.round((swing - e) / risk * 100) / 100, bodyUsual: Math.round(z.size / z.usual * 100) / 100, legAtr: Math.round((a.end - a.base) / a.atr * 100) / 100 },
@@ -265,7 +292,7 @@ export function createDTR(tick, opts = {}) {
     },
     // Feed one closed 1m candle. Returns the limit orders it filled (usually none).
     push(b) {
-      fresh = [];
+      fresh = []; done = [];
       const fills = fillOrders(b);
       // 1. build the higher candles first, then M3, which reads them
       m30.add(b); h4s.add(b); daily.add(b);
@@ -277,13 +304,19 @@ export function createDTR(tick, opts = {}) {
         const s = z.s, edge = s > 0 ? b.l : b.h, ahead = s > 0 ? b.h : b.l;
         if (z.arm) {
           const a = z.arm;
-          if (!a.pending && ((ahead - z.mid) * s > R.away * z.size || b.t - a.tapT > R.armHours * 3600)) disarm(z);
+          if (!a.pending && !(R.confirm && a.ready && b.t - a.tapT <= R.armHours * 3600) && ((ahead - z.mid) * s > R.away * z.size || b.t - a.tapT > R.armHours * 3600)) disarm(z);
           else continue;
         }
         if (z.uses >= R.maxUses || z.held) continue;
         if (!z.ready) { if ((ahead - z.mid) * s >= R.away * z.size) z.ready = true; continue; }
         if (m30.bars.length - 1 - z.i >= R.settle && (edge - z.mid) * s <= R.tap * z.size && (b.c - z.o) * s > 0)
           z.arm = { tapT: b.t, origin: null, ready: false, level: null, originI: 0, pending: null };
+      }
+      // confirmed entries go in at the market on the candle after the rejection close
+      for (const { z, o } of done) {
+        fills.push({ ...o, fill: b.t, market: true });
+        z.uses++; disarm(z);
+        if (z.uses < R.maxUses) z.held = { entry: o.entry, stop: o.sl, tp: o.tp, half: (o.entry + o.tp) / 2 };
       }
       return fills;
     },

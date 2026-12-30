@@ -79,12 +79,13 @@ const mark = (t, label) => ({ kind: 'focus', t, label });
 const rule = (id, label, pass, detail = '', ov = [], concept = '') => ({ id, label, pass: !!pass, detail, ov, concept });
 const fx = x => x.toFixed(2);
 
-// Direction comes from the SMC engine: the side of the last close through a confirmed swing.
+// Direction is the major (protected swing) structure, the same read MS-LSD and M15 Pro Trend use.
 function trendRule(mk, min, count, dir, label, name, concept = 'trend') {
-  const bars = mk.tf(min, count), st = E.smc(bars), want = dir === 'up' ? 1 : -1;
-  const ov = st.swings.slice(-6).map(x => ({ kind: 'mark', t: bars[x.i].t, pos: x.type === 'H' ? 'above' : 'below', color: 'ink', label: x.label }));
-  const ev = last(st.events.filter(e => e.type !== 'sweep'));
+  const bars = mk.tf(min, count), st = E.major(bars), want = dir === 'up' ? 1 : -1;
+  const ov = E.smc(bars).swings.slice(-6).map(x => ({ kind: 'mark', t: bars[x.i].t, pos: x.type === 'H' ? 'above' : 'below', color: 'ink', label: x.label }));
+  const ev = last(st.events);
   if (ev) ov.push(line(bars[ev.from].t, ev.price, `${name} ${ev.type}`, ev.dir));
+  if (st.protected) ov.push(line(bars[st.protected.i].t, st.protected.price, st.bias > 0 ? 'Protected low' : 'Protected high', 'ink'));
   const word = st.bias > 0 ? 'bullish' : st.bias < 0 ? 'bearish' : 'undecided';
   return rule('trend', label, st.bias === want, st.bias ? `${name} is ${word}: ${E.phase(st.streak)} phase.` : `No close through a confirmed ${name} swing yet.`, ov, concept);
 }

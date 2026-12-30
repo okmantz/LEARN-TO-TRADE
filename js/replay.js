@@ -118,6 +118,8 @@ function runSession(root, s) {
     const out = [], on = s.show, n = bars.length, from = Math.max(0, n - 250), win = bars.slice(from), { m1, cur, dayStart } = s;
     if (on.structure) { const st = E.smc(bars);
       for (const e of st.events.slice(-5)) out.push({ kind: 'seg', from: e.from, to: e.k, price: e.price, color: e.type === 'sweep' ? 'accent' : e.dir, label: e.type === 'sweep' ? 'Sweep' : e.type, dash: e.type === 'sweep' });
+      const mj = E.major(bars);
+      if (mj.protected) out.push({ kind: 'seg', from: mj.protected.i, price: mj.protected.price, color: 'ink', label: mj.bias > 0 ? 'Protected low' : 'Protected high' });
       for (const p of st.swings.slice(-8)) out.push({ kind: 'mark', i: p.i, pos: p.type === 'H' ? 'above' : 'below', color: 'ink', label: p.label }); }
     if (on.fvg) for (const g of E.fvgs(win).filter(g => g.filled === null && g.size >= .25).slice(-6)) out.push({ kind: 'box', from: from + g.i - 1, top: g.top, bot: g.bot, color: g.dir, label: 'FVG' });
     if (on.ob) for (const z of E.orderBlocks(win).filter(z => z.broken === null).slice(-4)) out.push({ kind: 'box', from: from + z.s, top: z.top, bot: z.bot, color: z.dir, label: z.dir === 'up' ? 'Demand OB' : 'Supply OB' });

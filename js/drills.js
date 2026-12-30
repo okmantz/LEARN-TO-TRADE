@@ -60,6 +60,13 @@ export const seg_ = (from, to, price, color, label, dash = true) => ({ kind: 'se
 export const swingsIn = (all, a, len) => all.filter(p => p.i >= a && p.i < a + len && p.at < a + len).map(p => ({ ...p, i: p.i - a }));
 export const eventsIn = (all, a, len) => all.filter(e => e.k >= a && e.k < a + len).map(e => ({ ...e, k: e.k - a, from: e.from - a }));
 const biasBefore = (all, k) => { const e = all.filter(x => x.k < k && x.type !== 'sweep').pop(); return e ? e.dir : null; };
+// Internal breaks are only asked about where the bigger picture tells the same story: a BOS or sweep while the
+// major trend points the same way, a CHoCH only when the protected swing itself gave way.
+export function majorAgrees(bars, k, type, bias) {
+  const st = E.major(bars), want = bias === 'up' ? 1 : -1;
+  if (E.major(bars.slice(0, k)).bias !== want) return false;
+  return type !== 'CHoCH' || st.events.some(e => e.k === k && e.type === 'CHoCH');
+}
 const EVENT_WHY = { BOS: 'It closed beyond a confirmed swing in the direction structure was already going: continuation.', CHoCH: 'It closed beyond a confirmed swing against the direction structure was going: the first sign of a change in control.', sweep: 'Price wicked beyond the level but closed back inside. A wick is never a BOS or a CHoCH.' };
 function swingDrill(type) {
   return () => search([5, 15, 60], 44, (bars, s, a) => {
@@ -80,16 +87,52 @@ function swingDrill(type) {
 export const DRILLS = [
   { id: 'highs', group: 'Structure', name: 'Swing highs', level: 'Beginner', make: swingDrill('H') },
   { id: 'lows', group: 'Structure', name: 'Swing lows', level: 'Beginner', make: swingDrill('L') },
-  { id: 'trend', group: 'Structure', name: 'Read the trend', level: 'Beginner', make: () => {
-    const want = pick(['up', 'down']);
+  { id: 'trend', group: 'Structure', name: 'Uptrend, downtrend or range', level: 'Beginner', make: () => {
+    const want = pick(['up', 'down', 'range']), options = [['up', 'Uptrend (bullish)'], ['down', 'Downtrend (bearish)'], ['range', 'Range (no trend)']];
+    const prompt = 'What is structure doing on this chart?';
     return search([5, 15, 60], 70, (bars, s, a) => {
-      const st = E.smc(s.bars), sw = swingsIn(st.swings, a, bars.length), end = a + bars.length;
-      const ev = st.events.filter(e => e.k < end && e.type !== 'sweep').pop();
-      if (!ev || ev.dir !== want || ev.from < a || sw.length < 4) return null;
-      return { bars, kind: 'choice', prompt: 'Which way is market structure pointing at the right edge?', options: [['up', 'Bullish'], ['down', 'Bearish']], answer: want,
-        reveal: [...sw.map(p => mark(p.i, p.type === 'H' ? 'above' : 'below', 'ink', p.label)), seg_(ev.from - a, ev.k - a, ev.price, ev.dir, ev.type)],
-        explain: `Direction comes from the last CLOSE through a confirmed swing: here a ${ev.type} ${want === 'up' ? 'above a swing high' : 'below a swing low'}. Wicks and small pullbacks do not change it.` };
-    });
+      const swings = E.smc(bars).swings, marks = swings.map(p => mark(p.i, p.type === 'H' ? 'above' : 'below', 'ink', p.label));
+      const range = E.rangeOf(bars);
+      if (want === 'range') {
+        // a box inside the window, and no trend readable from the last two highs and lows
+        if (!range || E.trendFrom(swings) !== 'range') return null;
+        return { bars, kind: 'choice', prompt, options, answer: want,
+          reveal: [...marks.filter(m => m.i >= range.from).map(m => ({ ...m, label: m.pos === 'above' ? 'H' : 'L' })), seg_(range.from, undefined, range.top, 'accent', 'Range high'), seg_(range.from, undefined, range.bot, 'accent', 'Range low')],
+          explain: 'The highs stop at about the same price and so do the lows, and no candle has closed outside. A break inside a range does not make a trend. Wait for a close outside it.' };
+      }
+      // Only charts where every read agrees: the visible window, the full history and the HH/HL or LH/LL pattern.
+      const st = E.major(bars), s2 = want === 'up' ? 1 : -1;
+      if (range || st.bias !== s2 || !st.protected || E.trendFrom(swings) !== want || E.major(s.bars.slice(0, a + bars.length)).bias !== s2) return null;
+      const ev = st.events[st.events.length - 1];
+      return { bars, kind: 'choice', prompt, options, answer: want,
+        reveal: [...marks, seg_(ev.from, ev.k, ev.price, ev.dir, ev.type), seg_(st.protected.i, undefined, st.protected.price, 'accent', want === 'up' ? 'Protected low' : 'Protected high')],
+        explain: want === 'up' ? 'Higher highs and higher lows, and no close below the protected low. Small breaks down inside a pullback do not change the trend.' : 'Lower highs and lower lows, and no close above the protected high. Small breaks up inside a bounce do not change the trend.' };
+    }, 320);
+  } },
+  { id: 'pullback', group: 'Structure', name: 'Pullback or change of trend', level: 'Intermediate', make: () => {
+    const changed = Math.random() < .5, side = pick([1, -1]);
+    return search([5, 15, 60], 70, (bars, s, a) => {
+      const inner = E.smc(s.bars).events, outer = E.major(s.bars).events;
+      for (let k = a + 40; k < a + bars.length; k++) {
+        const flip = outer.find(e => e.k === k && e.type === 'CHoCH'), end = k - a;
+        const e = changed ? flip : inner.find(x => x.k === k && x.type === 'CHoCH' && x.dir === (side > 0 ? 'down' : 'up'));
+        if (!e || (changed && (e.dir === 'up') === (side > 0))) continue;
+        // the trend and its protected swing as they stood before this candle, readable from the chart shown
+        const before = E.major(s.bars.slice(0, k)), shown = E.major(bars.slice(0, end));
+        if (before.bias !== side || shown.bias !== side || !before.protected || !shown.protected || before.protected.price !== shown.protected.price) continue;
+        const p = shown.protected, x = E.atr(bars)[end];
+        if (!changed && (flip || (s.bars[k].c - p.price) * side < .5 * x)) continue;
+        if (changed && (p.price - s.bars[k].c) * side < .2 * x) continue;
+        const up = side > 0;
+        return { bars: bars.slice(0, end + 1), kind: 'choice', prompt: `The trend was ${up ? 'up' : 'down'}. The last candle closed ${up ? 'below a recent low' : 'above a recent high'}. Is this a pullback, or has the trend changed?`,
+          options: [['pullback', `Pullback: still ${up ? 'an uptrend' : 'a downtrend'}`], ['changed', 'Change of character: the trend is in question']], answer: changed ? 'changed' : 'pullback',
+          overlays: [{ kind: 'focus', i: end }],
+          reveal: [seg_(p.i, undefined, p.price, 'accent', up ? 'Protected low' : 'Protected high'), seg_(e.from - a, end, e.price, 'ink', changed ? 'Broken' : 'Minor level')],
+          explain: changed ? `It closed beyond the protected ${up ? 'low' : 'high'}, the swing that launched the last break of structure. That is a change of character. It takes a further break ${up ? 'down' : 'up'} to confirm the new trend.`
+            : `It only broke a minor swing inside the move. The protected ${up ? 'low' : 'high'} still holds, so the trend has not changed.` };
+      }
+      return null;
+    }, 160);
   } },
   { id: 'bos', group: 'Structure', name: 'BOS, CHoCH or sweep', level: 'Intermediate', make: () => {
     const want = pick(['BOS', 'CHoCH', 'sweep']);
@@ -97,6 +140,7 @@ export const DRILLS = [
       const all = E.smc(s.bars).events, e = eventsIn(all, a, bars.length).find(x => x.type === want && x.k >= 35 && x.from >= 0);
       if (!e) return null;
       const bias = biasBefore(all, e.k + a); if (!bias || all.filter(x => x.k === e.k + a).length !== 1) return null;
+      if (!majorAgrees(s.bars, e.k + a, want, bias)) return null;
       const up = e.dir === 'up';
       return { bars: bars.slice(0, e.k + 1), kind: 'choice', prompt: `Structure was ${bias === 'up' ? 'bullish' : 'bearish'}. What did the last candle do at the marked swing ${up ? 'high' : 'low'}?`,
         overlays: [seg_(e.from, undefined, e.price, 'ink', `Swing ${up ? 'high' : 'low'}`), { kind: 'focus', i: e.k }],
@@ -199,10 +243,10 @@ export const DRILLS = [
     return { bars, kind: 'tapOne', targets: [ev[0].k], prompt: 'Tap the candle that swept a confirmed swing: traded through it and closed back.', reveal: [seg_(ev[0].from, ev[0].k, ev[0].price, 'accent', 'Swept'), { kind: 'focus', i: ev[0].k }], explain: 'A sweep trades beyond the level and closes back on the original side. Find the level first, then the wick.' };
   }) },
   { id: 'tap-choch', group: 'Structure', name: 'Spot the change of character', level: 'Intermediate', make: () => search([5, 15, 60], 50, (bars, s, a) => {
-    const all = E.smc(s.bars).events, ch = eventsIn(all, a, bars.length).filter(e => e.type === 'CHoCH'); if (ch.length !== 1 || ch[0].k <= 20 || ch[0].from < 0 || !biasBefore(all, ch[0].k + a)) return null;
+    const all = E.smc(s.bars).events, ch = eventsIn(all, a, bars.length).filter(e => e.type === 'CHoCH'); if (ch.length !== 1 || ch[0].k <= 20 || ch[0].from < 0 || !biasBefore(all, ch[0].k + a) || !majorAgrees(s.bars, ch[0].k + a, 'CHoCH', biasBefore(all, ch[0].k + a))) return null;
     const e = ch[0];
-    return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the confirmed swing that was protecting the trend.' };
-  }) },
+    return { bars, kind: 'tapOne', targets: [e.k], prompt: 'Tap the candle that printed the change of character.', reveal: [seg_(e.from, e.k, e.price, e.dir, 'CHoCH'), { kind: 'focus', i: e.k }], explain: 'The first candle to close beyond the swing that was protecting the trend. A break of a smaller swing inside a pullback does not count.' };
+  }, 240) },
   { id: 'tap-displacement', group: 'DTR', name: 'Spot the displacement', level: 'Beginner', make: async () => {
     const { sc, meta } = await dtrScene('valid'), end = sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)), w = cut(meta.m1, sc, end), targets = [];
     for (let i = w.s; i <= w.e; i++) { const b = w.bars[i]; if ((b.c - b.o) * (sc.side === 'long' ? 1 : -1) > 0) targets.push(i); }
@@ -278,9 +322,9 @@ export const MIXES = {
   draw: { name: 'Draw only', sub: 'Mark up real charts', icon: 'brush', tone: 'Mark up', ids: () => DRILLS.filter(d => d.group === 'Mark up').map(d => d.id) },
   risk: { name: 'Risk math', sub: 'Size, R and dollars', icon: 'chart', tone: 'Risk', ids: () => ['size', 'rmath', 'rr', 'ticks', 'dtrbe', 'rules-risk'] },
   dtr: { name: 'DTR', sub: 'H4, M30 and M3', key: 'dtr', tone: 'DTR', ids: () => ['dtr-h4', 'dtrmid', 'tap-displacement', 'dtr50', 'dtr-valid', 'dtrbe', 'rules-dtr'] },
-  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['label-swing', 'trend', 'session', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'rules-m15'] },
+  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['label-swing', 'trend', 'pullback', 'session', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'rules-m15'] },
   orb: { name: 'ORB', sub: 'Filters, range, break', key: 'orb', tone: 'ORB', ids: () => ['draw-or', 'orb-side', 'orb', 'orb-plan', 'size', 'rules-orb'] },
-  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['trend', 'ob', 'zonestate', 'draw-ob', 'draw-sd', 'liquidity', 'tap-sweep', 'tap-choch', 'premium', 'rules-mslsd'] },
+  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['trend', 'pullback', 'ob', 'zonestate', 'draw-ob', 'draw-sd', 'liquidity', 'tap-sweep', 'tap-choch', 'premium', 'rules-mslsd'] },
 };
 const byId = id => DRILLS.find(d => d.id === id);
 // Close counts: the 0.50 must be near, and each end within a fifth of the leg (a wick is forgiven).
@@ -305,7 +349,7 @@ export function placementView(root, key) {
   return runner(root, pool, 'Placement check', { steps: pool.map(x => x.step), key });
 }
 
-const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
+const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', pullback: 'choch', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
   fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement',
   dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', orb: 'orb', 'draw-or': 'orb', 'orb-side': 'orb', 'orb-plan': 'orb', candle: 'candles', session: 'sessions', 'draw-asia': 'sessions', 'draw-pdh': 'sessions', size: 'risk', rmath: 'risk', rr: 'risk', ticks: 'candles' };
 export function drillArt(d) {
