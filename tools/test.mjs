@@ -340,5 +340,12 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
   for (const e of st.events) ok(e.type === 'BOS' || e.type === 'CHoCH', 'major events are BOS/CHoCH only');
 }
 
+// guided analysis: a complete setup walks through every question, a "wait" always says where it stops
+const { buildWalk, PHASES } = await imp('walk.js');
+for (const key of Object.keys(PHASES)) for (const cls of ['long', 'short', 'wait']) for (const [sym, day, t, macro] of bank[key][cls].slice(0, 8)) {
+  const m1 = await D.loadWindow(sym, day, 1), w = buildWalk(key, m1, m1.findIndex(b => b.t === t), D.SYMBOLS[sym].tick, macro || null), id = `walk ${key} ${cls} ${sym} ${day}`;
+  ok(cls === 'wait' ? !w.valid && !!w.stop : w.valid && w.side === cls, `${id}: verdict disagrees with the bank`);
+  w.steps.forEach((s, i) => ok(PHASES[key].includes(s.phase) && (!s.stop || i === w.steps.length - 1) && (s.type !== 'choice' || s.options.some(o => o[0] === s.answer)) && (s.type !== 'price' || (Number.isFinite(s.price) && s.tol > 0)) && (s.type !== 'candle' || s.targets.length > 0 || !!s.none), `${id}: step ${i} cannot be answered`));
+}
 console.log(`${checks - fails} of ${checks} checks passed`);
 process.exit(fails ? 1 : 0);
