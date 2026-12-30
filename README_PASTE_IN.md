@@ -1,19 +1,16 @@
-# LEARN-TO-TRADE v21 paste-in
+# LEARN-TO-TRADE v22 paste-in
 
 Paste every file in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run.
 
-## DTR library
-Added the Practical Workbook (38 pages), the Chart Case Study (34 pages) and the How to Read Macro guide (11 pages).
+## Guided practice, rebuilt for DTR, M15 Pro Trend, ORB and MS-LSD
+- "Met / Not met" is gone. Each chart is now a series of plain questions in the order you would analyse it.
+- You tap the chart to mark levels and candles (range high and low, protected swing, order block, sweep, CHoCH, fib, stop, target), with arrows to fine-tune the pick.
+- A miss gives a nudge (higher, lower, earlier, later) before the answer. Every answer says why and draws it on the chart.
+- A chart that is not a setup stops at the rule that kills it. Then you choose Buy, Sell or Wait and see what happened.
+- Your first chart on each strategy is always a complete setup, so you see the whole sequence.
 
-## Structure training
-- "Read the trend" graded the small internal swings, so it could call an ordinary pullback a change of trend. On sampled charts with a clear HH/HL or LH/LL pattern it disagreed with that pattern 16 to 20% of the time. It is now "Uptrend, downtrend or range", uses the protected swing, and only asks about clear charts.
-- New drill: "Pullback or change of trend".
-- BOS and CHoCH drills, the trend checks in sweep/FVG/order block setups and replay reads now agree with the major structure. Replay draws the protected swing.
-- "Read the H4 phase" uses the textbook's three phases: delivery, retracement, potential resumption.
-- Trend lesson covers ranges and major versus minor swings.
-
-## DTR strategy and backtest
-The guide now teaches direct and confirmed entries, reclaim, invalidation, H4 phases and target room.
-Five textbook variants were pre-registered and backtested on NQ, ES and GC. None passed, so your v5 rules stay.
-NQ 2024 to 2026 at twice costs: v5 -0.063R, H4 filter -0.035R (best), confirmed entry -0.087R. All lose.
-Results are on the Backtests screen, in the DTR rulebook and docs/test-results.md.
+## Also
+- "Watch one" now walks the same questions with the answers marked, so it matches what you practise.
+- Higher-timeframe charts show the weekday on the time axis instead of a row of identical times.
+- "Fit all candles" has its own icon, so it no longer looks like full screen.
+- Concept drill tabs link straight to the guided chart.

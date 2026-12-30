@@ -16,6 +16,7 @@ Run locally with `python3 -m http.server` (opening `index.html` directly will no
 - `js/forward.js` graded setup log and ORB forward test (`js/fwdstats.js` holds the verdict rules)
 - `docs/preregistration.md` the rule tests and their pass lines, written before they were run
 - `js/tradedrill.js` trade drills, `js/drills.js` skill drills, `js/replay.js` market replay
+- `js/walk.js` the step-by-step questions for each strategy (checked against the rule engine), `js/guided.js` the Guided and Watch one screens
 - `js/concepts.js`, `js/guides.js`, `js/scenes.js` lessons, strategy guides and animations
 - `js/journal.js`, `js/profile.js`, `js/offline.js`
 - `data/` 1-minute NQ, ES, GC packed by month (Aug 2019 to 13 Nov 2026, unadjusted), `data/scenarios.json` drill moments
