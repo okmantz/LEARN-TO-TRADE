@@ -1168,3 +1168,15 @@ body.full #view:has(>.label-run){padding-top:calc(env(safe-area-inset-top) + 4px
 .phase-title small{color:var(--muted)}
 .phase-group>.sub{margin:2px 0 6px}
 body:has(.lesson) #dock{display:none}
+
+/* hands-on drills: place a trade, run a checklist, pull the trigger */
+.drill-stage.hands .actions { display: flex; flex-direction: column; gap: 8px; }
+.hands-row { display: flex; gap: 8px; }
+.hands-row > .btn { flex: 1 1 0; }
+.hands-row > .btn.grow { flex: 2 1 0; }
+.hands-ask { margin: 0; font-weight: 600; }
+.audit-list { display: flex; flex-direction: column; gap: 6px; }
+.audit-item { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.audit-item::before { content: ''; flex: 0 0 18px; height: 18px; margin-top: 2px; border: 2px solid currentColor; border-radius: 5px; opacity: .5; }
+.audit-item[aria-pressed="true"] { border-color: var(--accent); }
+.audit-item[aria-pressed="true"]::before { content: '\2713'; display: grid; place-items: center; opacity: 1; color: var(--accent); border-color: var(--accent); font-weight: 700; line-height: 1; }
