@@ -9,6 +9,7 @@ import { loadBank } from './tradedrill.js';
 import { playModel } from './outcome.js';
 import { noteDecision } from './metrics.js';
 import { buildWalk, PHASES } from './walk.js';
+import { gradeFib } from './dtrscene.js';
 
 const rnd = n => Math.floor(Math.random() * n);
 const tfName = v => D.TFS.find(x => x[0] === v)[1];
@@ -88,9 +89,12 @@ export function decideView(key) {
 
   function show() {
     const s = step(); done = false; tries = 0; pick = null; tf = s.tf;
+    chart.drawings.length = 0; chart.setTool('cursor'); chart.onToolDone = null;
     header(); frame(chart, barsFor(tf), step()); paint(); renderBar(); ask();
-    chart.placing = s.type !== 'choice';
-    chart.onTap = s.type === 'choice' ? null : ({ i: k, price, inRange }) => {
+    const fib = s.type === 'fib';
+    chart.placing = s.type !== 'choice' && !fib;
+    if (fib) { chart.fibSet = [0, .5, 1]; chart.bodySnap = true; chart.onToolDone = () => { if (!done) ask(); }; chart.setTool('fib'); }
+    chart.onTap = s.type === 'choice' || fib ? null : ({ i: k, price, inRange }) => {
       if (done) return;
       if (s.type === 'candle') { if (!inRange) return; pick = { t: chart.bars[k].t }; }
       else pick = { price: Math.round(price / q.tick) * q.tick };
@@ -116,6 +120,14 @@ export function decideView(key) {
         s.how.length ? help(s) : '', h('button', { class: 'btn quiet wide', onclick: () => finishStep(false) }, 'Show me'));
       return;
     }
+    if (s.type === 'fib') {
+      const drawn = chart.drawings.some(x => x.type === 'fib');
+      panel.replaceChildren(msg,
+        drawn ? h('button', { class: 'btn primary wide', onclick: check }, 'Check my fib') : h('p', { class: 'gw-tap' }, 'Drag on the chart from the start of the leg to the end. Or tap the start, then the end.'),
+        drawn ? h('button', { class: 'btn wide', onclick: () => { chart.clearDrawings(); chart.setTool('fib'); ask(); } }, 'Draw it again') : '',
+        s.how.length ? help(s) : '', h('button', { class: 'btn quiet wide', onclick: () => finishStep(false) }, 'Show me'));
+      return;
+    }
     const candle = s.type === 'candle';
     const picked = pick && (candle ? `Candle at ${clockOf(pick.t)}` : `Price ${pick.price.toFixed(q.dec)}`);
     panel.replaceChildren(msg,
@@ -128,6 +140,11 @@ export function decideView(key) {
 
   function check() {
     const s = step();
+    if (s.type === 'fib') {
+      const mine = chart.drawings.filter(x => x.type === 'fib').at(-1); if (!mine) return ask();
+      const g = gradeFib(mine.pts[0].p, mine.pts[1].p, { fib: s.fib, bars: barsFor(s.tf) }, chart);
+      return grade(g.ok, g.note);
+    }
     if (s.type === 'price') return grade(Math.abs(pick.price - s.price) <= s.tol, pick.price > s.price ? 'Lower than that.' : 'Higher than that.');
     const bars = chart.bars, k = idxOf(bars, pick.t);
     if (!s.targets.length) return grade(false, 'Look again: check the steps below. It may not be there.');
@@ -148,7 +165,7 @@ export function decideView(key) {
   }
 
   function finishStep(first) {
-    const s = step(); done = true; chart.placing = false; chart.onTap = null;
+    const s = step(); done = true; chart.placing = false; chart.onTap = null; chart.onToolDone = null; if (chart.tool !== 'cursor') chart.setTool('cursor');
     const shown = pick; pick = s.type === 'choice' ? null : shown;
     if (s.rule) logRep(`r-${key}-${s.rule}`, first);
     log.push({ s, first });
@@ -171,6 +188,7 @@ export function decideView(key) {
 
   function call() {
     const w = q.walk;
+    chart.drawings.length = 0;
     top.replaceChildren(h('ol', { class: 'gw-phases' }, PHASES[key].map(p => h('li', { class: 'done' }, p))), h('p', { class: 'ask' }, 'You have worked through the chart. What do you do now?'));
     renderBar();
     const choose = take => {
@@ -250,7 +268,7 @@ export function watchView(key) {
       lines.push({ price: w.plan.entry, color: GREY, label: 'Entry' }, { price: w.plan.sl, color: '#d4586a', label: 'Stop' }, { price: w.plan.tp, color: '#23a07c', label: 'Target' });
     }
     chart.overlays = place(chart, marks); chart.lines = lines.map(l => ({ ...l, fit: true })); chart.draw();
-    const answer = !s ? null : s.type === 'choice' ? s.options.find(o => o[0] === s.answer)[1] : s.type === 'price' ? s.price.toFixed(q.dec) : s.targets.length ? 'The marked candle' : s.none;
+    const answer = !s ? null : s.type === 'fib' ? 'The fib on the leg' : s.type === 'choice' ? s.options.find(o => o[0] === s.answer)[1] : s.type === 'price' ? s.price.toFixed(q.dec) : s.targets.length ? 'The marked candle' : s.none;
     text.replaceChildren(s ? h('div', { class: 'feedback good' }, h('strong', {}, answer), h('p', {}, s.why)) : h('div', { class: 'feedback good' }, h('p', {}, w.plan.why)),
       s?.how.length ? h('details', { class: 'gw-how', open: true }, h('summary', {}, 'How to find it'), h('ul', {}, s.how.map(x => h('li', {}, x)))) : '',
       s ? '' : h('a', { class: 'btn primary wide', href: `#/guided/${key}` }, 'Now try one yourself'));

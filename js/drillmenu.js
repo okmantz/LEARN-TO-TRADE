@@ -12,7 +12,8 @@ export function drillList(key) {
     row(`#/practice/trade/${key}`, 'Trade a chart', 'No proposed trade: buy, sell or wait on your own.'),
     row(`#/guided/${key}`, 'Guided chart', 'The coach walks you through every rule.'),
     row(`#/replay/strategy/${key}`, 'Market replay', 'A full session, candle by candle.'),
-    row(`#/drill/rules-${key}`, 'Rule flashcards', `Know the ${g.name} rules cold.`),
+    row(`#/drill/plan-${key}`, 'Place and manage the trade', 'Put your stop and target on the chart, then run it.'),
+    row(`#/drill/audit-${key}`, 'Checklist on a real chart', 'Tick what you see, then take or skip.'),
     key === 'dtr' ? row('#/practice/sniper', 'DTR Sniper', 'Pull the trigger on the right candle.') : '',
     key === 'dtr' ? row('#/practice/label', 'Blind labeling', 'Label setups with no results, then export them.') : '');
 }

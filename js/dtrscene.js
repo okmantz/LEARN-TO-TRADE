@@ -3,7 +3,8 @@
 // The drills and the Sniper trainer are built from these, so every leg shown belongs to the trade.
 import { aggregate } from './data.js';
 import * as E from './engine.js';
-import { bigCandles } from './setups.js';
+import { bigCandles, pt } from './setups.js';
+import { simulate } from './outcome.js';
 
 const cache = new WeakMap();
 const lastAtOrBefore = (bars, t) => { let lo = -1, hi = bars.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].t <= t) lo = m; else hi = m - 1; } return lo; };
@@ -84,4 +85,30 @@ export function judge(w, kind, k, act) {
   if (k === w.touch) return r('direct', true, 'Direct entry', 'You took the completed touch candle. The textbook allows it with experience; the confirmed version waits for the rejection close.');
   if (k < w.confirm) return r('early', false, 'A candle early', 'Price was at the 0.50 but no candle had closed back your way yet.');
   return r('late', false, 'Chasing', 'The entry candle had already closed and price had moved on. Let it go.');
+}
+
+// Close counts: the 0.50 must be near, and each end within a fifth of the leg (a wick is forgiven).
+export function gradeFib(p0, p1, q, chart) {
+  const { o, c, level } = q.fib, size = Math.abs(c - o), mine = [p0, p1].sort((a, b) => a - b), real = [o, c].sort((a, b) => a - b);
+  const wick = v => { let best = 0; for (const b of q.bars) if (Math.abs(b.o - v) < 1e-9 || Math.abs(b.c - v) < 1e-9) best = Math.max(best, Math.min(b.h - Math.max(b.o, b.c), size * .15), Math.min(Math.min(b.o, b.c) - b.l, size * .15)); return best; };
+  const off = Math.abs((p0 + p1) / 2 - level), ends = mine.map((v, i) => Math.abs(v - real[i]));
+  const ok = off <= size * .13 && ends.every((e, i) => e <= size * .2 + wick(real[i])), exact = off <= size * .04 && ends.every(e => e <= size * .07);
+  const d = chart?.decimals ?? q.decimals ?? 2;
+  const note = exact ? `Spot on. Your 0.50 was ${off.toFixed(d)} points from the level.`
+    : ok ? `Close enough: your 0.50 was ${off.toFixed(d)} points off. To sharpen it, put both ends on candle bodies, not wicks.`
+      : off <= size * .13 ? 'Your 0.50 landed close, but the ends do not match this leg. Start at the body where the leg begins and end at the body where it finishes.'
+        : `Your 0.50 was ${off.toFixed(d)} points off. Start at the body where the leg begins and end at the body where it finishes.`;
+  return { ok, exact, note };
+}
+// The order a trader following the rules would place after candle `at` of a scene, played out on 1 minute data.
+export function dtrOutcome(m1, w, sc, at, tick) {
+  const long = sc.side === 'long', k = long ? 1 : -1, bar = w.bars[at], cur = m1.findIndex(b => b.t >= bar.t + 180) - 1;
+  if (cur < 0) return null;
+  const sl = sc.ext + (long ? -2 : 2) * tick; // past the wick the leg started from, as everywhere else in DTR
+  const entry = m1[cur].c, risk = (entry - sl) * k; if (risk <= 3 * tick) return null;
+  const m30 = aggregate(m1, 30, Math.max(0, cur - 6000), cur + 1).slice(0, -1);
+  const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - entry) * k >= .8 * risk).sort((a, b) => Math.abs(a - entry) - Math.abs(b - entry))[0];
+  const tp = liq !== undefined && Math.abs(liq - entry) <= 5 * risk ? liq : entry + k * 2 * risk;
+  const res = simulate(m1, cur, { side: sc.side, entry, sl, tp }, { tick, minute: pt, maxBars: 480, breakeven: true, manage: 'dtr' });
+  return { ...res, entryPrice: entry, sl, tp };
 }

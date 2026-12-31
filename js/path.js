@@ -7,13 +7,14 @@ const skill = (id, title, why, how, learn, drills, rules = [], mistakes = []) =>
 const concept = id => `#/learn/concept/${id}`;
 
 const swings = skill('swings', 'Mark swing highs and lows', 'Trend, breaks and liquidity are all measured from swings.', ['A swing high is confirmed when three candles in a row fail to go above it. A swing low, when three fail to go below.', 'Highs and lows alternate. Label each HH, LH, HL or LL.'], concept('swings'), ['highs', 'lows', 'label-swing']);
-const trend = rules => skill('trend', 'Read the trend', 'It decides which side you are allowed to trade.', ['Higher highs and higher lows: up. Lower highs and lower lows: down. Level on both sides: range.', 'The trend changes only on a close beyond the protected swing, the one the last break of structure launched from. Wicks and minor swings change nothing.'], concept('trend'), ['trend'], rules, ['trend', 'htf']);
+const trend = rules => skill('trend', 'Read the trend', 'It decides which side you are allowed to trade.', ['Higher highs and higher lows: up. Lower highs and lower lows: down. Level on both sides: range.', 'The trend changes only on a close beyond the protected swing, the one the last break of structure launched from. Wicks and minor swings change nothing.'], concept('trend'), ['tap-protected', 'trend'], rules, ['trend', 'htf']);
 const breaks = rules => skill('breaks', 'Break, change of character or sweep', 'This is how you tell that price has turned.', ['Only a candle CLOSE beyond a swing is a break. A wick that closes back is a sweep.', 'A break against the trend is a change of character. With it, a break of structure.'], concept('bos'), ['bos', 'tap-choch', 'tap-bos'], rules, ['choch', 'trigger']);
 const liquidity = rules => skill('liquidity', 'Find liquidity and sweeps', 'Stops resting above highs and below lows are what fuel the turn.', ['Look for equal highs or lows, session highs and lows, and yesterday\u2019s high and low.', 'A sweep runs the level with a wick and closes back on the original side.'], concept('sweep'), ['liquidity', 'tap-sweep'], rules, ['sweep', 'poi', 'level', 'back']);
 const zones = rules => skill('ob', 'Identify order blocks', 'The order block is where you enter. A wrong box means a wrong entry and a wrong stop.', ['Find the big displacement candle that broke a swing and left a gap.', 'Step left: the small cluster just before it is the block, drawn wick to wick.', 'Once price has revisited it, it is no longer fresh.'], concept('ob'), ['ob', 'draw-ob', 'zonestate'], rules, ['zone', 'tap', 'poi']);
 const gaps = rules => skill('fvg', 'Spot fair value gaps', 'M15 Pro Trend can enter from a 1m gap as well as a 1m order block.', ['Three candles: the first and third wicks do not overlap.', 'The box runs from wick to wick across that gap.'], concept('fvg'), ['fvg', 'draw-fvg'], rules);
-const risk = (mistakes = ['stop-tight', 'stop-wide', 'rr-low', 'room']) => skill('risk', 'Stop, target and size', 'A right read with a wrong stop is still a bad trade.', ['The stop goes where the idea is proven wrong, not at a round number of points.', 'Size = money you can lose, divided by stop distance times point value.'], concept('risk'), ['size', 'rmath'], [], mistakes);
-const rulesStep = key => skill('rules', 'Know the rules cold', 'You cannot grade a chart from a rule you have to look up.', ['Answer without the guide open. Read the strategy page again after any miss.'], `#/learn/strategy/${key}`, [`rules-${key}`, 'rules-risk']);
+// place the stop and target on a real chart and manage the trade; five good reps pass
+const risk = (key, mistakes = ['stop-tight', 'stop-wide', 'rr-low', 'room']) => ({ ...skill('risk', 'Place and manage the trade', 'A right read with a wrong stop is still a bad trade.', ['Tap where the idea is proven wrong: that is the stop.', 'Tap the target, then run the trade candle by candle and manage it.'], concept('risk'), [`plan-${key}`], [], mistakes), need: 5, place: false });
+const rulesStep = key => ({ ...skill('rules', 'Run the checklist on real charts', 'Knowing a rule is not the same as seeing it on a chart.', ['Tick only what the chart really shows, then take or skip.', 'After a miss, tap the rule to see it drawn.'], `#/learn/strategy/${key}`, [`audit-${key}`]), need: 5, place: false });
 const finish = key => [
   { id: 'guided', kind: 'guided', title: 'Guided charts', why: 'The coach walks you through every rule on real charts, then you make the call.', how: ['Check one rule at a time on the timeframe shown.', 'Pass: 4 of your last 5 calls correct.'] },
   { id: 'solo', kind: 'solo', title: 'Trade it on your own', why: 'Same rules, no coach. Buy, sell or wait with your own stop and target.', how: ['Say which rule is missing before you press Wait.', 'Pass: 7 of your last 10 reads correct.'] },
@@ -28,19 +29,19 @@ export const PATHS = {
     skill('mid', 'M30 body midpoints', 'This is the only place DTR looks for a trade.', ['Pick a big M30 candle that agrees with the macro.', 'Midpoint = (open + close) / 2. Wicks are left out.'], concept('midpoint'), ['dtrmid'], ['mid'], ['mid']),
     skill('disp', 'M3 displacement', 'It shows force in your direction at the location.', ['Large bodies, little overlap, moving away from the level.', 'A structure break adds confidence but is not required.'], concept('displacement'), ['tap-displacement'], ['disp'], ['disp']),
     skill('fib', 'Draw the fib', 'The fib gives you the 0.50, the price you wait for.', ['Body extreme to body extreme of the displacement.', 'Keep only 0, 0.50 and 1.'], concept('midpoint'), ['dtr50']),
-    skill('half', 'Enter at the 0.50', 'This is the entry. No rejection close, no trade.', ['Watch the 0.50. Enter on the completed candle that holds it, not with a resting limit.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr-entry', 'dtr-valid'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
-    { ...risk(['stop-tight', 'stop-wide', 'room']), drills: ['dtrbe', 'size'], rules: ['room'], title: 'Stop, target and halfway' },
+    skill('half', 'Enter at the 0.50', 'This is the entry. No rejection close, no trade.', ['Watch the 0.50. Enter on the completed candle that holds it, not with a resting limit.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr-entry'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
+    { ...risk('dtr', ['stop-tight', 'stop-wide', 'room']), rules: ['room'], title: 'Stop, target and halfway' },
     rulesStep('dtr'), ...finish('dtr')],
   m15: [
     swings, trend(['trend']), breaks(['trigger']), liquidity(['poi']), zones(['poi', 'tap']), gaps([]),
-    { ...risk(), rules: ['room'] }, rulesStep('m15'), ...finish('m15')],
+    { ...risk('m15'), rules: ['room'] }, rulesStep('m15'), ...finish('m15')],
   orb: [
-    skill('range', 'Draw the opening range', 'Every price in this strategy is measured from this box.', ['Highest high and lowest low from 09:30 to 09:45 ET: three 5m candles.', 'Its color must match your side: green to buy, red to sell.'], concept('orb'), ['draw-or', 'orb-side'], ['range', 'colour'], ['range', 'colour']),
-    skill('break', 'Spot the real breakout', 'Only a close outside counts, and only the first one.', ['Yesterday\u2019s close against its 20-day average gives the only side.', 'Take the first 5m close outside, by 11:00. A wick is nothing.', 'If the first close is the other way, stand down.'], concept('orb'), ['orb'], ['trend', 'break', 'chase'], ['trend', 'break', 'chase', 'entry']),
-    { ...risk(), drills: ['size', 'rmath', 'orb-plan'], rules: [] }, rulesStep('orb'), ...finish('orb')],
+    skill('range', 'Draw the opening range', 'Every price in this strategy is measured from this box.', ['Highest high and lowest low from 09:30 to 09:45 ET: three 5m candles.', 'Its color must match your side: green to buy, red to sell.'], concept('orb'), ['draw-or'], ['range', 'colour'], ['range', 'colour']),
+    skill('break', 'Spot the real breakout', 'Only a close outside counts, and only the first one.', ['Yesterday\u2019s close against its 20-day average gives the only side.', 'Take the first 5m close outside, by 11:00. A wick is nothing.', 'If the first close is the other way, stand down.'], concept('orb'), ['orb-live'], ['trend', 'break', 'chase'], ['trend', 'break', 'chase', 'entry']),
+    risk('orb'), rulesStep('orb'), ...finish('orb')],
   mslsd: [
     swings, trend(['trend']), breaks(['choch']), liquidity(['sweep']), zones(['zone', 'tap']),
-    { ...risk(), rules: ['room'] }, rulesStep('mslsd'), ...finish('mslsd')],
+    { ...risk('mslsd'), rules: ['room'] }, rulesStep('mslsd'), ...finish('mslsd')],
 };
 
 const P = () => (state.path ||= { key: null, passed: {}, placement: {}, fixed: {} });
@@ -61,7 +62,7 @@ export function progress(key, s) {
   const [need, bar] = NEED[s.kind];
   if (s.kind === 'replay') { const n = state.trades.filter(t => t.strategy === key).length; return { n: Math.min(n, need), need, acc: null, met: n >= need, ratio: Math.min(1, n / need) }; }
   // a rule with no drill of its own only collects one rep per guided chart, so it asks for fewer
-  const count = s.kind === 'skill' && !s.drills.length ? 5 : need;
+  const count = s.need || (s.kind === 'skill' && !s.drills.length ? 5 : need);
   const last = reps(stepSkills(key, s)).slice(-count), n = last.length, acc = n ? Math.round(100 * last.reduce((a, b) => a + b, 0) / n) : null;
   return { n, need: count, bar, acc, met: n >= count && acc >= bar, ratio: n ? Math.min(1, n / count) * Math.min(1, acc / bar) : 0 };
 }

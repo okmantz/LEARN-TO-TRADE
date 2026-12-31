@@ -3,13 +3,11 @@
 import { h, icon, state, save, logRep, toast } from './ui.js';
 import { toolbar } from './tools.js';
 import * as D from './data.js';
-import * as E from './engine.js';
 import { noteDecision } from './metrics.js';
 import { Chart } from './chart.js';
 import { dtrScene, rnd } from './drills.js';
-import { cut, judge, areaOverlays, legGlow, fibOverlays } from './dtrscene.js';
-import { simulate } from './outcome.js';
-import { pt } from './setups.js';
+import { cut, judge, areaOverlays, legGlow, fibOverlays, dtrOutcome } from './dtrscene.js';
+import { won } from './fresh.js';
 
 const BUCKETS = [['early', 'Early', ['early', 'lucky', 'dead']], ['on', 'On time', ['ontime', 'direct', 'skip']], ['late', 'Late', ['late']], ['missed', 'Missed', ['missed']]];
 const ADVICE = {
@@ -41,7 +39,16 @@ export function sniperView(root) {
     panel.replaceChildren(); tools.replaceChildren(); prompt.replaceChildren(h('p', {}, 'Finding a real setup'));
     chartEl.replaceChildren(h('div', { class: 'loading' }, 'Loading candles'));
     let got;
-    try { got = await dtrScene(Math.random() < .65 ? 'valid' : 'invalid'); }
+    try {
+      const want = Math.random() < .65 ? 'valid' : 'invalid';
+      // a correct entry is always a winner: deal another scene if the confirmed entry did not pay
+      for (let t = 0; t < 40; t++) {
+        got = await dtrScene(want);
+        if (want !== 'valid') break;
+        const { sc, meta } = got, w = cut(meta.m1, sc, sc.confirm + 5), r = dtrOutcome(meta.m1, w, sc, w.confirm, D.SYMBOLS[meta.sym].tick);
+        if (r && won(r)) break;
+      }
+    }
     catch (e) { if (!dead) chartEl.replaceChildren(h('div', { class: 'loading' }, e.message, h('button', { class: 'btn', onclick: next }, 'Retry'))); return; }
     if (dead || mine !== run) return;
     play(got);
@@ -72,18 +79,7 @@ export function sniperView(root) {
     panel.replaceChildren(h('div', { class: 'actions' }, playB, h('button', { class: 'btn grow', onclick: () => { stop(); playB.textContent = 'Play'; step(); } }, 'Next candle')),
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => answer('skip') }, 'Stand aside'), enter));
 
-    // the order a trader following the rules would place after candle `at`, played out on 1 minute data
-    function result(at) {
-      const bar = w.bars[at]; let cur = meta.m1.findIndex(b => b.t >= bar.t + 180) - 1;
-      if (cur < 0) return null;
-      const sl = sc.ext + (long ? -2 : 2) * tick; // past the wick the leg started from, as everywhere else in DTR
-      const entry = meta.m1[cur].c, risk = (entry - sl) * k_; if (risk <= 3 * tick) return null;
-      const m30 = D.aggregate(meta.m1, 30, Math.max(0, cur - 6000), cur + 1).slice(0, -1);
-      const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - entry) * k_ >= .8 * risk).sort((a, b) => Math.abs(a - entry) - Math.abs(b - entry))[0];
-      const tp = liq !== undefined && Math.abs(liq - entry) <= 5 * risk ? liq : entry + k_ * 2 * risk;
-      const res = simulate(meta.m1, cur, { side: sc.side, entry, sl, tp }, { tick, minute: pt, maxBars: 480, breakeven: true, manage: 'dtr' });
-      return { ...res, entryPrice: entry, sl, tp };
-    }
+    const result = at => dtrOutcome(meta.m1, w, sc, at, tick);
 
     function answer(act) {
       if (done) return; done = true; stop(); chartEl.classList.add('done'); tools.replaceChildren();

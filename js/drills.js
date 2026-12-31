@@ -1,13 +1,15 @@
 // Rote drills. Every question is generated from real candles and graded by the rule engine.
 import { trader } from './tradedrill.js';
 import { h, icon, state, save, logRep, mastery, seg, head, toast } from './ui.js';
-import { toolbar } from './tools.js';
+import { toolbar, place as placeOverlays } from './tools.js';
 import * as D from './data.js';
 import * as E from './engine.js';
 import { Chart } from './chart.js';
 import { CARDS } from './content.js';
 import { HINTS } from './coach.js';
-import { dtrScenes, cut, areaOverlays, legGlow, fibOverlays } from './dtrscene.js';
+import { dtrScenes, cut, areaOverlays, legGlow, fibOverlays, gradeFib } from './dtrscene.js';
+import { HANDS } from './hands.js';
+export { gradeFib };
 import { noteDecision, tierOf, TIERS, shortRate } from './metrics.js';
 import { PATHS, pathKey, status, stepHref } from './path.js';
 import { NEW_DRILLS } from './drills2.js';
@@ -109,6 +111,16 @@ export const DRILLS = [
         explain: want === 'up' ? 'Higher highs and higher lows, and no close below the protected low. Small breaks down inside a pullback do not change the trend.' : 'Lower highs and lower lows, and no close above the protected high. Small breaks up inside a bounce do not change the trend.' };
     }, 320);
   } },
+  { id: 'tap-protected', group: 'Structure', name: 'Tap the swing that flips the trend', level: 'Intermediate', make: () => search([5, 15, 60], 70, (bars, s, a) => {
+    const st = E.major(bars), p = st.protected;
+    if (!st.bias || !p || p.i < 4 || p.i > bars.length - 10 || E.rangeOf(bars) || E.major(s.bars.slice(0, a + bars.length)).bias !== st.bias) return null;
+    const at = i => (st.bias > 0 ? bars[i].l : bars[i].h), ev = st.events[st.events.length - 1];
+    const targets = bars.map((b, i) => i).filter(i => Math.abs(i - p.i) <= 1 && at(i) === p.price);
+    if (!targets.length) return null;
+    return { bars, kind: 'tapOne', targets, prompt: 'Tap the swing that protects this trend: the one a candle would have to close beyond to flip it.',
+      reveal: [seg_(p.i, undefined, p.price, 'accent', st.bias > 0 ? 'Protected low' : 'Protected high'), ...(ev && ev.from >= 0 ? [seg_(ev.from, ev.k, ev.price, ev.dir, ev.type)] : []), { kind: 'focus', i: p.i }],
+      explain: `The trend is ${st.bias > 0 ? 'up' : 'down'}. The protected ${st.bias > 0 ? 'low' : 'high'} is the swing that launched the last break of structure. Smaller swings inside the move do not count.` };
+  }, 240) },
   { id: 'pullback', group: 'Structure', name: 'Pullback or change of trend', level: 'Intermediate', make: () => {
     const changed = Math.random() < .5, side = pick([1, -1]);
     return search([5, 15, 60], 70, (bars, s, a) => {
@@ -205,13 +217,13 @@ export const DRILLS = [
       options: [['premium', 'Premium (look to sell)'], ['discount', 'Discount (look to buy)']], answer: ans, reveal: [seg_(0, undefined, (hi + lo) / 2, 'accent', '50%')],
       explain: `Price sits ${Math.round(pos * 100)}% up the range. Above 50% is premium, below 50% is discount.` };
   }) },
-  { id: 'dtrmid', group: 'DTR', name: 'M30 candle midpoint', level: 'Beginner', make: () => search([30], 24, bars => {
+  { id: 'dtrmid', group: 'DTR', name: 'Draw the M30 midpoint', level: 'Beginner', make: () => search([30], 24, bars => {
     const a = E.atr(bars), i = bars.length - 6 - rnd(6), b = bars[i];
     if (Math.abs(b.c - b.o) < a[i] * 1.1 || b.h - b.l - Math.abs(b.c - b.o) < a[i] * .2) return null;
     const mid = E.midpoint(b);
-    return { bars: bars.slice(0, i + 1), kind: 'tapPrice', target: mid, tol: Math.abs(b.c - b.o) * .08, prompt: `Tap the DTR area of interest on the marked M30 candle. Open ${fx(b.o)}, close ${fx(b.c)}, high ${fx(b.h)}, low ${fx(b.l)}.`,
-      overlays: [{ kind: 'focus', i }], reveal: [seg_(i - 6, undefined, mid, 'accent', `Midpoint ${fx(mid)}`)],
-      explain: 'DTR uses the body midpoint, (open + close) / 2. The wicks are not part of the calculation.' };
+    return { bars: bars.slice(0, i + 1), kind: 'draw', tool: 'hline', magnet: false, line: mid, tol: Math.max(Math.abs(b.c - b.o) * .08, a[i] * .1), prompt: 'Draw a line at the DTR area of interest on the highlighted M30 candle.',
+      overlays: [{ kind: 'focus', i }], reveal: [seg_(i - 6, undefined, mid, 'accent', 'Body midpoint'), seg_(i - 1, i + 1, b.o, 'ink', 'Open'), seg_(i - 1, i + 1, b.c, 'ink', 'Close')],
+      explain: 'Half way up the BODY: between the open and the close. The wicks are left out.' };
   }, 240) }, // a large body with real wicks is rare enough to need more tries
   { id: 'dtr50', group: 'DTR', name: 'Draw the M3 fib', level: 'Intermediate', make: async () => {
     const { sc, meta } = await dtrScene('valid'), w = cut(meta.m1, sc, sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)));
@@ -307,43 +319,35 @@ export const DRILLS = [
     return { kind: 'choice', label: set.name, prompt, options: shuffle([right, ...wrong]).map(v => [v, v]), answer: right, explain: right };
   } })),
   ...NEW_DRILLS,
+  ...HANDS,
 ];
+const QUIZ = new Set(['size', 'rmath', 'rr', 'ticks', 'dtrbe']);
+const quiz = d => QUIZ.has(d.id) || d.id.startsWith('rules-');
+// what Daily reps, Weak spots and the mixes are dealt from: chart work only
+const training = () => DRILLS.filter(d => !quiz(d));
 const decks = {};
 function nextCard(k, n) { if (!decks[k]?.length) decks[k] = shuffle([...Array(n).keys()]); return decks[k].pop(); }
 
 // Weakest skills first; never-practiced count as zero.
 const weakest = (list, n) => [...list].map(d => [mastery(d.id), Math.random(), d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(x => x[2]);
-export const dailyPlan = () => weakest(DRILLS, 4);
+export const dailyPlan = () => weakest(training(), 4);
 
 // Ready-made sets that shuffle several drills together.
 export const MIXES = {
-  weak: { name: 'Weak spots', sub: 'Your six lowest scores', icon: 'fire', tone: 'Mark up', ids: () => weakest(DRILLS, 6).map(d => d.id) },
-  all: { name: 'Everything', sub: 'Every drill, shuffled', icon: 'layers', tone: 'Basics', ids: () => DRILLS.map(d => d.id) },
+  weak: { name: 'Weak spots', sub: 'Your six lowest scores', icon: 'fire', tone: 'Mark up', ids: () => weakest(training(), 6).map(d => d.id) },
+  all: { name: 'Everything', sub: 'Every chart drill, shuffled', icon: 'layers', tone: 'Basics', ids: () => training().map(d => d.id) },
   draw: { name: 'Draw only', sub: 'Mark up real charts', icon: 'brush', tone: 'Mark up', ids: () => DRILLS.filter(d => d.group === 'Mark up').map(d => d.id) },
-  risk: { name: 'Risk math', sub: 'Size, R and dollars', icon: 'chart', tone: 'Risk', ids: () => ['size', 'rmath', 'rr', 'ticks', 'dtrbe', 'rules-risk'] },
-  dtr: { name: 'DTR', sub: 'H4, M30 and M3', key: 'dtr', tone: 'DTR', ids: () => ['dtr-h4', 'dtrmid', 'tap-displacement', 'dtr50', 'dtr-valid', 'dtrbe', 'rules-dtr'] },
-  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['label-swing', 'trend', 'pullback', 'session', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'rules-m15'] },
-  orb: { name: 'ORB', sub: 'Filters, range, break', key: 'orb', tone: 'ORB', ids: () => ['draw-or', 'orb-side', 'orb', 'orb-plan', 'size', 'rules-orb'] },
-  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['trend', 'pullback', 'ob', 'zonestate', 'draw-ob', 'draw-sd', 'liquidity', 'tap-sweep', 'tap-choch', 'premium', 'rules-mslsd'] },
+  trade: { name: 'Place trades', sub: 'Stop, target, manage', icon: 'chart', tone: 'Risk', ids: () => ['plan-dtr', 'plan-m15', 'plan-orb', 'plan-mslsd'] },
+  dtr: { name: 'DTR', sub: 'H4, M30 and M3', key: 'dtr', tone: 'DTR', ids: () => ['dtr-macro', 'dtr-h4', 'dtrmid', 'tap-displacement', 'dtr50', 'dtr-entry', 'plan-dtr', 'audit-dtr'] },
+  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['label-swing', 'tap-protected', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'plan-m15', 'audit-m15'] },
+  orb: { name: 'ORB', sub: 'Filters, range, break', key: 'orb', tone: 'ORB', ids: () => ['draw-or', 'orb', 'orb-live', 'plan-orb', 'audit-orb'] },
+  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['tap-protected', 'draw-ob', 'draw-sd', 'draw-liq', 'tap-sweep', 'tap-choch', 'ob', 'plan-mslsd', 'audit-mslsd'] },
 };
 const byId = id => DRILLS.find(d => d.id === id);
-// Close counts: the 0.50 must be near, and each end within a fifth of the leg (a wick is forgiven).
-export function gradeFib(p0, p1, q, chart) {
-  const { o, c, level } = q.fib, size = Math.abs(c - o), mine = [p0, p1].sort((a, b) => a - b), real = [o, c].sort((a, b) => a - b);
-  const wick = v => { let best = 0; for (const b of q.bars) if (Math.abs(b.o - v) < 1e-9 || Math.abs(b.c - v) < 1e-9) best = Math.max(best, Math.min(b.h - Math.max(b.o, b.c), size * .15), Math.min(Math.min(b.o, b.c) - b.l, size * .15)); return best; };
-  const off = Math.abs((p0 + p1) / 2 - level), ends = mine.map((v, i) => Math.abs(v - real[i]));
-  const ok = off <= size * .13 && ends.every((e, i) => e <= size * .2 + wick(real[i])), exact = off <= size * .04 && ends.every(e => e <= size * .07);
-  const d = chart?.decimals ?? q.decimals ?? 2;
-  const note = exact ? `Spot on. Your 0.50 was ${fx(off, d)} points from the level.`
-    : ok ? `Close enough: your 0.50 was ${fx(off, d)} points off. To sharpen it, put both ends on candle bodies, not wicks.`
-      : off <= size * .13 ? 'Your 0.50 landed close, but the ends do not match this leg. Start at the body where the leg begins and end at the body where it finishes.'
-        : `Your 0.50 was ${fx(off, d)} points off. Start at the body where the leg begins and end at the body where it finishes.`;
-  return { ok, exact, note };
-}
 const options = () => (state.settings.drill ||= { len: 10, sym: 'any', tf: 'auto', timer: 0, auto: false });
 
 export function placementView(root, key) {
-  const steps = (PATHS[key] || []).filter(s => s.kind === 'skill' && s.drills.length);
+  const steps = (PATHS[key] || []).filter(s => s.kind === 'skill' && s.drills.length && s.place !== false);
   if (!steps.length) { location.hash = '#/start'; return; }
   const pool = steps.flatMap(s => [0, 1].map(n => ({ step: s.id, drill: byId(s.drills[n % s.drills.length]) })));
   return runner(root, pool, 'Placement check', { steps: pool.map(x => x.step), key });
@@ -351,7 +355,8 @@ export function placementView(root, key) {
 
 const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', pullback: 'choch', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
   fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement', 'dtr-macro': 'midpoint', 'dtr-entry': 'dtrbuy',
-  dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', orb: 'orb', 'draw-or': 'orb', 'orb-side': 'orb', 'orb-plan': 'orb', candle: 'candles', session: 'sessions', 'draw-asia': 'sessions', 'draw-pdh': 'sessions', size: 'risk', rmath: 'risk', rr: 'risk', ticks: 'candles' };
+  dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', 'tap-protected': 'trend', 'orb-live': 'orb',
+  'plan-dtr': 'dtrbuy', 'plan-m15': 'risk', 'plan-orb': 'orb', 'plan-mslsd': 'risk', 'audit-dtr': 'dtrsell', 'audit-m15': 'choch', 'audit-orb': 'orb', 'audit-mslsd': 'ob', orb: 'orb', 'draw-or': 'orb', 'orb-side': 'orb', 'orb-plan': 'orb', candle: 'candles', session: 'sessions', 'draw-asia': 'sessions', 'draw-pdh': 'sessions', size: 'risk', rmath: 'risk', rr: 'risk', ticks: 'candles' };
 export function drillArt(d) {
   if (ART[d.id]) return sceneArt(ART[d.id]);
   const key = d.id.replace('rules-', '');
@@ -376,10 +381,11 @@ export function drillsView(root, params) {
   const list = h('div');
   const render = () => {
     list.replaceChildren();
-    for (const g of ['Mark up', 'Basics', 'Structure', 'Liquidity', 'Zones', 'DTR', 'ORB', 'Risk', 'Rules']) {
+    for (const g of ['Trade it', 'Mark up', 'Basics', 'Structure', 'Liquidity', 'Zones', 'DTR', 'ORB', 'Risk', 'Rules']) {
       const items = DRILLS.filter(d => d.group === g && (level === 'All' || d.level === level)); if (!items.length) continue;
       const avg = Math.round(items.reduce((a, d) => a + mastery(d.id), 0) / items.length);
-      const gh = groupHead(g, `${avg}% mastery`); if (g === 'Mark up') gh.querySelector('h2').textContent = 'Draw it yourself';
+      const gh = groupHead(g, `${avg}% mastery`); const title = { 'Mark up': 'Draw it yourself', Risk: 'Optional quiz: risk math', Rules: 'Optional quiz: rule flashcards' }[g];
+      if (title) gh.querySelector('h2').textContent = title;
       list.append(gh, h('div', { class: 'tile-grid' }, items.map(drillTile)));
     }
   };
@@ -435,9 +441,10 @@ function runner(root, queue, title, place = null, settings = null) {
     stage.className = `drill-stage ${chartEl ? 'with-chart' : ''}`;
     const prompt = h('div', { class: `prompt ${tone(drill.group)}` }, h('span', { class: 'chip' }, q.label || drill.name), h('p', {}, q.prompt));
     stage.replaceChildren(prompt, chartEl || '', tools, panel);
+    stage.classList.toggle('hands', q.kind === 'custom');
     // where this chart sits in the 1 minute data, if there is enough after it to trade
     const moment = () => {
-      if (!q.m1 || !q.bars) return null;
+      if (!q.m1 || !q.bars || q.noTrade) return null;
       const end = q.bars[q.bars.length - 1].t + q.tf * 60;
       let lo = 0, hi = q.m1.length - 1;
       while (lo < hi) { const m = (lo + hi + 1) >> 1; if (q.m1[m].t < end) lo = m; else hi = m - 1; }
@@ -451,16 +458,16 @@ function runner(root, queue, title, place = null, settings = null) {
     if (!place) prompt.querySelector('.chip').after(h('span', { class: 'tier' }, TIERS[tier]));
     const hint = !place && tier < 2 && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
     if (hint) { prompt.append(hint); if (tier === 0 && state.skills[drill.id]?.n) queueMicrotask(() => hint.click()); }
-    const finish = (ok, extra = [], note = '') => {
+    const finish = (ok, extra = [], note = '', after = {}) => {
       stopClocks(); timerBar?.remove();
       if (place) { const id = `${place.key}.${place.steps[n]}`; results[id] = (results[id] || 0) + (ok ? 1 : 0); }
       answered = true; n++; if (ok) { correct++; best = Math.max(best, ++streakNow); } else { streakNow = 0; missed.push({ drill, q }); }
       logRep(drill.id, ok); hint?.remove();
-      if (chart) { chart.placing = false; chart.setTool('cursor'); chart.lines = []; chart.overlays = [...base, ...(q.reveal || []), ...extra]; chart.animate(); }
+      if (chart) { chart.placing = false; chart.onTap = null; chart.setTool('cursor'); chart.lines = after.lines || []; chart.overlays = placeOverlays(chart, [...base, ...(q.reveal || []), ...extra]); chart.animate(); }
       feedback.hidden = false;
       feedback.className = `feedback ${ok ? 'good' : 'bad'}`;
       // verdict, then the one reason, then what to do next
-      feedback.replaceChildren(h('strong', {}, ok ? (streakNow >= 3 ? `Correct, ${streakNow} in a row` : 'Correct') : 'Not quite'), h('p', { class: 'why' }, note || q.explain), note ? h('p', {}, q.explain) : '');
+      feedback.replaceChildren(h('strong', {}, ok ? (streakNow >= 3 ? `Correct, ${streakNow} in a row` : 'Correct') : 'Not quite'), h('p', { class: 'why' }, note || q.explain), note ? h('p', {}, q.explain) : '', after.node || '');
       const m = moment();
       actions.className = 'actions sticky';
       actions.replaceChildren(
@@ -482,7 +489,10 @@ function runner(root, queue, title, place = null, settings = null) {
       if (q.kind.startsWith('tap')) chart.placing = true;
     }
     let timeUp = () => finish(false, [], 'Time ran out.');
-    if (q.kind === 'choice') {
+    if (q.kind === 'custom') {
+      actions.className = 'actions stack';
+      q.mount({ chart, actions, tools, finish });
+    } else if (q.kind === 'choice') {
       actions.className = 'actions stack';
       const right = q.options.find(o => o[0] === q.answer)[1];
       timeUp = () => finish(false, [], `Time ran out. Answer: ${right}`);
@@ -530,7 +540,7 @@ function runner(root, queue, title, place = null, settings = null) {
         finish(g.ok, [], g.note);
       } }, 'Check'));
     } else if (q.kind === 'draw') {
-      chart.magnet = true; chart.drawings.length = 0; chart.setTool(q.tool);
+      chart.magnet = q.magnet ?? true; chart.drawings.length = 0; chart.setTool(q.tool);
       const check = h('button', { class: 'btn primary grow', onclick: () => {
         const d = [...chart.drawings].reverse().find(x => q.tool === 'hline' ? x.type === 'hline' || x.type === 'ray' : x.type === 'rect'); if (!d) return toast(q.tool === 'hline' ? 'Draw a horizontal line first' : 'Draw a box first');
         let ok, note;
@@ -556,7 +566,7 @@ function runner(root, queue, title, place = null, settings = null) {
       chart.onLineDrag = l => { if (answered) return; price = l.price; l.label = fx(l.price); };
       actions.append(check);
     }
-    const secs = !place && +settings?.timer;
+    const secs = !place && q.kind !== 'custom' && +settings?.timer;
     const timerBar = secs ? h('div', { class: 'timer', role: 'timer' }, h('i'), h('span', {}, `${secs}s`)) : null;
     if (timerBar) {
       prompt.append(timerBar);

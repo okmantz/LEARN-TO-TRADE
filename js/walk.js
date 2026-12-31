@@ -6,6 +6,7 @@
 //   { type: 'choice', options: [[value, label]], answer }
 //   { type: 'candle', targets: [{ t, price? }], none? }   tap a candle (`none` = label for "it is not there")
 //   { type: 'price', price, tol }                        tap a price level
+//   { type: 'fib', fib: { o, c, level } }                draw the fib on the leg in one drag
 // plus: phase, tf, ask, how (how to find it), why (shown after), reveal (overlays), rule (id logged),
 // stop (set when this step is where the trade dies, with the reason).
 import { aggregate, etMin } from './data.js';
@@ -88,7 +89,8 @@ function orb(x) {
   const closes = priorCloses(m1, cur), sma = closes.reduce((a, b) => a + b, 0) / (closes.length || 1), y = closes[closes.length - 1];
   const side = y > sma ? 'long' : 'short', long = side === 'long', a = analyzeSide('orb', mk, side), R = rulesOf(a);
   add({
-    phase: 'Side', tf: 15, rule: 'trend', type: 'choice', ask: `Yesterday closed at ${f(y)}. Its 20-day average is ${f(sma)}. Which side may you trade today?`,
+    phase: 'Side', tf: 15, rule: 'trend', type: 'choice', ask: "Compare yesterday's close with its 20-day average. Which side may you trade today?",
+    lines: [{ price: y, label: "Yesterday's close", color: '#6b7a99' }, { price: sma, label: '20-day average', color: '#c98a1b' }],
     how: ['Close above the average: longs only.', 'Close below the average: shorts only.', 'Decide this before 9:30 and do not change it.'],
     options: opts(['long', 'Longs only'], ['short', 'Shorts only'], ['none', 'Nothing today']),
     answer: y > sma ? 'long' : y < sma ? 'short' : 'none', why: `Yesterday closed ${long ? 'above' : 'below'} its average, so only ${long ? 'buys' : 'sells'} are allowed.`,
@@ -138,18 +140,18 @@ function orb(x) {
   })) return done(side, a);
   const edge = long ? or.h : or.l, past = Math.abs(brk.c - edge), half = (or.h - or.l) / 2;
   if (!add({
-    phase: 'Break', tf: 5, rule: 'chase', type: 'choice', ask: `The close is ${f(past)} points past the edge. Half the box is ${f(half)}. Is this chasing?`,
-    how: ['More than half a box past the edge means you are late: skip it.'], overlays: [rbox, focus(brk.t, 'Break')],
+    phase: 'Break', tf: 5, rule: 'chase', type: 'choice', ask: 'The dashed line is half a box past the edge. Did the break close beyond it?',
+    how: ['A close past that line means you are late: skip it.'], overlays: [rbox, focus(brk.t, 'Break')],
+    lines: [{ price: edge + (long ? half : -half), label: 'Chase limit', color: '#c98a1b', dash: true }],
     options: opts(['ok', 'No: within half a box, take it'], ['chase', 'Yes: too far, skip']), answer: past <= half ? 'ok' : 'chase',
     why: `${f(past)} against a limit of ${f(half)}.`, stop: stopIf(R.chase, `Price closed ${f(past)} past the edge, more than half the box. Skip it.`),
   })) return done(side, a);
   if (!a.plan) return done(side, a);
   stopStep(x, a, ['The idea is wrong if price crosses the whole box.', `Put it one tick ${long ? 'below the range low' : 'above the range high'}.`], 'One tick beyond the far side of the range.');
-  const tp = k2 => E.roundTick(a.plan.entry + (long ? 1 : -1) * a.plan.risk * k2, tick);
   add({
-    phase: 'Plan', tf: 5, type: 'choice', ask: `Entry ${f(a.plan.entry)}, stop ${f(a.plan.sl)}. Where is the target?`,
-    how: ['This playbook takes a small target: half the stop distance (0.5R).'],
-    options: [0.5, 1, 2].map(n => [String(n), f(tp(n))]), answer: '0.5', why: `Half of ${f(a.plan.risk)} points from entry. Then leave both orders alone until 4:00 pm.`,
+    phase: 'Plan', tf: 5, type: 'price', ask: 'Your entry and stop are on the chart. Tap your target.',
+    how: ['This playbook takes a small target: half the stop distance (0.5R). Measure to the stop with your eye and go half as far the other way.'],
+    price: a.plan.tp, tol: Math.max(tick * 6, a.plan.risk * .15), reveal: [seg(mk.now, a.plan.tp, 'Target', long ? 'up' : 'down')], why: `${f(a.plan.tp)} is half the risk beyond entry. Then leave both orders alone until 4:00 pm.`,
     lines: [{ price: a.plan.entry, label: 'Entry', color: '#6b7a99' }, { price: a.plan.sl, label: 'Stop', color: '#d4586a' }],
   });
   return done(side, a);
@@ -171,9 +173,9 @@ function roomSteps(x, a, R, what) {
   const noise = /noise/.test(R.room.detail);
   add({
     phase: 'Plan', tf: 15, rule: 'room', type: 'choice',
-    ask: goalLine ? `Stop is ${f(Math.abs(mk.price - (a.plan?.sl ?? mk.price)))} points away, target ${f(Math.abs(goalLine.price - mk.price))}. Is it worth taking?` : 'Is there anything ahead to aim at?',
+    ask: goalLine ? 'Compare the distance to your stop with the distance to your target. Is it worth taking?' : 'Is there anything ahead to aim at?',
     how: ['Reward divided by risk must be at least 1.', 'A stop tighter than normal 1m movement gets hit by noise.'],
-    lines: a.plan ? [{ price: mk.price, label: 'Now', color: '#6b7a99' }, { price: a.plan.sl, label: 'Stop', color: '#d4586a' }] : [],
+    lines: a.plan ? [{ price: mk.price, label: 'Now', color: '#6b7a99' }, { price: a.plan.sl, label: 'Stop', color: '#d4586a' }, ...(goalLine ? [{ price: goalLine.price, label: 'Target', color: '#23a07c' }] : [])] : [],
     reveal: goalLine ? [seg(mk.tf(15, 500)[0].t, goalLine.price, 'Target liquidity')] : [],
     options: opts(['ok', 'Yes: at least 1:1 and the stop is sensible'], ['small', 'No: the reward is smaller than the risk'], ['noise', 'No: the stop is so tight noise will hit it'], ['none', 'No: nothing ahead to aim at']),
     answer: R.room.pass ? 'ok' : !goalLine ? 'none' : noise ? 'noise' : 'small',
@@ -326,13 +328,9 @@ function dtr(x) {
     options: Object.entries(PHASE_WORDS), answer: phase,
     why: `${PHASE_WHY[phase]} The phase is context: it tells you how patient to be, it does not cancel the setup.`,
   });
-  add({ phase: 'H4', tf: 240, rule: 'macro', type: 'choice', ask: `With a ${word} macro, which trades may you take from here?`,
-    how: ['DTR standard trades follow the macro. The zone candle is the same colour as the trade.'],
-    options: opts(['long', 'Buys only, from bullish M30 candles'], ['short', 'Sells only, from bearish M30 candles'], ['both', 'Either, whatever M3 does']), answer: side,
-    why: `${word[0].toUpperCase() + word.slice(1)} macro: ${long ? 'buys' : 'sells'} only.` });
   const m30 = mk.tf(30, 300);
   add({
-    phase: 'Location', tf: 30, type: 'candle', ask: z ? `Tap the big ${word} M30 candle whose midpoint price has come back to.` : `Is price at the midpoint of a big ${word} M30 candle? Tap it if so.`,
+    phase: 'Location', tf: 30, rule: 'macro', type: 'candle', ask: z ? `Tap the big ${word} M30 candle whose midpoint price has come back to.` : `Is price at the midpoint of a big ${word} M30 candle? Tap it if so.`,
     how: [`Scroll back up to five days. Look for a ${long ? 'green' : 'red'} candle with a body much bigger than its neighbours.`, 'Price must have left it and now be back at about the middle of its body.', `It is dead if an M30 candle later closed ${long ? 'below' : 'above'} its open.`],
     none: 'No live M30 level is being revisited', targets: z ? [{ t: z.t }] : [], lines: [{ price: mk.price, label: 'Price now', color: '#6b7a99' }],
     reveal: z ? [focus(z.t, 'Zone candle')] : [], far: true,
@@ -341,9 +339,9 @@ function dtr(x) {
   });
   if (!z) return done(side, a);
   add({
-    phase: 'Location', tf: 30, rule: 'mid', type: 'price', ask: `Tap the body midpoint of that candle. It opened ${f(z.o)} and closed ${f(z.c)}.`,
-    how: ['(Open + close) / 2. Leave the wicks out.'], overlays: [focus(z.t, 'Zone candle')], price: z.mid, tol: Math.max(tick * 4, Math.abs(z.c - z.o) * .12), target: { t: z.t },
-    reveal: [seg(z.t, z.mid, 'M30 midpoint')], why: `(${f(z.o)} + ${f(z.c)}) / 2 = ${f(z.mid)}. This is your area of interest.`,
+    phase: 'Location', tf: 30, rule: 'mid', type: 'price', ask: 'Tap the body midpoint of that candle.',
+    how: ['Find the open and the close, the two ends of the body. Tap half way between them. Leave the wicks out.'], overlays: [focus(z.t, 'Zone candle')], price: z.mid, tol: Math.max(tick * 4, Math.abs(z.c - z.o) * .12), target: { t: z.t },
+    reveal: [seg(z.t, z.mid, 'M30 midpoint')], why: `${f(z.mid)} is half way up the body. This is your area of interest.`,
   });
   const midLine = seg(z.t, z.mid, 'M30 midpoint');
   add({
@@ -353,35 +351,25 @@ function dtr(x) {
     reveal: R.disp.ov.filter(q => q.kind === 'box'), why: leg ? `A body leg from ${f(leg.o)} to ${f(leg.c)}.` : R.disp.detail, stop: leg ? undefined : 'No M3 displacement yet. Wait. No leg, no fib, no order.',
   });
   if (!leg) return done(side, a);
-  add({
-    phase: 'Leg', tf: 3, rule: 'close', type: 'price', ask: 'Draw the fib. First tap where the leg STARTS (the 1.00).',
-    how: [`The ${long ? 'lowest' : 'highest'} candle body where the move began. Body, not wick.`, 'Only measure with closed candles. If the leg extends, the fib moves with it.'],
-    overlays: [midLine], price: leg.o, tol: x.tolOf(3, .5), target: { t: leg.t0 }, reveal: [seg(leg.t0, leg.o, '1.00 leg start', 'ink')], why: `The body leg starts at ${f(leg.o)}.`,
-  });
-  add({
-    phase: 'Leg', tf: 3, type: 'price', ask: 'Now tap where the leg ENDS (the 0.00).',
-    how: [`The ${long ? 'highest' : 'lowest'} candle body the move has reached. Body, not wick.`],
-    overlays: [midLine, seg(leg.t0, leg.o, '1.00 leg start', 'ink')], price: leg.c, tol: x.tolOf(3, .5), target: { t: leg.t1 || leg.t0 },
-    reveal: [seg(leg.t0, leg.c, '0.00 leg end', 'ink'), ...R.disp.ov.filter(q => q.kind === 'box')], why: `The body leg ends at ${f(leg.c)}.`,
-  });
   const level = (leg.o + leg.c) / 2, fib = [seg(leg.t0, leg.o, '1.00', 'ink'), seg(leg.t0, leg.c, '0.00', 'ink')];
   add({
-    phase: 'Entry', tf: 3, type: 'price', ask: 'Tap the level you will watch for a reaction.',
-    how: ['Halfway between the start and the end of the leg: the 0.50. You watch it. You do not rest a blind order there.'], overlays: fib, price: level, tol: Math.max(tick * 6, Math.abs(leg.c - leg.o) * .08),
-    reveal: [seg(leg.t0, level, '0.50 watch')], why: `0.50 of ${f(leg.o)} to ${f(leg.c)} is ${f(level)}.`,
+    phase: 'Leg', tf: 3, rule: 'close', type: 'fib', ask: 'Draw the fib on the leg: drag from where it starts to where it ends.',
+    how: [`Start on the ${long ? 'lowest' : 'highest'} candle body where the move began. End on the ${long ? 'highest' : 'lowest'} body it has reached. Bodies, not wicks.`, 'The 0.50 is drawn for you. That is the level you watch for a reaction: you do not rest a blind order there.', 'Only measure closed candles. If the leg extends, the fib moves with it.'],
+    overlays: [midLine], fib: { o: leg.o, c: leg.c, level }, target: { t: leg.t0 },
+    reveal: [...fib, seg(leg.t0, level, '0.50 watch'), ...R.disp.ov.filter(q => q.kind === 'box')], why: `The body leg runs ${f(leg.o)} to ${f(leg.c)}, so the 0.50 is ${f(level)}.`,
   });
   const half = seg(leg.t0, level, '0.50');
   if (!add({
-    phase: 'Entry', tf: 3, rule: 'retrace', type: 'choice', ask: `The last closed candle is at ${f(mk.price)} and the 0.50 is ${f(level)}. What do you do?`,
+    phase: 'Entry', tf: 3, rule: 'retrace', type: 'choice', ask: 'Look at the newest closed candle and your 0.50. What do you do?',
     how: [`Enter only after price reaches the 0.50 and a completed M3 candle closes back ${long ? 'up' : 'down'}.`, 'No candle, no trade. A touch alone is not a trigger.'],
     overlays: [...fib, half], options: opts(['enter', `${long ? 'Buy' : 'Sell'} now: this close shows the level holding`], ['watch', 'Keep watching: no trigger candle yet'], ['done', 'Leave it: this leg has had its chance']),
     answer: R.retrace.pass ? 'enter' : z.spent ? 'done' : 'watch', why: R.retrace.detail, stop: stopIf(R.retrace),
   })) return done(side, a);
   add({
-    phase: 'Entry', tf: 3, rule: 'valid', type: 'choice', ask: 'What would have cancelled this setup?',
-    how: ['Think about where the idea is proven wrong.'], overlays: [...fib, half],
-    options: opts(['close', `An M3 candle CLOSING ${long ? 'below' : 'above'} the start of the leg`], ['wick', 'A wick touching the start of the leg'], ['half', 'A candle closing past the 0.50']), answer: 'close',
-    why: 'Only a completed close beyond the leg start cancels it. Closing past the 0.50 and reclaiming it is still alive.',
+    phase: 'Entry', tf: 3, rule: 'valid', type: 'price', ask: 'Tap the price that would cancel this setup if an M3 candle CLOSED beyond it.',
+    how: ['Where is the whole idea proven wrong? A wick through it is not enough, and neither is a close past the 0.50.'], overlays: [...fib, half],
+    price: leg.o, tol: Math.max(tick * 6, Math.abs(leg.c - leg.o) * .12), reveal: [seg(leg.t0, leg.o, 'Cancels on a close beyond', long ? 'down' : 'up')],
+    why: 'Only a completed close beyond the start of the leg cancels it. Closing past the 0.50 and reclaiming it is still alive.',
   });
   if (!R.room.pass || !a.plan || !o) {
     add({ phase: 'Plan', tf: 3, rule: 'room', type: 'choice', ask: 'Is there room for a sensible stop beyond the start of the leg?', how: ['The stop must be at least 0.8 of a typical M3 candle range (ATR) away.'], overlays: [...fib, half],
@@ -392,10 +380,10 @@ function dtr(x) {
   stopStep(x, a, [`Just past the WICK where the leg started, two ticks ${long ? 'below' : 'above'} it.`], 'Two ticks past the wick the leg started from.');
   steps[steps.length - 1].rule = R.room.pass ? 'room' : null;
   const lines = [{ price: a.plan.entry, label: 'Entry', color: '#6b7a99' }, { price: a.plan.sl, label: 'Stop', color: '#d4586a' }];
-  const near = E.roundTick(a.plan.entry + (a.plan.tp - a.plan.entry) * .4, tick), far = E.roundTick(a.plan.entry + (a.plan.tp - a.plan.entry) * 2, tick);
   add({
-    phase: 'Plan', tf: 3, type: 'choice', ask: `Entry ${f(a.plan.entry)}, stop ${f(a.plan.sl)}. Where is the target?`, how: ['The nearest M30 swing that has not been traded through: that is where the orders are.', 'With no usable swing in range, twice the risk.'], lines,
-    options: [[near, 'n'], [a.plan.tp, 't'], [far, 'f']].map(([p, v]) => [v, f(p)]), answer: 't', why: `${f(a.plan.tp)}: ${o.tpWhat}, ${a.plan.rr}R.`,
+    phase: 'Plan', tf: 3, type: 'price', ask: `Entry ${f(a.plan.entry)}, stop ${f(a.plan.sl)}. Tap your target.`,
+    how: ['The nearest M30 swing that has not been traded through: that is where the orders are. Switch to the 30m to find it.', 'With no usable swing in range, twice the risk.'], lines, far: true,
+    price: a.plan.tp, tol: Math.max(tick * 8, Math.abs(a.plan.tp - a.plan.entry) * .15), reveal: [seg(mk.now, a.plan.tp, 'Target', long ? 'up' : 'down')], why: `${f(a.plan.tp)}: ${o.tpWhat}, ${a.plan.rr}R.`,
   });
   add({
     phase: 'Plan', tf: 3, type: 'price', ask: `Target is ${f(a.plan.tp)}. Tap the price where you move your stop to entry.`, how: ['Halfway between entry and target.'],

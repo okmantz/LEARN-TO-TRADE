@@ -48,7 +48,7 @@ const DTR = {
     { figs: ['dtr-h4'], miss: ['Judging a candle before it has closed.', 'Using H4 to pick the direction. Macro picks the direction. H4 only says the phase.'], done: 'You can name the phase: delivering, retracing, resuming or unclear.' }),
   mid: L('This is your location. DTR only looks for a trade when price comes back to the middle of the body of a big M30 candle that agrees with your macro.', 'M30',
     ['Scroll back over the last few days.', 'Find a BIG candle that agrees with your macro (green if bullish, red if bearish). It should stand out from the candles around it.', 'Midpoint = (open + close) / 2. Leave the wicks out.', 'Mark that price. Example: open 100, close 120, midpoint 110.', 'Now wait for price to come back to it. It can take hours or days. Until then there is nothing to do.'],
-    { scene: ['midpoint', 0, 1], figs: ['dtr-m30-candles', 'dtr-midpoints', 'dtr-targets'], miss: ['Using high and low instead of open and close.', 'Marking small candles, so the chart fills with lines.', 'Entering just because price arrived. Arriving is not a signal.'], done: 'You can pick the candle and calculate its midpoint.' }),
+    { scene: ['midpoint', 0, 1], figs: ['dtr-m30-candles', 'dtr-midpoints', 'dtr-targets'], miss: ['Using high and low instead of open and close.', 'Marking small candles, so the chart fills with lines.', 'Entering just because price arrived. Arriving is not a signal.'], done: 'You can pick the candle and draw a line at its midpoint.' }),
   disp: L('Price is at your level. Now it has to push away from it with force, in your direction. That push is the displacement.', 'M3',
     ['Drop to the M3 chart once price reaches your M30 midpoint.', 'Look for a run of large bodies, little overlap, moving away from the level your way.', 'It must start at your level. A push somewhere else is not your setup.', 'Slow, overlapping, small candles are not a displacement. Keep waiting.', 'Breaking a previous M3 swing adds confidence but is not required.'],
     { scene: ['dtrbuy', 0, 0], figs: ['dtr-displacement'], miss: ['Entering during the push. Chasing it is the most expensive mistake in DTR.', 'Accepting a weak, overlapping drift as displacement.'], done: 'You can point at the leg, and say where it starts and where it ends.' }),
@@ -59,8 +59,8 @@ const DTR = {
     ['Watch the 0.50. Do not rest a limit order there.', 'Price touches it: that is not the entry yet.', 'Wait for a candle in your direction to CLOSE back on your side of the 0.50 (above for a buy, below for a sell). Enter then.', 'Price closing past the 0.50 and then reclaiming it is still alive.', 'Cancelled: a candle closes beyond the start of the whole leg.', 'Missed: price never comes back to the 0.50, or the rejection candle has already run far from it. Do not chase.'],
     { scene: ['dtrbuy', 2, 3], figs: ['dtr-entries', 'dtr-past-50', 'dtr-invalid'], miss: ['Entering on the touch before the candle closes.', 'Chasing after price has left the 0.50.', 'Holding on to a setup after the leg start was closed through.'], done: 'For any candle you can say: enter, keep waiting, or cancelled.' }),
   risk: L('Before you click, you know where you are wrong, where you get paid, and how big to trade.', 'M3 for the stop, M30 for the target',
-    ['Stop: two ticks past the WICK where the leg started (below for a buy, above for a sell). If price gets there, the displacement has failed.', 'Target: the nearest M30 swing ahead that has not been traded through.', 'Size: money you can afford to lose, divided by (stop distance x point value). Round down.', 'Halfway = (entry + target) / 2. When price gets there, move your stop to your entry.', 'Note: the textbook also shows a tighter stop beyond the completed rejection candle. This app grades the leg start stop, so use that here.'],
-    { scene: ['dtrbuy', 4, 6], figs: ['dtr-halfway'], miss: ['Choosing the size first and the stop second.', 'Moving the stop further away once the trade is on.', 'Forgetting the halfway rule.'], done: 'You can write entry, stop, target, halfway and size before entering.' }),
+    ['Stop: two ticks past the WICK where the leg started (below for a buy, above for a sell). If price gets there, the displacement has failed.', 'Target: the nearest M30 swing ahead that has not been traded through.', 'Size: money you can afford to lose, divided by (stop distance x point value). Round down. The practice shows the contract count for your stop.', 'Halfway = (entry + target) / 2. When price gets there, move your stop to your entry.', 'Note: the textbook also shows a tighter stop beyond the completed rejection candle. This app grades the leg start stop, so use that here.'],
+    { scene: ['dtrbuy', 4, 6], figs: ['dtr-halfway'], miss: ['Choosing the size first and the stop second.', 'Moving the stop further away once the trade is on.', 'Forgetting the halfway rule.'], done: 'You can place the stop and target on a chart and move to breakeven at halfway.' }),
 };
 
 const SHARED = {
@@ -89,7 +89,7 @@ export const LESSONS = {
   m15: { ...SHARED,
     risk: L('Know where you are wrong and where you get paid before you click.', 'M1 and M15',
       ['Stop: just beyond the swing you entered from.', 'Target: the nearest untaken M15 swing or session level. 1:3 is the aim, 1:1 the floor. Under 1:1, pass.', 'Size: money you can lose divided by (stop distance x point value). Round down.', 'Take half off halfway. Move to breakeven after the entry swing breaks.'],
-      { scene: ['risk'], done: 'You can write entry, stop, target and size before entering.' }) },
+      { scene: ['risk'], done: 'You can place the stop and target on a chart and manage the trade.' }) },
   orb: {
     range: L('Every price in this strategy is measured from the opening range box.', '5m',
       ['Wait for 09:45 New York time.', 'Box the highest high and lowest low of 09:30 to 09:45: three 5m candles.', 'The range must be green overall to buy, red overall to sell.'],
@@ -99,18 +99,18 @@ export const LESSONS = {
       { scene: ['orb', 2, 3], done: 'You can say trade or stand down, and why.' }),
     risk: L('The ORB plan is fixed, so there is nothing to decide in the moment.', '5m',
       ['Stop: one tick beyond the other side of the range.', 'Target: half of your risk (0.5R).', 'Set both at once. Flat at 16:00. One trade a day.', 'Size: money you can lose divided by (stop distance x point value). Round down.'],
-      { scene: ['orb', 4, 4], done: 'You can place entry, stop, target and size.' }) },
+      { scene: ['orb', 4, 4], done: 'You can place the stop and target on a chart, then leave them alone.' }) },
   mslsd: { ...SHARED,
     liquidity: L(SHARED.liquidity.does, '15m', SHARED.liquidity.how, SHARED.liquidity),
     ob: L(SHARED.ob.does, '15m, then 1m', SHARED.ob.how, SHARED.ob),
     risk: L('Know where you are wrong and where you get paid before you click.', '1m and 15m',
       ['Stop: just beyond the 1m zone.', 'Target: the previous 15m swing. 1:3 is the aim, 1:1 the floor.', 'Size: money you can lose divided by (stop distance x point value). Round down.', 'Breakeven after a new 5m swing, then trail behind each one.'],
-      { scene: ['mslsd', 4, 6], done: 'You can write entry, stop, target and size before entering.' }) },
+      { scene: ['mslsd', 4, 6], done: 'You can place the stop and target on a chart and manage the trade.' }) },
 };
 
 const END = key => ({
-  rules: L('The whole rule list from memory, before you touch a chart without help.', 'No chart',
-    ['Answer without the lesson open.', 'After any miss, go back to that step of the course and reread it.'], { done: 'You score 80% or better without looking.' }),
+  rules: L('The whole rule list, run on real charts before you trade without help.', 'Real charts',
+    ['Read the chart, then tick only the rules it really meets.', 'Make the call: one missing rule is enough to skip.', 'After a miss, tap the rule to see it drawn on the chart.'], { done: 'You get the call right with no more than one tick wrong.' }),
   guided: L('Every step you learned, in order, on a real chart. The coach asks one question at a time, then you make the call.', key === 'dtr' ? 'H4, M30, M3' : 'Real charts',
     ['Answer each question by tapping the chart or a button.', 'Stuck? Open "How to find it" or tap "Show me".', 'Pass: 4 of your last 5 final calls correct.'], { done: 'You can walk a chart from direction to plan.' }),
   solo: L('Same rules, no coach. Buy, sell or wait, with your own stop and target.', 'Real charts',

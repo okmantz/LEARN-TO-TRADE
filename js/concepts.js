@@ -18,7 +18,7 @@ C('candles', 'Foundations', 'Candles, timeframes and contracts', 'What each cand
   quiz: [['The body of a candle spans', 'open to close', 'high to low', 'close to low'], ['MNQ is worth per point', '$2', '$20', '$5'], ['A 1H candle that has been open for 20 minutes', 'is still forming and can change completely', 'is already a valid signal', 'has a fixed high']] }),
 
 C('risk', 'Foundations', 'Risk, position size and R', 'How many contracts to trade, and how to measure results.',
-  { scene: 'risk', drills: ['size', 'rmath'], yt: '4bv5c2hwNjA' }, {
+  { scene: 'risk', drills: ['plan-m15', 'plan-dtr'], yt: '4bv5c2hwNjA' }, {
   what: `<p><b>Risk</b> is what you lose if your stop is hit. <b>R</b> is that amount used as a unit: risk $200 and make $600, that is +3R; get stopped, that is -1R.</p>
 <p class="note">Contracts = dollar risk ÷ (stop distance in points × dollars per point), rounded <b>down</b>.</p>
 <p>Example: $500 risk, 25 point stop on MNQ. One contract risks 25 × $2 = $50, so you can trade 10.</p>`,
@@ -194,7 +194,7 @@ C('premium', 'Zones', 'Premium, discount and Fibonacci', 'Is price expensive or 
   quiz: [['Above 50% of a range is', 'premium', 'discount', 'equilibrium'], ['In an uptrend you prefer to buy', 'in discount', 'in premium', 'anywhere']] }),
 
 C('manage', 'Strategy tools', 'Managing the trade', 'Breakeven, partials, trailing and leaving it alone.',
-  { drills: ['dtrbe', 'rmath'], strategy: 'dtr' }, {
+  { drills: ['plan-dtr'], strategy: 'dtr' }, {
   what: `<p>Management is every decision between the fill and the exit. The choices are few: leave the stop and target, move the stop to <b>breakeven</b>, take a <b>partial</b>, or <b>trail</b> the stop behind new swings.</p><table><tr><th>Strategy</th><th>Written rule</th></tr><tr><td>ORB</td><td>Leave stop and target alone</td></tr><tr><td>DTR</td><td>Stop to entry halfway to the target</td></tr><tr><td>M15 Pro Trend</td><td>Breakeven after the entry swing breaks, half off halfway to target</td></tr><tr><td>MS-LSD</td><td>Breakeven after a 5m swing, then trail behind each new one</td></tr></table>`,
   why: `<p>Every protection has a price. Moving to breakeven removes losses but also removes winners that dip back first. A partial smooths results and makes the average winner smaller. Decide the rule before entry and follow it, so you can measure whether it helps.</p>`,
   find: ['Before entry, write down the event that lets you move the stop.', 'Wait for that event, not for a feeling.', 'Move the stop only toward safety, never away.', 'Record what would have happened if you had done nothing.'],
@@ -214,7 +214,7 @@ C('orb', 'Strategy tools', 'The opening range', 'The high and low of 09:30 to 09
   quiz: [['A breakout needs', 'a close outside the range', 'a wick outside', 'a gap'], ['The range is', '09:30 to 09:45 ET', 'the previous day', 'the Asian session']] }),
 
 C('midpoint', 'Strategy tools', 'Candle midpoints and the 0.50', 'The two DTR reference levels.',
-  { scene: 'midpoint', drills: ['dtrmid', 'dtr50', 'dtrbe'], setup: 'dtr', strategy: 'dtr' }, {
+  { scene: 'midpoint', drills: ['dtrmid', 'dtr50', 'plan-dtr'], setup: 'dtr', strategy: 'dtr' }, {
   what: `<p>DTR uses two different halfway levels.</p><ul><li><b>M30 body midpoint</b> = (open + close) ÷ 2 of a significant candle. It marks an <i>area of interest</i>.</li><li><b>M3 displacement 0.50</b> = halfway between the body extremes of the displacement leg. It is the <i>execution reference</i>.</li></ul><p>Wicks are excluded from both.</p>`,
   why: `<p>A strong candle shows delivery; returning to its middle offers a location inside that delivery with a defined place to be wrong.</p>`,
   find: ['Pick M30 candles with large bodies and small wicks that agree with your macro.', 'Average each open and close.', 'At that area, wait for an M3 displacement.', 'Draw from body start to body end and mark 0.50.'],
