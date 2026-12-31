@@ -13,6 +13,7 @@ const liquidity = rules => skill('liquidity', 'Find liquidity and sweeps', 'Stop
 const zones = rules => skill('ob', 'Identify order blocks', 'The order block is where you enter. A wrong box means a wrong entry and a wrong stop.', ['Find the big displacement candle that broke a swing and left a gap.', 'Step left: the small cluster just before it is the block, drawn wick to wick.', 'Once price has revisited it, it is no longer fresh.'], concept('ob'), ['ob', 'draw-ob', 'zonestate'], rules, ['zone', 'tap', 'poi']);
 const gaps = rules => skill('fvg', 'Spot fair value gaps', 'M15 Pro Trend can enter from a 1m gap as well as a 1m order block.', ['Three candles: the first and third wicks do not overlap.', 'The box runs from wick to wick across that gap.'], concept('fvg'), ['fvg', 'draw-fvg'], rules);
 // place the stop and target on a real chart and manage the trade; five good reps pass
+const spot = (key, title, why, how) => ({ ...skill('spot', title, why, how, `#/learn/strategy/${key}`, [`spot-${key}`]), need: 8, place: false });
 const risk = (key, mistakes = ['stop-tight', 'stop-wide', 'rr-low', 'room']) => ({ ...skill('risk', 'Place and manage the trade', 'A right read with a wrong stop is still a bad trade.', ['Tap where the idea is proven wrong: that is the stop.', 'Tap the target, then run the trade candle by candle and manage it.'], concept('risk'), [`plan-${key}`], [], mistakes), need: 5, place: false });
 const rulesStep = key => ({ ...skill('rules', 'Run the checklist on real charts', 'Knowing a rule is not the same as seeing it on a chart.', ['Tick only what the chart really shows, then take or skip.', 'After a miss, tap the rule to see it drawn.'], `#/learn/strategy/${key}`, [`audit-${key}`]), need: 5, place: false });
 const finish = key => [
@@ -29,18 +30,21 @@ export const PATHS = {
     skill('mid', 'M30 body midpoints', 'This is the only place DTR looks for a trade.', ['Pick a big M30 candle that agrees with the macro.', 'Midpoint = (open + close) / 2. Wicks are left out.'], concept('midpoint'), ['dtrmid'], ['mid'], ['mid']),
     skill('disp', 'M3 displacement', 'It shows force in your direction at the location.', ['Large bodies, little overlap, moving away from the level.', 'A structure break adds confidence but is not required.'], concept('displacement'), ['tap-displacement'], ['disp'], ['disp']),
     skill('fib', 'Draw the fib', 'The fib gives you the 0.50, the price you wait for.', ['Body extreme to body extreme of the displacement.', 'Keep only 0, 0.50 and 1.'], concept('midpoint'), ['dtr50']),
-    skill('half', 'Enter at the 0.50', 'This is the entry. No rejection close, no trade.', ['Watch the 0.50. Enter on the completed candle that holds it, not with a resting limit.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr-entry'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
+    skill('half', 'Spot the setup and enter', 'The whole sequence on one chart: M30 candle, displacement, 0.50, then act.', ['Find the big M30 candle and its midpoint, then the M3 leg away from it.', 'Enter on the completed candle that holds the 0.50, not with a resting limit.'], concept('midpoint'), ['dtr-entry'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
     { ...risk('dtr', ['stop-tight', 'stop-wide', 'room']), rules: ['room'], title: 'Stop, target and halfway' },
     rulesStep('dtr'), ...finish('dtr')],
   m15: [
     swings, trend(['trend']), breaks(['trigger']), liquidity(['poi']), zones(['poi', 'tap']), gaps([]),
+    spot('m15', 'Spot the setup and enter', 'Recognising the whole sequence live is the job.', ['M15 trend, session sweep or point of interest, 1m break, order block or gap.', 'Buy or sell on the candle that completes it. Otherwise call no trade.']),
     { ...risk('m15'), rules: ['room'] }, rulesStep('m15'), ...finish('m15')],
   orb: [
     skill('range', 'Draw the opening range', 'Every price in this strategy is measured from this box.', ['Highest high and lowest low from 09:30 to 09:45 ET: three 5m candles.', 'Its color must match your side: green to buy, red to sell.'], concept('orb'), ['draw-or'], ['range', 'colour'], ['range', 'colour']),
     skill('break', 'Spot the real breakout', 'Only a close outside counts, and only the first one.', ['Yesterday\u2019s close against its 20-day average gives the only side.', 'Take the first 5m close outside, by 11:00. A wick is nothing.', 'If the first close is the other way, stand down.'], concept('orb'), ['orb-live'], ['trend', 'break', 'chase'], ['trend', 'break', 'chase', 'entry']),
+    spot('orb', 'Spot the setup and enter', 'Recognising the whole sequence live is the job.', ['Right side, right range colour, first 5m close outside.', 'Act on that candle or call no trade.']),
     risk('orb'), rulesStep('orb'), ...finish('orb')],
   mslsd: [
     swings, trend(['trend']), breaks(['choch']), liquidity(['sweep']), zones(['zone', 'tap']),
+    spot('mslsd', 'Spot the setup and enter', 'Recognising the whole sequence live is the job.', ['4H bias, 15m zone, sweep, 1m change of character.', 'Buy or sell on the candle that completes it. Otherwise call no trade.']),
     { ...risk('mslsd'), rules: ['room'] }, rulesStep('mslsd'), ...finish('mslsd')],
 };
 

@@ -5,7 +5,7 @@ import * as E from './engine.js';
 import { priorCloses, pt } from './setups.js';
 import { dtrScene, sample, search, mark, box, seg_, swingsIn, eventsIn, rnd, pick, shuffle, fx, majorAgrees } from './drills.js';
 import { state } from './ui.js';
-import { dtrLive } from './hands.js';
+import { spotSetup } from './spot.js';
 import { h4Phase } from './dtr.js';
 import { cut, areaOverlays, legGlow } from './dtrscene.js';
 
@@ -69,7 +69,7 @@ function macroMark() {
 
 export const NEW_DRILLS = [
   d('dtr-macro', 'DTR', 'Which candles to mark', 'Beginner', async () => macroMark()),
-  d('dtr-entry', 'DTR', 'Pull the trigger live', 'Intermediate', dtrLive),
+  d('dtr-entry', 'DTR', 'DTR: spot the setup, then act', 'Intermediate', () => spotSetup('dtr')),
   d('candle', 'Basics', 'Read a candle', 'Beginner', () => {
     const [key, word] = pick([['o', 'open'], ['h', 'high'], ['l', 'low'], ['c', 'close']]);
     return search([5, 15], 18, bars => {

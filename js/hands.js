@@ -12,8 +12,8 @@ import { playModel, simulate } from './outcome.js';
 import { won } from './fresh.js';
 import { loadBank } from './tradedrill.js';
 import { place } from './tools.js';
-import { dtrScenes, cut, judge, areaOverlays, legGlow, fibOverlays, dtrOutcome } from './dtrscene.js';
 import { noteDecision } from './metrics.js';
+import { spotSetup } from './spot.js';
 
 const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
@@ -218,56 +218,6 @@ async function auditQuestion(key) {
   };
 }
 
-// ---- 3a. DTR: pull the trigger on the right M3 candle ----
-export async function dtrLive() {
-  const want = Math.random() < .65 ? 'valid' : 'invalid';
-  for (let t = 0; t < 60; t++) {
-    const sym = ['NQ', 'ES', 'GC'][rnd(3)], { days } = await D.loadDaily(sym);
-    let day; do { day = days[30 + rnd(days.length - 32)]; } while (day.roll || day.n < 1000);
-    const m1 = await D.loadWindow(sym, day.d, 0), tick = D.SYMBOLS[sym].tick;
-    for (const sc of shuffle(dtrScenes(m1).filter(x => x.kind === want))) {
-      const w = cut(m1, sc, want === 'valid' ? sc.confirm + 5 : sc.invalid + 2);
-      let res = null;
-      if (want === 'valid') { res = dtrOutcome(m1, w, sc, w.confirm, tick); if (!res || !won(res)) continue; } // a correct entry is always a winner
-      return liveDtrQuestion(sym, m1, sc, w, res);
-    }
-  }
-  return fail();
-}
-function liveDtrQuestion(sym, m1, sc, w, res) {
-  const long = sc.side === 'long', d = dec(sym), start = Math.max(20, w.s - 4);
-  return {
-    kind: 'custom', type: 'live', tf: 3, label: `${sym} 3m`, sym, decimals: d, noTrade: true,
-    bars: w.bars.slice(0, start + 1), scene: sc.kind,
-    prompt: `Macro is ${long ? 'bullish' : 'bearish'} and price is working toward your M30 area. Step the candles. ${long ? 'Buy' : 'Sell'} on the exact candle the setup completes, or call it cancelled.`,
-    explain: 'Displacement, retrace to the 0.50, then a completed M3 candle closing back your way. A close through the start of the leg cancels it.',
-    mount({ chart, actions, tools, finish }) {
-      chart.fibSet = [0, .5, 1]; chart.bodySnap = true;
-      // measure the leg yourself if you want the 0.50
-      tools.replaceChildren(h('button', { type: 'button', class: 'btn small', onclick: () => { chart.clearDrawings(); chart.setTool('fib'); } }, 'Draw the fib'));
-      let k = start, done = false;
-      const base = areaOverlays(sc);
-      chart.overlays = base; chart.setBars(w.bars.slice(0, k + 1), 180);
-      const answer = act => {
-        if (done) return; done = true;
-        const g = judge(w, sc.kind, k, act);
-        noteDecision(state, sc.kind !== 'valid', act !== 'enter');
-        const endT = res ? m1[Math.min(m1.length - 1, res.end)].t : 0;
-        const all = D.aggregate(m1, 3), upto = Math.max(w.bars.length, Math.min(w.bars.length + 50, all.findIndex(b => b.t > endT) - w.from));
-        chart.setBars(all.slice(w.from, w.from + upto), 180); chart.resetView(Math.max(50, Math.min(90, upto - w.s + 12)));
-        finish(g.ok, [legGlow(w), ...fibOverlays(w, sc), ...(act === 'end' ? [] : [{ kind: 'focus', i: k, label: 'you' }])], `${g.title}. ${g.why}${res ? ` The confirmed entry finished +${res.r.toFixed(2)}R.` : ''}`,
-          { lines: res ? [line(res.entryPrice, 'Model entry', GREY), line(res.sl, 'Stop', RED), line(res.tp, 'Target', GREEN)] : [] });
-      };
-      const step = () => { if (done) return; if (k >= w.bars.length - 1) return answer('end'); k++; chart.setBars(w.bars.slice(0, k + 1), 180); };
-      actions.replaceChildren(
-        h('button', { type: 'button', class: 'btn primary wide', onclick: step }, 'Next candle'),
-        h('div', { class: 'hands-row' },
-          h('button', { type: 'button', class: 'btn', onclick: () => answer('skip') }, 'Cancelled, stand down'),
-          h('button', { type: 'button', class: `btn grow ${long ? 'buy' : 'sell'}`, onclick: () => answer('enter') }, long ? 'Buy now' : 'Sell now')));
-    },
-  };
-}
-
 // ---- 3b. ORB: run the morning yourself ----
 export async function orbLive() {
   const wantTrade = Math.random() < .65;
@@ -356,4 +306,5 @@ export const HANDS = [
   ...Object.entries(NAMES).map(([key, n]) => d(`plan-${key}`, 'Trade it', `${n}: place and manage the trade`, 'Intermediate', () => planQuestion(key))),
   ...Object.entries(NAMES).map(([key, n]) => d(`audit-${key}`, 'Trade it', `${n}: tick the checklist, take or skip`, 'Intermediate', () => auditQuestion(key))),
   d('orb-live', 'Trade it', 'ORB: run the morning', 'Beginner', orbLive),
+  ...['m15', 'mslsd', 'orb'].map(key => d(`spot-${key}`, 'Trade it', `${NAMES[key]}: spot the setup, then act`, 'Intermediate', () => spotSetup(key))),
 ];

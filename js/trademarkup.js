@@ -60,16 +60,18 @@ function buildDTR(m1, trade, i) {
   const m = trade.meta, long = trade.side > 0, [zt, zo, zc] = m.zone, [t0, t1, o, c, origin] = m.leg;
   const mid = (zo + zc) / 2, level = (o + c) / 2, fill = m1[i + 1]?.t ?? trade.t, n = x => x.toFixed(2);
   const slab = on => ({ kind: 'zone', t: zt, bot: Math.min(zo, zc), top: Math.max(zo, zc), mid, label: 'M30 midpoint', on });
+  const candle = on => ({ kind: 'box', t: zt, t2: zt + 1740, bot: Math.min(zo, zc), top: Math.max(zo, zc), label: 'M30 candle', color: 'accent', on });
   const rule = (id, label, pass, detail, items) => ({ id, label, pass, detail, items });
   const fib = [[1, o, 'ink'], [.5, level, 'accent'], [0, c, 'ink']].map(([f, price, color]) => ({ kind: 'seg', t: t0, price, label: `Fib ${f === .5 ? '0.50' : f}`, color, on: 'entry' }));
   const phase = { delivering: 'actively delivering with the trade', resuming: 'showing a supporting candle after a pullback', retracing: 'retracing against the trade', unclear: 'not clear' }[m.phase] || 'not recorded';
   const how = m.style === 'confirmed' ? `A closed candle held the 0.50 (${n(level)}). Entry ${n(trade.entry)}.` : `Limit at the 0.50 (${n(level)}) filled at ${n(trade.entry)}.`;
   const rules = [
-    rule('mid', 'Price left and came back to the midpoint of a big M30 candle', true, `M30 body ${n(zo)} to ${n(zc)}, midpoint ${n(mid)}. Price came back ${Math.max(1, Math.round((m.tap - zt) / 3600))} hours after the candle opened.`, [slab(30), slab('entry')]),
+    rule('mid', 'Price left and came back to the midpoint of a big M30 candle', true, `M30 body ${n(zo)} to ${n(zc)}, midpoint ${n(mid)}. Price came back ${Math.max(1, Math.round((m.tap - zt) / 3600))} hours after the candle opened.`, [slab(30), slab('entry'), candle(30), candle('entry')]),
     rule('disp', 'M3 displacement away from the midpoint', true, `Body leg ${n(o)} to ${n(c)}.`, [{ kind: 'glow', t: t0, t2: t1, on: 'entry' }, ...fib]),
     rule('close', 'Entry on a closed candle holding the 0.50', true, how, [...fib, { kind: 'arrow', t: fill, price: trade.entry, up: long, color: 'accent', label: '50% entry', on: 'entry' }]),
     rule('valid', 'Stop at the start of the leg', true, `Stop ${n(trade.sl)}. The leg started at ${n(origin)}.`, [{ kind: 'seg', t: t0, price: origin, label: 'Leg start', color: 'down', on: 'entry' }]),
-    rule('room', 'Target at untaken liquidity', true, `Target ${n(trade.tp)}: ${m.tpw || 'twice the risk'}.`, [30, 'entry'].map(on => ({ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target', color: 'accent', on }))),
+    rule('room', m.aplus ? 'Untaken liquidity is at least 2R away' : 'Target at untaken liquidity', true, m.aplus ? `Liquidity at ${n(m.liq)}. The A+ exit is taken at 2R, ${n(trade.tp)}.` : `Target ${n(trade.tp)}: ${m.tpw || 'twice the risk'}.`,
+      [30, 'entry'].flatMap(on => [{ kind: 'seg', t: m.tpT, price: trade.tp, label: 'Target', color: 'accent', on }, ...(m.aplus ? [{ kind: 'seg', t: zt, price: m.liq, label: 'Liquidity', color: 'ink', on }] : [])])),
     rule('h4', 'Context (recorded, never blocks a trade)', true, `H4 was ${phase}. Daily trend ${m.macro > 0 ? 'agreed' : m.macro < 0 ? 'disagreed' : 'was flat'}.`, [slab(240)]),
     ...(m.facts ? TRAITS.map(([id, label, test]) => rule('g-' + id, `${m.grade} check: ${label}`, m.met.includes(id), '', [])) : []),
   ];
@@ -177,8 +179,8 @@ export function buildMarkup(key, m1, trade, tick) {
   marks.push({ kind: 'seg', t: from, t2: trade.tExit, price: stop, color: stop === trade.sl ? 'down' : 'accent', thick: true });
   marks.push({ kind: 'arrow', t: trade.tExit, price: trade.exit, up: !long, color: trade.pts > 0 ? 'up' : 'down', label: exitLabel });
   const levels = [{ key: 'entry', price: trade.entry, label: 'Entry' }, { key: 'sl', price: trade.sl, label: 'Stop' }, { key: 'tp', price: trade.tp, label: 'Target' }];
-  if (key === 'm15') { const be = entrySwingFor(m1, i, side); if (be != null) levels.push({ key: 'be', price: be, label: 'Break-even on close through' }); }
-  const mismatch = !r.valid || !r.plan || Math.abs(r.plan.sl - trade.sl) > tick * 2 || Math.abs(r.plan.tp - trade.tp) > tick * 2;
+  if (key === 'm15' && !trade.meta?.aplus) { const be = entrySwingFor(m1, i, side); if (be != null) levels.push({ key: 'be', price: be, label: 'Break-even on close through' }); }
+  const mismatch = !trade.meta?.aplus && (!r.valid || !r.plan || Math.abs(r.plan.sl - trade.sl) > tick * 2 || Math.abs(r.plan.tp - trade.tp) > tick * 2);
   return { i, side, rules, marks, levels, found, plan: r.plan, valid: r.valid, mismatch };
 }
 

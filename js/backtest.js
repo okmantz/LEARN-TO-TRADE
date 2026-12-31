@@ -10,6 +10,7 @@ import { tradeViewer, toneOf } from './tradepage.js';
 import { exitName } from './trademarkup.js';
 import { GRADES } from './grade.js';
 import { markTools, attachMarks, storedDrawings } from './markbar.js';
+import { loadSetups } from './setupview.js';
 
 const KEYS = ['dtr', 'm15', 'orb', 'mslsd'], SYMS = ['NQ', 'ES', 'GC'], PAGE = 100;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -19,6 +20,7 @@ const tone = v => (v > 0 ? 'up' : v < 0 ? 'down' : '');
 const nice = d => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
 const clock = (t, tz) => { const d = new Date((wall(t) - (tz === 'CT' ? 3600 : 0)) * 1000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} ${tz}`; };
 const RISK = 300; // the fixed dollar risk used to put R into money
+const sets = {}; // 'a' = the A+ library, 'all' = every setup the rules marked
 const kept = {}; // the year and page you were on, so coming back from a trade does not lose your place
 const NOTES = {
   dtr: 'Every time a closed candle held the 0.50 under the DTR rules (a mechanical stand-in for your judgment), at any hour, one position at a time, with the stop to entry at halfway. No trade is removed for a macro reason. Grades count five qualities known at entry: see the DTR rulebook. Every number is the app’s own. The mechanical rules have no proven edge after costs: compare the variants in the test below. Your labels are what test whether your selection adds one.',
@@ -85,21 +87,43 @@ const TABS = [['chart', 'Chart'], ['results', 'Results'], ['list', 'All trades']
 
 function strategy(root, key, wanted, number) {
   const body = h('div', {}, h('div', { class: 'loading' }, 'Loading seven years of trades'));
-  root.append(h('div', { class: `themed sc-${key}` }, head(`${GUIDES[key].name} backtest`, 'Every setup the rules marked valid, winners and losers, each one marked up.', '#/backtest'), body));
+  root.append(h('div', { class: `themed sc-${key}` }, head(`${GUIDES[key].name} backtest`, 'Each setup marked up on its chart, winners and losers.', '#/backtest'), body));
   let viewer = null, map = null, dead = false;
   const destroy = () => { dead = true; viewer?.destroy(); map?.destroy(); };
   (async () => {
     const summary = await get('summary'), best = summary[key]?.best || 'NQ';
     const sym = SYMS.includes(wanted) ? wanted : best;
-    const [json, daily] = await Promise.all([get(`${key}-${sym}`), D.loadDaily(sym)]);
+    // ORB is one strict rule set already, so it has no separate A+ list
+    const set = key === 'orb' ? 'all' : (sets[key] ||= 'a');
+    const lib = key === 'orb' ? null : await loadSetups(key);
+    const [all, daily] = await Promise.all([set === 'all' ? get(`${key}-${sym}`).then(j => ({ ...j, list: rows(j) })) : Promise.resolve({ ...lib, list: lib.trades.filter(t => t.sym === sym).map((t, n) => ({ ...t, n })) }), D.loadDaily(sym)]);
+    const json = all;
     if (dead) return;
-    draw(best, sym, json, daily);
+    draw(best, sym, json, daily, set, lib);
   })().catch(e => { console.error(e); body.replaceChildren(h('p', {}, e.message)); });
 
-  function draw(best, sym, json, daily) {
-    const at = kept[key + sym] ||= { year: 'all', page: 0, size: 'mini', tab: 'chart', n: null };
+  function setBar(set, lib, sym) {
+    if (!lib) return '';
+    const pick = seg([['a', key === 'mslsd' ? 'Textbook setups' : 'A+ setups'], ['all', 'Every setup']], set, v => { sets[key] = v; if (number) location.hash = `#/backtest/${key}/${sym}`; else dispatchEvent(new HashChangeEvent('hashchange')); });
+    if (set === 'all') return h('div', {}, pick);
+    const part = (from, to, list) => { const s = list.filter(t => t.day >= from && t.day < to); return { n: s.length, avg: s.length ? s.reduce((a, t) => a + netR(t, t.sym, 'mini'), 0) / s.length : 0 }; };
+    const row = (label, list) => h('tr', {}, h('td', {}, label), ...[part('2019', '2024', list), part('2024', '2028', list)].map(p => h('td', { class: tone(p.avg) }, p.n ? `${p.avg > 0 ? '+' : ''}${p.avg.toFixed(3)}R (${p.n})` : 'none')));
+    return h('div', {}, pick, h('div', { class: 'card' },
+      h('h3', {}, lib.title), h('p', { class: 'sub' }, 'Average per trade after costs, with the number of trades.'),
+      h('ul', { class: 'plain' }, lib.rules.map(r => h('li', {}, r))),
+      h('p', { class: 'sub' }, lib.exit),
+      h('div', { class: 'bt-scroll' }, h('table', { class: 'bt-table' },
+        h('thead', {}, h('tr', {}, ['Per trade', '2019–23', '2024–26'].map(x => h('th', {}, x)))),
+        h('tbody', {}, row(sym, lib.trades.filter(t => t.sym === sym)), row('All three markets', lib.trades)))),
+      h('p', { class: 'sub' }, { dtr: 'Slightly positive since 2024, but too thin to tell apart from luck. The filters were chosen with 2024–26 partly in view, so only a forward log can confirm them.',
+        m15: 'Positive on 2019–23, about breakeven since 2024. Better than every setup, but no proven edge. Your own selection is what has to add it.',
+        mslsd: 'Positive on 2019–23 and losing since 2024. No filter tried made MS-LSD profitable on recent data. Use these to learn the shape, not to trade money.' }[key])));
+  }
+
+  function draw(best, sym, json, daily, set, lib) {
+    const at = kept[key + sym + set] ||= { year: 'all', page: 0, size: 'mini', tab: 'chart', n: null };
     let { size, year, page, tab } = at;
-    const all = rows(json), graded = () => (key !== 'dtr' || !at.grade || at.grade === 'all' ? all : all.filter(t => t.meta?.grade === at.grade));
+    const all = json.list, graded = () => (key !== 'dtr' || !at.grade || at.grade === 'all' ? all : all.filter(t => t.meta?.grade === at.grade));
     const trades = all, dec = sym === 'GC' ? 1 : 2, tz = state.settings.tz;
     if (number) { tab = 'chart'; at.n = Math.min(trades.length, number) - 1; }
     const dayIdx = daily.index, bars = daily.days.map(d => ({ t: d.t, o: d.o, h: d.h, l: d.l, c: d.c, v: d.v }));
@@ -191,11 +215,11 @@ function strategy(root, key, wanted, number) {
       h('div', { class: 'bt-pick' },
         seg(SYMS.map(s => [s, s === best ? `${s} (best)` : s]), sym, v => (location.hash = `#/backtest/${key}/${v}`)),
         seg([['mini', `1 ${D.SYMBOLS[sym].mini.code}`], ['micro', `1 ${D.SYMBOLS[sym].micro.code}`]], size, v => { size = at.size = v; totals(); paintMap(); viewer.setSize(v); if (tab === 'list') list(); })),
-      gradeBar, tabHost, pane);
+      setBar(set, lib, sym), gradeBar, tabHost, pane);
     totals(); show(tab);
     if (!trades.length) return viewerHost.replaceChildren(h('p', {}, 'No trades.'));
 
-    viewer = tradeViewer(viewerHost, { key, sym, trades, n: current, size, onChange: k => {
+    viewer = tradeViewer(viewerHost, { key, sym, trades, n: Math.min(current, trades.length - 1), size, onChange: k => {
       current = at.n = k; paintMap();
       // the address follows the trade, so it can be shared or reloaded without rebuilding the page
       history.replaceState(null, '', `#/backtest/${key}/${sym}/${k + 1}`);

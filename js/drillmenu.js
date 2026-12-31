@@ -8,6 +8,7 @@ import { takeSkipStats } from './takeskip.js';
 export function drillList(key) {
   const g = GUIDES[key], s = takeSkipStats(key);
   return h('div', { class: 'list' },
+    row(`#/drill/${key === 'dtr' ? 'dtr-entry' : `spot-${key}`}`, 'Spot the setup, then act', 'One chart: step the candles, buy, sell or stand down, then see it all marked up.'),
     row(`#/practice/takeskip/${key}`, 'Take or skip', s.n ? `${s.ok} of ${s.n} right. Mark up, take or skip, manage the trade.` : 'Mark up a real setup, take or skip it, manage the trade.'),
     row(`#/practice/trade/${key}`, 'Trade a chart', 'No proposed trade: buy, sell or wait on your own.'),
     row(`#/guided/${key}`, 'Guided chart', 'The coach walks you through every rule.'),

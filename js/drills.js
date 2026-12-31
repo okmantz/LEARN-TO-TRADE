@@ -339,9 +339,9 @@ export const MIXES = {
   draw: { name: 'Draw only', sub: 'Mark up real charts', icon: 'brush', tone: 'Mark up', ids: () => DRILLS.filter(d => d.group === 'Mark up').map(d => d.id) },
   trade: { name: 'Place trades', sub: 'Stop, target, manage', icon: 'chart', tone: 'Risk', ids: () => ['plan-dtr', 'plan-m15', 'plan-orb', 'plan-mslsd'] },
   dtr: { name: 'DTR', sub: 'H4, M30 and M3', key: 'dtr', tone: 'DTR', ids: () => ['dtr-macro', 'dtr-h4', 'dtrmid', 'tap-displacement', 'dtr50', 'dtr-entry', 'plan-dtr', 'audit-dtr'] },
-  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['label-swing', 'tap-protected', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'plan-m15', 'audit-m15'] },
-  orb: { name: 'ORB', sub: 'Filters, range, break', key: 'orb', tone: 'ORB', ids: () => ['draw-or', 'orb', 'orb-live', 'plan-orb', 'audit-orb'] },
-  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['tap-protected', 'draw-ob', 'draw-sd', 'draw-liq', 'tap-sweep', 'tap-choch', 'ob', 'plan-mslsd', 'audit-mslsd'] },
+  m15: { name: 'M15 Pro Trend', sub: 'Trend, area, trigger', key: 'm15', tone: 'M15 Pro Trend', ids: () => ['spot-m15', 'label-swing', 'tap-protected', 'draw-asia', 'draw-pdh', 'tap-sweep', 'tap-bos', 'tap-choch', 'draw-ob', 'fvg', 'plan-m15', 'audit-m15'] },
+  orb: { name: 'ORB', sub: 'Filters, range, break', key: 'orb', tone: 'ORB', ids: () => ['spot-orb', 'draw-or', 'orb', 'orb-live', 'plan-orb', 'audit-orb'] },
+  mslsd: { name: 'MS-LSD', sub: 'Bias, zone, sweep, turn', key: 'mslsd', tone: 'MS-LSD', ids: () => ['spot-mslsd', 'tap-protected', 'draw-ob', 'draw-sd', 'draw-liq', 'tap-sweep', 'tap-choch', 'ob', 'plan-mslsd', 'audit-mslsd'] },
 };
 const byId = id => DRILLS.find(d => d.id === id);
 const options = () => (state.settings.drill ||= { len: 10, sym: 'any', tf: 'auto', timer: 0, auto: false });
@@ -354,7 +354,7 @@ export function placementView(root, key) {
 }
 
 const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', pullback: 'choch', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
-  fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement', 'dtr-macro': 'midpoint', 'dtr-entry': 'dtrbuy',
+  fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement', 'dtr-macro': 'midpoint', 'dtr-entry': 'dtrbuy', 'spot-m15': 'choch', 'spot-orb': 'orb', 'spot-mslsd': 'ob',
   dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', 'tap-protected': 'trend', 'orb-live': 'orb',
   'plan-dtr': 'dtrbuy', 'plan-m15': 'risk', 'plan-orb': 'orb', 'plan-mslsd': 'risk', 'audit-dtr': 'dtrsell', 'audit-m15': 'choch', 'audit-orb': 'orb', 'audit-mslsd': 'ob', orb: 'orb', 'draw-or': 'orb', 'orb-side': 'orb', 'orb-plan': 'orb', candle: 'candles', session: 'sessions', 'draw-asia': 'sessions', 'draw-pdh': 'sessions', size: 'risk', rmath: 'risk', rr: 'risk', ticks: 'candles' };
 export function drillArt(d) {
@@ -485,7 +485,7 @@ function runner(root, queue, title, place = null, settings = null) {
       chart.overlays = [...base];
       tools.replaceChildren(toolbar(chart));
       chart.setBars(q.bars, q.tf * 60, { reset: true, fit: q.bars.length });
-      requestAnimationFrame(() => { if (chart && !answered) chart.setBars(q.bars, q.tf * 60, { fit: q.bars.length }); });
+      requestAnimationFrame(() => { if (chart && !answered && !q.selfView) chart.setBars(q.bars, q.tf * 60, { fit: q.bars.length }); });
       if (q.kind.startsWith('tap')) chart.placing = true;
     }
     let timeUp = () => finish(false, [], 'Time ran out.');

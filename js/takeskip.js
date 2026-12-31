@@ -12,6 +12,8 @@ import { freshMoment, won } from './fresh.js';
 import { checklistPanel } from './checklist.js';
 import { brushupHtml } from './brushup.js';
 import { CORE } from './path.js';
+import { itemsFor, tfForRule, VIEWS } from './trademarkup.js';
+import { dealSetup, fullOverlays, frameSetup, contextChart, logSheet } from './setupview.js';
 import { placeOrder, stepOrder, moveStop, moveTarget, takeHalf, closeNow, liveR, riskOf } from './broker.js';
 
 const rnd = n => Math.floor(Math.random() * n);
@@ -44,37 +46,31 @@ async function load(k, sym, day, t, macro) {
 }
 const modelWins = m => !!m.a.best.plan && won(playModel(m.key, m.m1, m.cur, m.a.best.side, m.a.best.plan, m.tick, pt));
 
-// The next card: about four in five are valid setups, one in five a near-miss that should be skipped.
+// The next card: about four in five are A+ setups from the library, one in five a near-miss to skip.
 async function deal(key) {
   const k = key === 'mix' ? CORE[rnd(CORE.length)] : key;
-  const bank = (await loadBank())[k];
   const seen = (state.tsSeen ||= {});
-  const cls = Math.random() < .2 && bank.wait.length ? 'wait' : ['long', 'short'].filter(c => bank[c].length)[rnd(2)] || 'long';
-  const id = x => `${k}|${x[0]}|${x[2]}`;
-  const need = cls !== 'wait' && winnersOnly();
-  const tryList = async list => {
-    for (const x of list) { const m = await load(k, ...x); if (!need || modelWins(m)) return m; seen[id(x)] ||= 2; /* a loser: never dealt in winners mode */ }
-    return null;
-  };
-  // stored charts first, then new ones found in the price history, then a repeat
-  let m = await tryList(shuffle(bank[cls].filter(x => !seen[id(x)] || (seen[id(x)] === 2 && !need))));
-  if (!m) {
-    const skip = new Set(Object.keys(seen));
-    for (let t = 0; t < 5 && !m; t++) {
-      const x = await freshMoment(k, cls, skip);
-      if (!x) continue;
-      skip.add(id(x)); m = await tryList([x]);
+  const waits = (await loadBank())[k].wait;
+  if (Math.random() < .2 && waits.length) {
+    const fresh = shuffle(waits.filter(x => !seen[`${k}|${x[0]}|${x[2]}`]));
+    for (const x of fresh.length ? fresh : shuffle([...waits])) {
+      const m = await load(k, ...x);
+      if (m.a.best.valid) continue;
+      seen[`${k}|${m.sym}|${m.t}`] = 1;
+      return m;
     }
   }
-  if (!m) { m = await tryList(shuffle([...bank[cls]])); if (m) toast('New charts of this kind ran out, so this one is a repeat'); }
-  if (!m) throw new Error('Could not find a chart, try again');
-  seen[`${k}|${m.sym}|${m.t}`] = 1;
-  return m;
+  const m = await dealSetup(k, seen, winnersOnly());
+  const rules = m.marks.rules.filter(r => !r.id.startsWith('g-')).map(r => ({ id: r.id, label: r.label, pass: r.pass, detail: r.detail, ov: r.items }));
+  const best = { side: m.side, valid: true, plan: m.plan, rules };
+  // q.marks holds the In/Out arrows, so the library markup is kept under its own name
+  return { ...m, lib: true, setup: m.marks, a: { best, sides: [best] } };
 }
 
 // the proposed trade: the rule engine's plan, or a plain one when a near-miss has no plan to show
 function proposal(m) {
   const best = m.a.best, side = m.macro && m.key === 'dtr' ? m.macro : best.side, long = side === 'long', entry = m.m1[m.cur].c;
+  if (m.lib) return { side: m.side, entry: m.plan.entry, sl: m.plan.sl, tp: m.plan.tp };
   const plan = best.side === side ? best.plan : null;
   if (plan) return { side, entry: E.roundTick(plan.entry, m.tick), sl: E.roundTick(plan.sl, m.tick), tp: E.roundTick(plan.tp, m.tick) };
   const recent = m.m1.slice(Math.max(0, m.cur - 30), m.cur + 1);
@@ -87,7 +83,7 @@ export function takeSkipView(root, params) {
   const wrap = h('div', { class: 'run ts' });
   root.append(wrap);
   let dead = false, q = null, chart = null, timer = null, count = 0, run = { n: 0, ok: 0, r: 0 };
-  let ctx, tfRow, panel, list;
+  let ctx, tfRow, panel, list, ctxChart = null;
 
   const fmt = v => v.toFixed(q.sym === 'GC' ? 1 : 2);
   const bars = to => D.aggregate(q.m1, q.tf, Math.max(0, to - Math.max(3000, q.tf * 600)), to + 1);
@@ -95,7 +91,7 @@ export function takeSkipView(root, params) {
   const stopPlay = () => { clearInterval(timer); timer = null; };
 
   async function next() {
-    stopPlay(); chart?.destroy(); chart = null; q = null;
+    stopPlay(); ctxChart?.destroy(); ctxChart = null; chart?.destroy(); chart = null; q = null;
     wrap.classList.remove('reviewing');
     wrap.replaceChildren(h('div', { class: 'loading' }, 'Finding a real setup'));
     try {
@@ -103,7 +99,7 @@ export function takeSkipView(root, params) {
       if (dead) return;
       count++;
       const p = proposal(m);
-      q = { ...m, tf: SETUPS[m.key].tf, plan: p, order: { ...p }, at: m.cur, stage: 'decide', arm: null, drawings: [], levels: false, struct: false, overlay: null, marks: [], live: null, speed: state.settings.tsSpeed || 1 };
+      q = { ...m, tf: m.key === 'mslsd' || m.key === 'm15' ? 1 : SETUPS[m.key].tf, plan: p, full: false, order: { ...p }, at: m.cur, stage: 'decide', arm: null, drawings: [], levels: false, struct: false, focus: null, marks: [], live: null, speed: state.settings.tsSpeed || 1 };
       build();
     } catch (e) {
       console.error(e);
@@ -115,7 +111,7 @@ export function takeSkipView(root, params) {
     const cfg = SETUPS[q.key], el = h('div', { class: 'chart' });
     panel = h('div', { class: 'panel' });
     ctx = h('p', { class: 'context' });
-    tfRow = h('div', { class: 'tfs' }, [1, 3, 5, 15, 30, 60, 240].map(v => h('button', { type: 'button', class: v === q.tf ? 'on' : '', onclick: e => { q.tf = v; [...tfRow.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); show(false, true); } }, D.TFS.find(x => x[0] === v)[1])));
+    tfRow = h('div', { class: 'tfs' }, [1, 3, 5, 15, 30, 60, 240].map(v => h('button', { type: 'button', 'data-tf': v, class: v === q.tf ? 'on' : '', onclick: e => { q.tf = v; q.focus = null; [...tfRow.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); show(false, true); } }, D.TFS.find(x => x[0] === v)[1])));
     wrap.replaceChildren(h('header', { class: 'subhead' },
       h('a', { class: 'iconbtn', href: key === 'mix' ? '#/practice' : `#/practice/strategy/${key}`, 'aria-label': 'Back' }, icon('back')),
       h('div', { class: 'grow' }, h('div', { class: 'title' }, `${cfg.short}: take or skip`), h('div', { class: 'sub' }, run.n ? `${run.ok} of ${run.n} right, ${r2(run.r)} this run` : `Setup ${count}`)),
@@ -144,8 +140,13 @@ export function takeSkipView(root, params) {
       for (const p of st.swings.slice(-10)) ov.push({ kind: 'mark', i: p.i, pos: p.type === 'H' ? 'above' : 'below', color: 'ink', label: p.label });
     }
     if (q.tf <= 30) ov.push(...sessionMarks(q.m1, q.cur));
-    ov.push(...(q.overlay || []), ...q.marks.filter(x => x.at <= q.at));
-    chart.overlays = place(chart, ov);
+    ov.push(...q.marks.filter(x => x.at <= q.at));
+    // after the call: the whole setup, or the one rule that was tapped
+    let drawn = [];
+    if (q.focus) drawn = place(chart, q.focus);
+    else if (q.full && q.lib) drawn = fullOverlays(chart, { ...q, marks: q.setup }, q.tf, { trade: !q.read.took, levels: false }).overlays;
+    else if (q.full) drawn = place(chart, [...new Map(q.read.shown.rules.flatMap(r => r.ov || []).map(o => [JSON.stringify(o), o])).values()]);
+    chart.overlays = [...place(chart, ov), ...drawn];
     lines(); context();
   }
   function context() {
@@ -156,9 +157,9 @@ export function takeSkipView(root, params) {
   }
   // the three order lines: your plan while deciding, the working order while it runs
   function lines() {
-    const o = q.live, set = o ? { entry: o.entry ?? o.asked, sl: o.sl, tp: o.tp } : q.order;
+    const o = q.live, set = o ? { entry: o.entry ?? o.asked, sl: o.sl, tp: o.tp } : q.stage === 'skipped' ? q.plan : q.order;
     const from = chart.tToIdx(q.m1[q.cur].t), open = q.stage === 'decide' || q.stage === 'live';
-    chart.lines = q.stage === 'skipped' ? [] : ['entry', 'sl', 'tp'].map(k => ({ key: k, price: set[k], from, color: COLOR[k], label: NAME[k], fit: true, drag: open && !(k === 'entry' && o) }));
+    chart.lines = q.stage === 'skipped' && !(q.lib && q.full) ? [] : ['entry', 'sl', 'tp'].map(k => ({ key: k, price: set[k], from, color: COLOR[k], label: NAME[k], fit: true, drag: open && !(k === 'entry' && o) }));
     chart.placing = q.stage === 'decide' && !!q.arm;
     chart.draw();
   }
@@ -214,7 +215,7 @@ export function takeSkipView(root, params) {
     const mk = market(q.m1, q.cur, q.tick), side = q.order.side, mine = analyzeSide(q.key, mk, side);
     const good = q.a.sides.find(s => s.valid && (!q.macro || q.key !== 'dtr' || s.side === q.macro));
     const ok = took ? !!good && side === good.side : !good;
-    const shown = took ? mine : q.a.best;
+    const shown = took && !(q.lib && side === q.side) ? mine : q.a.best;
     q.read = { took, ok, good, shown, side };
     list.reveal(shown.rules);
   }
@@ -261,7 +262,7 @@ export function takeSkipView(root, params) {
           act('step', 'Next candle', () => { q.paused = true; stopPlay(); advance(); }),
           act('end', 'Finish', toEnd),
           seg([[1, '1x'], [4, '4x'], [12, '12x']], q.speed, v => { q.speed = v; state.settings.tsSpeed = v; save(); play(); })),
-        h('p', { class: 'sub' }, `${HINT[q.key] || 'Manage it the way you would live.'} Drag Stop or Target any time.`)));
+        h('p', { class: 'sub' }, `${q.lib && (q.key === 'dtr' || q.key === 'm15') ? 'A+ exit: leave the stop and target where they are.' : HINT[q.key] || 'Manage it the way you would live.'} Drag Stop or Target any time.`)));
     }
     const $ = s => panel.querySelector(s);
     $('.ts-state').textContent = open ? (o.frac < 1 ? 'Open, half off' : 'Open') : `Waiting to fill at ${fmt(o.asked)}`;
@@ -281,7 +282,8 @@ export function takeSkipView(root, params) {
   function record() {
     const { took, ok, good, side } = q.read, o = q.live;
     q.model = null;
-    const plan = q.a.best.plan;
+    const plan = q.lib ? null : q.a.best.plan;
+    if (q.lib) q.model = { result: q.trade.result, r: q.trade.pts / q.trade.risk, end: q.end };
     if (plan) q.model = playModel(q.key, q.m1, q.cur, q.a.best.side, plan, q.tick, pt);
     const rec = { at: Date.now(), key: q.key, sym: q.sym, day: q.day, t: q.t, macro: q.macro, took, side: took ? side : q.plan.side, valid: !!good, ok,
       r: took ? o.r : null, result: took ? o.result : 'skipped', order: took ? { entry: o.asked, sl: o.firstStop, tp: o.tp } : null, proposed: q.plan,
@@ -289,10 +291,23 @@ export function takeSkipView(root, params) {
     q.rec = rec;
     (state.takeSkip ||= []).push(rec);
     if (state.takeSkip.length > SLOTS) state.takeSkip.shift();
-    run.n++; if (ok) run.ok++; if (rec.r !== null) run.r += rec.r;
+    run.n++; if (ok) run.ok++;
+    q.full = true; if (rec.r !== null) run.r += rec.r;
     wrap.querySelector('.subhead .sub').textContent = `${run.ok} of ${run.n} right, ${r2(run.r)} this run`;
     logRep('x-ts-' + q.key, ok);
     save();
+  }
+  const viewTf = () => (VIEWS[q.key].show[q.tf] ? q.tf : SETUPS[q.key].tf);
+  function setTf(v) { q.tf = v; [...tfRow.children].forEach(b => b.classList.toggle('on', +b.dataset.tf === v)); show(false, true); }
+  // show one rule alone, on the timeframe it is easiest to read on
+  function focusRule(rule) {
+    if (q.lib && q.a.best.rules.includes(rule)) {
+      const tf = tfForRule(q.setup, q.key, rule.id, q.tf);
+      if (tf !== q.tf && [1, 3, 5, 15, 30, 60, 240].includes(tf)) setTf(tf);
+      q.focus = itemsFor(q.setup, q.key, viewTf(), rule.id);
+    } else q.focus = rule.ov || [];
+    show();
+    if (!q.focus.length) toast('This rule is about time or risk, nothing to draw');
   }
 
   function review() {
@@ -310,9 +325,12 @@ export function takeSkipView(root, params) {
       : h('p', { class: 'outcome-line' }, model ? `The ${good ? 'playbook' : 'tempting'} ${word(q.a.best.side)} made ${model}.` : 'That order would not have filled.');
     const rulesList = h('ul', { class: 'rules' }, shown.rules.map(x => h('li', { class: x.pass ? 'ok' : 'no' }, h('button', { type: 'button', onclick: e => {
       [...rulesList.querySelectorAll('button')].forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on');
-      q.overlay = x.ov; show();
-      if (!x.ov.length) toast('This rule is about time or risk, nothing to draw');
+      focusRule(x);
     } }, icon(x.pass ? 'check' : 'x', 16), h('span', {}, x.label, x.detail ? h('small', {}, x.detail) : '')))));
+    const logBtn = h('button', { type: 'button', class: 'btn wide', onclick: () => logSheet({ key: q.key, sym: q.sym, m1: q.m1, cur: q.cur, side: took ? side : q.plan.side,
+      levels: took ? { entry: q.live.asked, sl: q.live.firstStop, tp: q.live.tp } : q.plan, drawings: q.drawings, marks: q.lib ? q.setup : null, took,
+      onDone: () => { logBtn.disabled = true; logBtn.textContent = 'Saved to My trades'; } }) }, 'Log to My trades');
+    ctxChart?.destroy(); ctxChart = q.lib ? contextChart({ ...q, marks: q.setup }) : null;
     panel.replaceChildren(
       h('div', { class: `verdict4 ${ok ? 'good' : 'break'}` }, h('strong', {}, ok ? (took ? 'Good take' : 'Good skip') : took ? 'Should have skipped' : 'Should have taken it'), h('p', {}, why)),
       outcome,
@@ -320,8 +338,12 @@ export function takeSkipView(root, params) {
         h('button', { type: 'button', class: 'btn primary grow', onclick: next }, 'Next setup'),
         took ? '' : h('button', { type: 'button', class: 'btn', onclick: watch }, 'Watch it'),
         h('button', { type: 'button', class: 'btn', onclick: more }, 'More candles')),
-      h('h3', {}, `Rules for the ${word(shown.side)}`), h('p', { class: 'sub' }, 'Tap a rule to see it on the chart.'), rulesList,
+      logBtn, ctxChart?.el || '',
+      h('h3', {}, `Rules for the ${word(shown.side)}`), h('p', { class: 'sub' }, 'Everything is drawn on the chart. Tap a rule to see it alone.'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { q.focus = null; [...rulesList.querySelectorAll('button')].forEach(b => b.classList.remove('on')); show(); } }, 'Show everything'), rulesList,
       h('a', { class: 'btn wide', href: `#/learn/concept/${TIPS[q.key]}` }, 'Study this setup'));
+    show();
+    frameSetup(chart, q.lib ? itemsFor(q.setup, q.key, viewTf()) : shown.rules.flatMap(r => r.ov || []));
     panel.scrollTop = 0;
   }
   function more() {
@@ -335,7 +357,7 @@ export function takeSkipView(root, params) {
     stopPlay();
     const end = Math.min(q.m1.length - 1, q.model ? Math.max(q.model.end + q.tf * 4, q.cur + q.tf * 8) : q.cur + q.tf * 30);
     const stride = q.tf * Math.max(1, Math.ceil((end - q.cur) / q.tf / 80));
-    q.at = q.cur; q.overlay = null;
+    q.at = q.cur; q.focus = null; q.full = false;
     const p = q.plan;
     timer = setInterval(() => {
       q.at = Math.min(end, q.at + stride); show();
@@ -354,7 +376,7 @@ export function takeSkipView(root, params) {
     close = sheet('Take or skip', h('div', {},
       h('label', { class: 'field' }, 'Valid setups'),
       seg([[true, 'Winners only'], [false, 'Real outcomes']], winnersOnly(), v => { state.settings.tsWinners = v; save(); toast('Applies from the next setup'); }),
-      h('p', { class: 'sub' }, 'Winners only: every valid setup reached its payoff on the playbook trade, so you learn the pattern. Real outcomes: valid setups win and lose as they did. Win rates seen in winners mode say nothing about a live edge.'),
+      h('p', { class: 'sub' }, 'Valid setups come from the A+ library. Winners only: every one dealt made money, so you learn the pattern. Real outcomes: valid setups win and lose as they did. Win rates seen in winners mode say nothing about a live edge.'),
       h('table', { class: 'table' }, rows),
       h('div', { class: 'actions stack' }, h('button', { type: 'button', class: 'btn primary', onclick: () => { exportReps(); close(); } }, 'Export my reps for Claude'))));
   }
@@ -373,5 +395,5 @@ export function takeSkipView(root, params) {
   };
   addEventListener('keydown', onKey);
   next();
-  return () => { dead = true; stopPlay(); removeEventListener('keydown', onKey); chart?.destroy(); };
+  return () => { dead = true; stopPlay(); removeEventListener('keydown', onKey); ctxChart?.destroy(); chart?.destroy(); };
 }

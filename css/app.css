@@ -1180,3 +1180,7 @@ body:has(.lesson) #dock{display:none}
 .audit-item::before { content: ''; flex: 0 0 18px; height: 18px; margin-top: 2px; border: 2px solid currentColor; border-radius: 5px; opacity: .5; }
 .audit-item[aria-pressed="true"] { border-color: var(--accent); }
 .audit-item[aria-pressed="true"]::before { content: '\2713'; display: grid; place-items: center; opacity: 1; color: var(--accent); border-color: var(--accent); font-weight: 700; line-height: 1; }
+
+/* the second chart under a revealed setup: where the trade comes from */
+.ctx-chart{margin:12px 0}
+.ctx-chart .chart{height:260px;min-height:260px}
