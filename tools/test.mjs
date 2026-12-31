@@ -215,6 +215,12 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
         else if (q.kind === 'tapOne' || q.kind === 'tapMany') ok(q.targets.length && q.targets.every(inside) && !q.targets.some(i => (q.neutral || []).includes(i)), `${at} targets ${q.targets} of ${n}`);
         else if (q.kind === 'tapPrice') ok(Number.isFinite(q.target) && q.tol > 0, `${at} price target`);
         else if (q.kind === 'draw') ok(q.tool === 'fib' ? Math.abs(q.fib.c - q.fib.o) > 0 && Math.abs((q.fib.o + q.fib.c) / 2 - q.fib.level) < 1e-6 : q.tool === 'hline' ? Number.isFinite(q.line) && q.tol > 0 : q.zone.top > q.zone.bot && inside(q.zone.from) && inside(q.zone.to), `${at} draw target`);
+        else if (q.kind === 'custom') {
+          ok(typeof q.mount === 'function' && n > 10 && q.sym, `${at} custom drill`);
+          if (q.type === 'plan') { const k = q.plan.side === 'long' ? 1 : -1; ok((q.plan.entry - q.plan.sl) * k > 0 && (q.plan.tp - q.plan.entry) * k > 0 && q.stopTol > 0 && q.tpTol > 0, `${at} plan levels`); }
+          if (q.type === 'audit') ok(q.rules.length > 2 && q.rules.every(x => x.pass) === q.valid, `${at} checklist disagrees with the call`);
+          if (q.type === 'live') ok(['valid', 'invalid'].includes(q.scene), `${at} live scene`);
+        }
         else ok(false, `${at} unknown kind`);
       }
     }
@@ -226,6 +232,7 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
   const { state } = await imp('ui.js'), P = await imp('path.js');
   for (const k of P.CORE) for (const s of P.PATHS[k]) {
     for (const d of s.drills || []) ok(drills.has(d), `path ${k}.${s.id} -> missing drill ${d}`);
+    ok((s.drills || []).every(d => !['size', 'rmath', 'rr', 'ticks', 'dtrbe'].includes(d) && !d.startsWith('rules-')), `path ${k}.${s.id} is practised on a chart, not with a quiz`);
     if (s.learn?.includes('/concept/')) ok(ids.has(s.learn.split('/').pop()), `path ${k}.${s.id} -> missing lesson`);
   }
   const log = (id, n, good, at = 1000) => (state.skills[id] = { n, ok: good, last: [], log: Array.from({ length: n }, (_, i) => [at + i, i < good ? 1 : 0]) });
@@ -372,7 +379,7 @@ const { buildWalk, PHASES } = await imp('walk.js');
 for (const key of Object.keys(PHASES)) for (const cls of ['long', 'short', 'wait']) for (const [sym, day, t, macro] of bank[key][cls].slice(0, 8)) {
   const m1 = await D.loadWindow(sym, day, 1), w = buildWalk(key, m1, m1.findIndex(b => b.t === t), D.SYMBOLS[sym].tick, macro || null), id = `walk ${key} ${cls} ${sym} ${day}`;
   ok(cls === 'wait' ? !w.valid && !!w.stop : w.valid && w.side === cls, `${id}: verdict disagrees with the bank`);
-  w.steps.forEach((s, i) => ok(PHASES[key].includes(s.phase) && (!s.stop || i === w.steps.length - 1) && (s.type !== 'choice' || s.options.some(o => o[0] === s.answer)) && (s.type !== 'price' || (Number.isFinite(s.price) && s.tol > 0)) && (s.type !== 'candle' || s.targets.length > 0 || !!s.none), `${id}: step ${i} cannot be answered`));
+  w.steps.forEach((s, i) => ok(PHASES[key].includes(s.phase) && (!s.stop || i === w.steps.length - 1) && (s.type !== 'choice' || s.options.some(o => o[0] === s.answer)) && (s.type !== 'price' || (Number.isFinite(s.price) && s.tol > 0)) && (s.type !== 'candle' || s.targets.length > 0 || !!s.none) && (s.type !== 'fib' || (Number.isFinite(s.fib.o) && Number.isFinite(s.fib.c) && Number.isFinite(s.fib.level))), `${id}: step ${i} cannot be answered`));
 }
 // labeling pool, queue, self-agreement, process rubric and desk arithmetic
 {
