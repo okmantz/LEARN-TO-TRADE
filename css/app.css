@@ -1139,3 +1139,32 @@ body.full #view:has(>.label-run){padding-top:calc(env(safe-area-inset-top) + 4px
   .run.ts>.panel,.run.ts.reviewing>.panel{max-height:100%;grid-column:2;grid-row:4/span 2;flex-basis:auto}
   .run.ts>.chart{min-height:260px}
 }
+
+/* course: phases, one lesson per step */
+.phase-bar{list-style:none;display:flex;gap:4px;margin:10px 0 16px;padding:0}
+.phase-bar li{flex:1;min-width:0;border-top:4px solid var(--surface2);padding-top:5px;font-size:10.5px;line-height:1.2;color:var(--muted);text-align:center}
+.phase-bar li.done{border-color:var(--up)}
+.phase-bar li.on{border-color:var(--accent);color:var(--text);font-weight:700}
+@media (max-width:520px){.phase-bar li span{visibility:hidden;display:block;height:0}.phase-bar{margin-bottom:12px}}
+.lesson-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.lesson-top a{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.lesson h1{font-size:28px;line-height:1.15;margin:0 0 8px}
+.lesson .lead{font-size:16px;line-height:1.55}
+.chart-chip{display:inline-block;margin:8px 0 0;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px}
+.do-list{list-style:none;counter-reset:do;margin:0;padding:0;display:grid;gap:8px}
+.do-list li{counter-increment:do;display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-size:15px;line-height:1.5}
+.do-list li::before{content:counter(do);flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font:700 12px Inter,sans-serif}
+.lesson .coach{margin:18px 0}
+.practice-card .list{margin-top:10px}
+.up-next{margin:18px 0 8px;font-size:14px;color:var(--muted)}
+.up-next b{color:var(--text)}
+.step-nav{display:flex;gap:8px;position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));padding:8px 0;background:var(--bg);z-index:5}
+.step-nav .btn{min-height:52px}
+.step-nav .grow{flex:1}
+@media (min-width:900px){.step-nav{bottom:0}}
+.phase-group{margin-top:20px}
+.phase-title{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.phase-title h3{margin:0;font-size:17px}
+.phase-title small{color:var(--muted)}
+.phase-group>.sub{margin:2px 0 6px}
+body:has(.lesson) #dock{display:none}

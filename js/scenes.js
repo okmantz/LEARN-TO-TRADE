@@ -27,16 +27,16 @@ const orbC = k('100,103,99,102 102,106,101,104 104,105,100,101 101,104,100.5,103
 const dtrSellC = k('120,120.5,111,112 112,112.5,105.5,106 106,106.5,99.5,100 100,106.5,99.5,106 106,111,105.5,110 110,111.5,107.5,108 108,108.5,102.5,103 103,104,99.5,100 100,101,93.5,94');
 const dtrBuyC = k('100,109,99.5,108 108,114.5,107.5,114 114,120.5,113.5,120 120,120.5,113.5,114 114,114.5,109,110 110,112.5,108.5,112 112,117.5,111.5,117 117,120.5,116,120 120,126.5,119,126');
 const dtrSteps = long => {
-  const s = long ? { o: 100, c: 120, tp: 126, sl: 108, en: 112, be: 119, way: 'bullish', act: 'Buy', ext: 'low', side: 'above', opp: 'up' } : { o: 120, c: 100, tp: 94, sl: 112, en: 108, be: 101, way: 'bearish', act: 'Sell', ext: 'high', side: 'below', opp: 'down' };
+  const s = long ? { o: 100, c: 120, tp: 126, sl: 99, en: 112, be: 119, way: 'bullish', act: 'Buy', ext: 'low', side: 'above', opp: 'up' } : { o: 120, c: 100, tp: 94, sl: 121, en: 108, be: 101, way: 'bearish', act: 'Sell', ext: 'high', side: 'below', opp: 'down' };
   const mid = seg(0, 110, 'M30 midpoint 110', long ? 'up' : 'down'), leg = [seg(0, s.o, '1.00 (leg start)'), seg(0, s.c, '0.00 (leg end)'), seg(0, 110, '0.50 = 110', 'accent')];
   return [
     S(3, `Macro is ${s.way} and price reached your M30 area. The M3 displaces with large bodies from ${s.o} to ${s.c}.`, [box(0, 100, 120, 'Displacement', 'accent', 2)]),
     S(3, 'Fib the leg body to body. Only 0, 0.50 and 1. The 0.50 is 110. Do not rest an order. Watch.', leg),
     S(5, `Price retraces to 110. Touching it is not the entry. This is the pullback you were waiting for.`, [...leg, focus(4, 'touch')]),
     S(6, `A ${s.way} candle CLOSES back ${s.side} 0.50 at ${s.en}. That is the rejection. ${s.act} the next candle.`, [...leg, focus(5, 'rejection')]),
-    S(6, `Stop ${long ? 'below' : 'above'} the completed candle ${s.ext} at ${s.sl}. Target the opposing liquidity at ${s.tp}.`, [seg(5, s.en, `Entry ${s.en}`, 'accent'), seg(5, s.sl, `Stop ${s.sl}`, 'down'), seg(5, s.tp, `Target ${s.tp}`, 'up')]),
+    S(6, `Stop just past the wick where the leg started: ${long ? 'below' : 'above'} the ${s.ext} at ${s.sl}. Target the opposing liquidity at ${s.tp}.`, [seg(5, s.en, `Entry ${s.en}`, 'accent'), seg(5, s.sl, `Stop ${s.sl}`, 'down'), seg(5, s.tp, `Target ${s.tp}`, 'up')]),
     S(8, `Halfway = (entry + target) / 2 = ${s.be}. When price gets there, move the stop to entry ${s.en}.`, [seg(5, s.en, 'Stop now at entry', 'down'), seg(5, s.be, `Halfway ${s.be}`, 'ink'), seg(5, s.tp, `Target ${s.tp}`, 'up')]),
-    S(9, `Target hit. Risk 4, reward 14: +3.5R. Sequence: macro, M30 place, M3 displacement, 0.50, close, manage.`, [seg(5, s.tp, 'Target hit', 'up')]),
+    S(9, `Target hit. Risk 13, reward 14: about +1.1R. Sequence: macro, M30 level, M3 displacement, 0.50, close, manage.`, [seg(5, s.tp, 'Target hit', 'up')]),
   ];
 };
 // MS-LSD confirmation entry (playbook p.11) on one illustrative chart.

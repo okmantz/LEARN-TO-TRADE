@@ -4,8 +4,10 @@ import { Chart } from './chart.js';
 import { SCENES } from './scenes.js';
 
 const TF = 900, T0 = 1700000000;
-export function player(id) {
-  const sc = SCENES[id]; if (!sc) return { el: h('div'), destroy() {} };
+// `first` and `last` show only that part of a lesson, for course pages that teach one piece of it.
+export function player(id, first = 0, last) {
+  const full = SCENES[id]; if (!full) return { el: h('div'), destroy() {} };
+  const sc = { ...full, steps: full.steps.slice(first, last === undefined ? undefined : last + 1) };
   const bars = sc.candles.map(([o, hi, l, c], i) => ({ t: T0 + i * TF, o, h: hi, l, c, v: 0 }));
   const lo = Math.min(...bars.map(b => b.l)), hi = Math.max(...bars.map(b => b.h));
   const extra = sc.steps.flatMap(s => s.ov).filter(o => o.price !== undefined || o.top !== undefined);

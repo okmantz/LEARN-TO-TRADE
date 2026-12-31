@@ -145,7 +145,7 @@ function guidePage(root, key, sub) {
     body.append(h('a', { class: 'btn wide', href: `#/lost/${key}` }, 'See a correct read that lost'));
     body.append(h('h2', { class: 'section' }, 'More practice'), h('a', { class: 'btn wide', href: `#/replay/strategy/${key}` }, 'Replay a session'), h('a', { class: 'btn wide', href: `#/drill/rules-${key}` }, 'Rule flashcards'));
   };
-  root.append(head(g.name, g.tagline, '#/learn/strategies'), drillButtons(key), flowRail(key, tab === 'decide' ? 2 : 1), h('a', { class: 'btn wide bt-link', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest, 2019 to 2026'), seg(tabs, tab, v => { tab = v; show(); }), body);
+  root.append(head(g.name, g.tagline, '#/learn/strategies'), drillButtons(key), h('a', { class: 'btn primary wide', href: `#/course/${key}` }, 'Learn it step by step'), flowRail(key, tab === 'decide' ? 2 : 1), h('a', { class: 'btn wide bt-link', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest, 2019 to 2026'), seg(tabs, tab, v => { tab = v; show(); }), body);
   show();
   return () => cleanup.forEach(x => x.destroy());
 }

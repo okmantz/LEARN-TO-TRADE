@@ -21,7 +21,16 @@ export function home(root) {
   root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${days} day streak, ${d.drill} of ${goal} reps today`))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
 
-  // 1. drill now
+  // 1. your course: where you are and one button
+  if (st) {
+    root.append(h('h2', { class: 'section' }, `Your ${GUIDES[key].name} course`), h('div', { class: `themed sc-${key}` }, nextCard(st)),
+      h('details', { class: 'fold' }, h('summary', {}, h('span', {}, 'All steps'), h('small', {}, `${st.done} of ${st.total} done`)), stepList(st), h('a', { class: 'btn wide', href: '#/start' }, 'Switch strategy')));
+  } else {
+    root.append(h('h2', { class: 'section' }, 'Pick your course'), h('div', { class: 'list' },
+      row('#/welcome', 'Find my starting point', 'A one minute check'), row('#/start', 'Choose a strategy', 'ORB has the shortest rule list')));
+  }
+
+  // 2. drill now
   let pick = CORE.includes(state.settings.drillKey) ? state.settings.drillKey : key || 'orb';
   const drill = h('div', { class: 'card drill-now' });
   const paintDrill = () => drill.replaceChildren(
@@ -30,15 +39,6 @@ export function home(root) {
     h('div', { class: 'two-up' }, h('a', { class: 'btn', href: `#/practice/trade/${pick}` }, 'Trade a chart'), h('a', { class: 'btn', href: `#/practice/strategy/${pick}` }, 'All drills')));
   paintDrill();
   root.append(h('h2', { class: 'section' }, 'Drill now'), drill);
-
-  // 2. the one next step, with the full path folded away
-  if (st) {
-    root.append(h('h2', { class: 'section' }, `Your ${GUIDES[key].name} path`), h('div', { class: `themed sc-${key}` }, nextCard(st)),
-      h('details', { class: 'fold' }, h('summary', {}, h('span', {}, 'All steps'), h('small', {}, `${st.done} of ${st.total} done`)), stepList(st), h('a', { class: 'btn wide', href: '#/start' }, 'Switch strategy')));
-  } else {
-    root.append(h('h2', { class: 'section' }, 'Pick your path'), h('div', { class: 'list' },
-      row('#/welcome', 'Find my starting point', 'A one minute check'), row('#/start', 'Choose a strategy', 'ORB has the shortest rule list')));
-  }
 
   // 3. today
   const due = dueItems(state).length, routineDone = !!state.routine?.[today()], rs = routineStreak();

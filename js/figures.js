@@ -57,8 +57,7 @@ function zoom(src, caption) {
   addEventListener('hashchange', () => box.remove(), { once: true });
   document.body.append(box);
 }
-export function figures(id) {
-  const items = MAP[id];
-  if (!items?.length) return '';
+export function figureList(items) {
   return h('div', { class: 'figs' }, items.map(n => h('figure', {}, h('button', { 'aria-label': `Enlarge: ${F[n]}`, onclick: () => zoom(`docs/figures/${n}.webp`, F[n]) }, h('img', { src: `docs/figures/${n}.webp`, loading: 'lazy', alt: F[n] })), h('figcaption', {}, F[n]))));
 }
+export const figures = id => (MAP[id]?.length ? figureList(MAP[id]) : '');

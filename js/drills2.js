@@ -39,14 +39,67 @@ async function openingRange(after) {
 async function legDrill(want) {
   const { sc, meta } = await dtrScene(want);
   const w = cut(meta.m1, sc, want === 'valid' ? sc.confirm : sc.invalid + 1), up = sc.side === 'long';
-  return { ...meta, bars: w.bars, kind: 'choice', prompt: `4H macro is ${up ? 'bullish' : 'bearish'}. The glowing M3 leg launched from your M30 area and price came back to it. Is the setup still valid?`,
+  return { ...meta, bars: w.bars, kind: 'choice', prompt: `Macro is ${up ? 'bullish' : 'bearish'}. The glowing M3 leg launched from your M30 area and price came back to it. Is the setup still valid?`,
     overlays: [...areaOverlays(sc), legGlow(w), seg_(w.s, undefined, sc.o, 'ink', 'Leg start')],
     options: [['valid', 'Still valid'], ['invalid', 'Invalid: closed through']], answer: want, reveal: [seg_(w.s, undefined, sc.level, 'accent', '0.50'), ...(want === 'invalid' ? [{ kind: 'focus', i: w.invalid }] : [])],
     explain: want === 'valid' ? 'No candle closed beyond the start of the leg. Price retraced to the 0.50 and a candle closed back with the macro.' : 'A candle closed beyond the start of the whole displacement. The setup is dead until a new leg forms.' };
 }
 
 const d = (id, group, name, level, make) => ({ id, group, name, level, make });
+
+// Macro step: which M30 candles are worth a midpoint? Only clear cases are asked.
+function macroMark() {
+  const bull = Math.random() < .5, want = pick(['mark', 'mark', 'colour', 'small']);
+  return search([30], 24, bars => {
+    const a = E.atr(bars), fit = bars.map((b, i) => i).filter(i => {
+      if (i < 12) return false;
+      const b = bars[i], body = Math.abs(b.c - b.o), up = b.c > b.o;
+      const usual = bars.slice(i - 12, i).reduce((n, x) => n + Math.abs(x.c - x.o), 0) / 12;
+      if (want === 'small') return body > 0 && up === bull && body < .5 * usual && body < .35 * a[i];
+      return body > 2 * usual && body > 1.1 * a[i] && body > .6 * (b.h - b.l) && up === (want === 'mark' ? bull : !bull);
+    });
+    if (!fit.length) return null;
+    const i = pick(fit), b = bars[i], way = bull ? 'bullish' : 'bearish', colour = b.c > b.o ? 'green' : 'red';
+    return { bars: bars.slice(0, i + 1), kind: 'choice', label: 'Macro and M30', prompt: `Your macro is ${way}. Do you mark the midpoint of the highlighted M30 candle?`, overlays: [{ kind: 'focus', i }],
+      options: [['mark', 'Yes, mark it'], ['colour', 'No: wrong colour for my macro'], ['small', 'No: too small to matter']], answer: want,
+      reveal: want === 'mark' ? [seg_(i - 6, undefined, E.midpoint(b), 'accent', `Midpoint ${fx(E.midpoint(b))}`)] : [],
+      explain: want === 'mark' ? `A big ${colour} candle agrees with a ${way} macro, so its body midpoint is an area to watch.` : want === 'colour' ? `It is big, but it is ${colour}. With a ${way} macro you only mark ${bull ? 'green' : 'red'} candles.` : 'Its body is tiny next to the candles around it. Only candles that stand out carry an area.' };
+  }, 240);
+}
+
+// Entry step: enter, keep waiting, or cancelled? Read off real sequences.
+async function entryDrill() {
+  const want = pick(['enter', 'enter', 'wait', 'wait', 'cancel']);
+  for (let t = 0; t < 30; t++) {
+    const { sc, meta } = await dtrScene(want === 'cancel' ? 'invalid' : 'valid'), k = sc.side === 'long' ? 1 : -1;
+    const all = cut(meta.m1, sc, sc.e + 40);
+    let to = sc.confirm, why = '';
+    if (want === 'enter') why = 'Price reached the 0.50 and this candle closed back with the macro, still close to it. That is the confirmed entry.';
+    if (want === 'cancel') { to = sc.invalid; why = 'This candle closed beyond the start of the whole leg. The setup is cancelled.'; }
+    if (want === 'wait') {
+      const cand = [];
+      for (let j = sc.e + 1; j < sc.confirm; j++) {
+        if (j < sc.touch) cand.push([j, 'Price has not come back to the 0.50 yet. Nothing to do.']);
+        else {
+          const q = all.bars[j - all.from];
+          if ((q.c - q.o) * k <= 0 || (q.c - sc.level) * k < 0) cand.push([j, 'Price is at the 0.50, but no candle has closed back your way yet. A touch is not an entry.']);
+        }
+      }
+      if (!cand.length) continue;
+      [to, why] = pick(cand);
+    }
+    const w = cut(meta.m1, sc, to), up = k > 0;
+    return { ...meta, bars: w.bars, kind: 'choice', label: 'Enter at the 0.50', prompt: `Macro is ${up ? 'bullish' : 'bearish'}. The newest candle has just closed. What do you do?`,
+      overlays: [...areaOverlays(sc), legGlow(w), seg_(w.s, undefined, sc.level, 'accent', '0.50'), seg_(w.s, undefined, sc.o, 'ink', 'Leg start')],
+      options: [['enter', `Enter: ${up ? 'buy' : 'sell'} now`], ['wait', 'Keep waiting'], ['cancel', 'Cancelled: stand down']], answer: want,
+      reveal: [{ kind: 'focus', i: w.bars.length - 1 }], explain: why };
+  }
+  return none();
+}
+
 export const NEW_DRILLS = [
+  d('dtr-macro', 'DTR', 'Which candles to mark', 'Beginner', async () => macroMark()),
+  d('dtr-entry', 'DTR', 'Enter, wait or cancelled', 'Intermediate', entryDrill),
   d('candle', 'Basics', 'Read a candle', 'Beginner', () => {
     const [key, word] = pick([['o', 'open'], ['h', 'high'], ['l', 'low'], ['c', 'close']]);
     return search([5, 15], 18, bars => {

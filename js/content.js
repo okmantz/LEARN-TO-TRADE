@@ -11,7 +11,7 @@ export const CARDS = {
     ['Price never retraces to your 0.50. What now?', 'Do not chase, wait for a new setup', 'Enter at market', 'Double the size next time', 'Move the fib'],
     ['The whole displacement is closed through. What now?', 'The setup is invalid until fresh confirmation', 'Add to the position', 'Widen the stop', 'Enter the same direction immediately'],
     ['Which entry should a newer trader learn first?', 'Confirmed: wait for rejection closes', 'Direct: enter on the touch', 'Counter macro', 'Market order on displacement'],
-    ['Where does the DTR stop go?', 'Beyond the completed candle extreme', 'A fixed 10 points', 'At the 0.50 level', 'No stop with a macro bias'],
+    ['Where does the DTR stop go?', 'Two ticks past the wick where the leg started', 'A fixed 10 points', 'At the 0.50 level', 'No stop with a macro bias'],
     ['A lower timeframe moves against your macro. What is it usually?', 'The retracement you are waiting for', 'A reason to flip direction', 'A guaranteed loss', 'Proof the macro is wrong'],
     ['A candle closes back through the 0.50 after passing it. The setup', 'can renew', 'is automatically dead', 'needs double size', 'becomes counter macro'],
     ['Which of these is required, not judgment?', 'M30 body midpoints', 'Entry style', 'Target choice', 'Position size'],

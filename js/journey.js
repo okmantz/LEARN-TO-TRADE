@@ -4,7 +4,10 @@ import { GUIDES } from './guides.js';
 import { strategyCard } from './cards.js';
 import { DRILLS } from './drills.js';
 import { decideView } from './practice.js';
-import { CORE, PATHS, pathKey, choosePath, status, reason, goal, action } from './path.js';
+import { CORE, PATHS, pathKey, choosePath, status, reason, goal, action, stepHref } from './path.js';
+import { COURSE, lesson, phaseOf } from './course.js';
+import { player } from './anim.js';
+import { figureList } from './figures.js';
 
 const ABOUT = {
   dtr: ['Macro, then an M30 level, then an M3 entry you judge at the 0.50.', 'Good if you follow the news and like one clean sequence.'],
@@ -20,7 +23,7 @@ export function startView(root) {
   const level = k => {
     choosePath(k);
     box.replaceChildren(head(`${GUIDES[k].name}: where are you now?`, 'This sets where your path starts.', '#/start'),
-      h('button', { class: 'card pick', onclick: () => { state.path.placement = clear(k); save(); location.hash = '#/'; } }, h('h3', {}, 'I am new to this'), h('p', {}, 'Start at step 1 and build up.')),
+      h('button', { class: 'card pick', onclick: () => { state.path.placement = clear(k); save(); location.hash = stepHref(k, status(k).current); } }, h('h3', {}, 'I am new to this'), h('p', {}, 'Start at step 1 and build up.')),
       h('a', { class: 'card pick', href: `#/placement/${k}` }, h('h3', {}, 'I know some of it'), h('p', {}, 'Take a short check. Steps you already know are marked done, and weak ones come first.')),
       h('a', { class: 'card pick', href: `#/guided/${k}` }, h('h3', {}, 'Show me a full trade first'), h('p', {}, 'Walk one real chart with the coach, then come back to your path.')));
     window.scrollTo(0, 0);
@@ -29,36 +32,82 @@ export function startView(root) {
   root.append(box); pick();
 }
 
-const stepRow = (key, s, cur) => h('a', { class: `step-row ${s.done ? 'done' : ''} ${s.i === cur ? 'now' : ''} ${s.flag ? 'flag' : ''}`, href: `#/step/${key}/${s.id}` },
+const stateOf = (s, cur) => s.flag ? 'Needs another look' : s.done ? (s.placed && !s.pr.n ? 'Passed in your placement check' : 'Passed') : s.i === cur ? 'You are here' : goal(s);
+const stepRow = (key, s, cur, here) => h('a', { class: `step-row ${s.done ? 'done' : ''} ${s.i === cur ? 'now' : ''} ${s.flag ? 'flag' : ''}`, href: stepHref(key, s), 'aria-current': s.i === here ? 'page' : false },
   h('span', { class: 'dot' }, s.done ? icon('check', 15) : String(s.i + 1)),
-  h('div', { class: 'grow' }, h('div', { class: 'title' }, s.title), h('div', { class: 'sub' }, s.flag ? 'Needs another look' : s.done ? (s.placed && !s.pr.n ? 'Passed in your placement check' : 'Done') : s.i === cur ? 'You are here' : goal(s))),
+  h('div', { class: 'grow' }, h('div', { class: 'title' }, s.title), h('div', { class: 'sub' }, stateOf(s, cur))),
   h('span', { class: 'chev' }, icon('next', 16)));
 
-// the card at the top of Home: one thing to do next
-export function nextCard(st) {
-  const s = st.current, [label, href] = action(st.key, s);
-  return h('div', { class: 'next-card' },
-    h('span', { class: 'eyebrow' }, st.complete ? 'Path complete. Keep sharp.' : `Your next step, ${s.i + 1} of ${st.total}`),
-    h('h2', {}, s.title), h('p', {}, reason(st)),
-    h('div', { class: 'progress' }, h('i', { style: `width:${Math.round(s.pr.ratio * 100)}%` })), h('p', { class: 'sub' }, goal(s)),
-    h('a', { class: 'btn primary wide', href }, label), h('a', { class: 'btn quiet wide', href: `#/step/${st.key}/${s.id}` }, 'What this step involves'));
+// every step, under the phase it belongs to
+export const stepList = st => h('div', { class: 'steps' }, COURSE[st.key].map(([name, about, ids], p) => {
+  const steps = ids.map(id => st.steps.find(s => s.id === id)).filter(Boolean), done = steps.filter(s => s.done).length;
+  return h('section', { class: 'phase-group' }, h('div', { class: 'phase-title' }, h('h3', {}, `Phase ${p + 1}. ${name}`), h('small', {}, `${done} of ${steps.length}`)),
+    h('p', { class: 'sub' }, about), steps.map(s => stepRow(st.key, s, st.current.i)));
+}));
+
+// one bar per phase: passed, the one you are in, still to come
+function phaseBar(st, s) {
+  const at = phaseOf(st.key, s.id);
+  return h('ol', { class: 'phase-bar', 'aria-label': 'Course phases' }, COURSE[st.key].map(([name, , ids], p) =>
+    h('li', { class: `${p === at ? 'on' : ''} ${ids.every(id => st.steps.find(x => x.id === id)?.done) ? 'done' : ''}`, 'aria-current': p === at ? 'step' : false }, h('span', {}, name))));
 }
-export const stepList = st => h('div', { class: 'steps' }, st.steps.map(s => stepRow(st.key, s, st.current.i)));
+
+// the card at the top of Home: where you are, and one button
+export function nextCard(st) {
+  const s = st.current, at = phaseOf(st.key, s.id);
+  return h('div', { class: 'next-card' },
+    h('span', { class: 'eyebrow' }, st.complete ? 'Course complete. Keep sharp.' : `Step ${s.i + 1} of ${st.total}, phase: ${COURSE[st.key][at][0]}`),
+    h('h2', {}, s.title), h('p', {}, reason(st)),
+    phaseBar(st, s),
+    h('a', { class: 'btn primary wide', href: stepHref(st.key, s) }, st.done || s.pr.n ? 'Continue' : 'Start step 1'),
+    h('a', { class: 'btn quiet wide', href: `#/course/${st.key}` }, 'See the whole course'));
+}
+
+export function courseView(root, { key }) {
+  if (!PATHS[key]) { location.hash = '#/start'; return; }
+  if (pathKey() !== key) choosePath(key);
+  const st = status(key), s = st.current;
+  root.append(head(`${GUIDES[key].name} course`, `${st.total} steps, in order. ${st.done} passed.`, '#/'),
+    h('a', { class: 'btn primary wide', href: stepHref(key, s) }, st.done || s.pr.n ? `Continue: step ${s.i + 1}, ${s.title}` : `Start: ${s.title}`),
+    stepList(st),
+    h('div', { class: 'list' }, row(`#/learn/strategy/${key}`, 'The whole strategy on one page', 'Overview, charts and rules'), row('#/start', 'Switch strategy', 'Progress is kept for each')));
+}
 
 export function stepView(root, { key, id }) {
   if (!PATHS[key]) { location.hash = '#/start'; return; }
-  const st = status(key), s = st.steps.find(x => x.id === id) || st.current, next = st.steps[s.i + 1];
+  if (pathKey() !== key) choosePath(key);
+  const st = status(key), s = st.steps.find(x => x.id === id) || st.current, next = st.steps[s.i + 1], prev = st.steps[s.i - 1];
+  const info = lesson(key, s.id), at = phaseOf(key, s.id), [phaseName] = COURSE[key][at];
   const [label, href] = action(key, s);
   const drills = (s.drills || []).map(d => DRILLS.find(x => x.id === d)).filter(Boolean);
-  root.append(head(s.title, s.why, '#/'),
-    h('div', { class: 'card' }, h('span', { class: 'eyebrow' }, `${GUIDES[key].name}, step ${s.i + 1} of ${st.total}`), h('h3', {}, 'How to do it'), h('ol', { class: 'plain' }, s.how.map(t => h('li', {}, t))),
-      h('div', { class: 'progress' }, h('i', { style: `width:${s.done ? 100 : Math.round(s.pr.ratio * 100)}%` })), h('p', { class: 'sub' }, s.done ? 'Passed. Practice again whenever you like.' : goal(s)),
-      h('a', { class: 'btn primary wide', href }, label)),
-    s.kind === 'skill' ? h('div', {}, h('h2', { class: 'section' }, 'In this order'), h('div', { class: 'list' },
-      s.learn ? row(s.learn, '1. Learn it', 'Short lesson with a chart') : '',
-      drills.map((d, n) => row(`#/drill/${d.id}`, `${n + 2}. Drill: ${d.name}`, 'Guided hints available, instant feedback')),
-      (s.rules.length || !drills.length) ? row(`#/guided/${key}`, `${drills.length + 2}. Apply it on a guided chart`, 'Your answers there count toward this step') : '')) : '',
-    next ? h('div', { class: 'list nextup' }, row(`#/step/${key}/${next.id}`, `After this: ${next.title}`, next.why)) : '');
+  const scene = info.scene ? player(...info.scene) : null;
+  const nextPhase = next && phaseOf(key, next.id) !== at ? `Phase ${phaseOf(key, next.id) + 1}, ${COURSE[key][phaseOf(key, next.id)][0]}: ` : '';
+  const score = d => { const k = state.skills[d.id]; return k?.n ? `${k.n} reps so far` : 'Not tried yet'; };
+
+  root.append(h('article', { class: 'lesson' },
+    h('div', { class: 'lesson-top' }, h('a', { href: `#/course/${key}` }, icon('back', 15), `${GUIDES[key].name} course`), h('span', {}, `Step ${s.i + 1} of ${st.total}`)),
+    phaseBar(st, s),
+    h('span', { class: 'eyebrow' }, `Phase ${at + 1} of ${COURSE[key].length}: ${phaseName}`),
+    h('h1', {}, s.title),
+    h('p', { class: 'lead' }, info.does),
+    h('p', { class: 'chart-chip' }, h('b', {}, 'Chart: '), info.chart),
+    h('h2', { class: 'section' }, 'Do this'),
+    h('ol', { class: 'do-list' }, info.how.map(t => h('li', {}, t))),
+    scene ? h('div', {}, h('h2', { class: 'section' }, 'See it'), scene.el) : '',
+    info.figs ? h('details', { class: 'fold', open: !scene }, h('summary', {}, h('span', {}, 'Textbook pages'), h('small', {}, `${info.figs.length}`)), figureList(info.figs)) : '',
+    info.miss ? h('div', {}, h('h2', { class: 'section' }, 'Do not'), h('ul', { class: 'plain' }, info.miss.map(t => h('li', {}, t)))) : '',
+    h('div', { class: 'coach' }, h('strong', {}, 'You have got it when'), info.done),
+    h('div', { class: 'card practice-card' }, h('span', { class: 'eyebrow' }, 'Now practise it'),
+      h('div', { class: 'progress' }, h('i', { style: `width:${s.done ? 100 : Math.round(s.pr.ratio * 100)}%` })),
+      h('p', { class: 'sub' }, s.done ? 'Passed. Practise again whenever you like.' : goal(s)),
+      h('a', { class: `btn wide ${s.done ? '' : 'primary'}`, href }, label),
+      drills.length > 1 ? h('div', { class: 'list' }, drills.map(d => row(`#/drill/${d.id}`, d.name, score(d)))) : '',
+      s.kind === 'skill' && s.rules.length ? h('a', { class: 'btn quiet wide', href: `#/guided/${key}` }, 'Or try it on a guided chart (also counts)') : ''),
+    h('p', { class: 'up-next' }, next ? h('span', {}, 'Up next: ', h('b', {}, `${nextPhase}${next.title}`)) : h('span', {}, 'This is the last step.')),
+    h('div', { class: 'step-nav' },
+      prev ? h('a', { class: 'btn', href: stepHref(key, prev) }, 'Back') : h('a', { class: 'btn', href: `#/course/${key}` }, 'Back'),
+      h('a', { class: `btn grow ${s.done || !next ? 'primary' : ''}`, href: next ? stepHref(key, next) : `#/course/${key}` }, next ? 'Next step' : 'Finish', icon('next', 16)))));
+  return () => scene?.destroy();
 }
 
 export function guidedView(root, { key }) {

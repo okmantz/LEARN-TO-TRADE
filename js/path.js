@@ -22,12 +22,14 @@ const finish = key => [
 
 export const PATHS = {
   dtr: [
-    trend([]),
-    skill('h4', 'Macro and the H4 phase', 'Macro picks the side. H4 says whether price is delivering or still pulling back.', ['State the macro in one sentence first. No view, no trade.', 'A supporting H4 candle means delivering or resuming. Candles against the macro mean retracing.'], concept('macro'), ['dtr-h4'], ['h4'], ['h4', 'macro']),
-    skill('mid', 'M30 body midpoints', 'This is the only place DTR looks for a trade.', ['Pick a significant M30 candle that agrees with the macro.', 'Midpoint = (open + close) / 2. Wicks are left out.'], concept('midpoint'), ['dtrmid'], ['mid'], ['mid']),
-    skill('disp', 'M3 displacement', 'It shows force in your direction at the location.', ['Large bodies, little overlap, moving away from the origin.', 'A structure break adds confidence but is not required.'], concept('displacement'), ['tap-displacement'], ['disp'], ['disp']),
-    skill('half', 'Reading the 0.50', 'This is the entry. No reaction, no trade.', ['Measure body extreme to body extreme.', 'Watch the 0.50. Enter on the completed candle that holds it, not with a resting limit.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr50', 'draw-half', 'dtr-valid'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
-    { ...risk(['stop-tight', 'stop-wide', 'room']), drills: ['dtrbe', 'size'], rules: ['room'], title: 'Stop, target and halfway rule' },
+    { ...trend([]), title: 'Read the trend' },
+    skill('macro', 'Set the macro', 'Macro chooses the direction: buys or sells.', ['One sentence: bullish or bearish, and why.', 'Only mark M30 candles of that colour.'], concept('macro'), ['dtr-macro'], ['macro'], ['macro']),
+    skill('h4', 'Read the H4 phase', 'H4 says whether price is delivering, retracing or resuming.', ['Read the two newest closed H4 candles.', 'Retracing with no sign of resuming means wait.'], concept('macro'), ['dtr-h4'], ['h4'], ['h4']),
+    skill('mid', 'M30 body midpoints', 'This is the only place DTR looks for a trade.', ['Pick a big M30 candle that agrees with the macro.', 'Midpoint = (open + close) / 2. Wicks are left out.'], concept('midpoint'), ['dtrmid'], ['mid'], ['mid']),
+    skill('disp', 'M3 displacement', 'It shows force in your direction at the location.', ['Large bodies, little overlap, moving away from the level.', 'A structure break adds confidence but is not required.'], concept('displacement'), ['tap-displacement'], ['disp'], ['disp']),
+    skill('fib', 'Draw the fib', 'The fib gives you the 0.50, the price you wait for.', ['Body extreme to body extreme of the displacement.', 'Keep only 0, 0.50 and 1.'], concept('midpoint'), ['dtr50']),
+    skill('half', 'Enter at the 0.50', 'This is the entry. No rejection close, no trade.', ['Watch the 0.50. Enter on the completed candle that holds it, not with a resting limit.', 'A close through the whole leg cancels the setup.'], concept('midpoint'), ['dtr-entry', 'dtr-valid'], ['retrace', 'close', 'valid'], ['retrace', 'close', 'valid']),
+    { ...risk(['stop-tight', 'stop-wide', 'room']), drills: ['dtrbe', 'size'], rules: ['room'], title: 'Stop, target and halfway' },
     rulesStep('dtr'), ...finish('dtr')],
   m15: [
     swings, trend(['trend']), breaks(['trigger']), liquidity(['poi']), zones(['poi', 'tap']), gaps([]),
@@ -105,15 +107,15 @@ export function reason(st) {
 }
 export const goal = s => s.kind === 'replay' ? `${s.pr.n} of ${s.pr.need} replay trades` : s.pr.n ? `${s.pr.acc}% over your last ${s.pr.n} (need ${s.pr.bar}% of ${s.pr.need})` : `Goal: ${s.pr.bar}% over ${s.pr.need} reps`;
 
-// the single best thing to tap for a step
+// the single best thing to tap to practise a step
 export function action(key, s) {
   if (s.kind === 'guided') return ['Start a guided chart', `#/guided/${key}`];
   if (s.kind === 'solo') return ['Trade a chart', `#/practice/trade/${key}`];
   if (s.kind === 'replay') return ['Open a replay session', `#/replay/strategy/${key}`];
-  if (!s.drills.length) return ['Practice it on guided charts', `#/guided/${key}`];
-  // untouched: read first. Otherwise the weakest drill in the step.
-  const ids = s.drills, seen = ids.some(id => state.skills[id]?.n);
-  if (!seen && !state.path?.read?.[s.learn]) return ['Learn it first', s.learn];
+  if (!s.drills.length) return ['Practise on guided charts', `#/guided/${key}`];
+  // the weakest drill in the step, untouched ones first
   const score = id => { const l = state.skills[id]?.last; return l?.length ? l.reduce((a, b) => a + b, 0) / l.length : -1; };
-  return ['Practice now', `#/drill/${[...ids].sort((a, b) => score(a) - score(b))[0]}`];
+  return ['Practise this step', `#/drill/${[...s.drills].sort((a, b) => score(a) - score(b))[0]}`];
 }
+// where a step's lesson lives: every "continue" in the app goes here
+export const stepHref = (key, s) => `#/step/${key}/${s.id}`;

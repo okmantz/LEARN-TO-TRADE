@@ -45,7 +45,7 @@ export function dtrScenes(m1) {
     if (touch === null || touch - e > 20 || touch - e < 2) continue;
     const kind = confirm !== null ? 'valid' : invalid !== null ? 'invalid' : null;
     if (!kind) continue;
-    out.push({ ...g, side: up ? 'long' : 'short', kind, atr: x, mid, touch, confirm, invalid, t: m3[s].t });
+    out.push({ ...g, ext, side: up ? 'long' : 'short', kind, atr: x, mid, touch, confirm, invalid, t: m3[s].t });
     used = e + 8;
   }
   cache.set(m1, out);

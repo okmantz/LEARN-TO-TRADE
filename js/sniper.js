@@ -76,7 +76,7 @@ export function sniperView(root) {
     function result(at) {
       const bar = w.bars[at]; let cur = meta.m1.findIndex(b => b.t >= bar.t + 180) - 1;
       if (cur < 0) return null;
-      const recent = w.bars.slice(Math.max(0, at - 2), at + 1), sl = long ? Math.min(...recent.map(b => b.l)) - 2 * tick : Math.max(...recent.map(b => b.h)) + 2 * tick;
+      const sl = sc.ext + (long ? -2 : 2) * tick; // past the wick the leg started from, as everywhere else in DTR
       const entry = meta.m1[cur].c, risk = (entry - sl) * k_; if (risk <= 3 * tick) return null;
       const m30 = D.aggregate(meta.m1, 30, Math.max(0, cur - 6000), cur + 1).slice(0, -1);
       const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - entry) * k_ >= .8 * risk).sort((a, b) => Math.abs(a - entry) - Math.abs(b - entry))[0];
@@ -98,7 +98,7 @@ export function sniperView(root) {
       chart.overlays = [...areaOverlays(sc), legGlow(w), ...fibOverlays(w, sc), ...(act === 'end' ? [] : [{ kind: 'focus', i: at, label: 'you' }])];
       chart.lines = shown ? [{ price: shown.entryPrice, color: '#6b7a99', label: yours ? 'Your entry' : 'Model entry', fit: true }, { price: shown.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: shown.tp, color: '#23a07c', label: 'Target', fit: true }] : [];
       chart.fitAll(); chart.animate(900);
-      const stages = [['4H macro', true], ['M30 half tapped', at >= w.s - 1], ['Displacement', at > w.e], ['0.50 touched', w.touch !== null && at >= w.touch], ['Rejection closed', w.confirm !== null && at >= w.confirm]];
+      const stages = [['Macro', true], ['M30 half tapped', at >= w.s - 1], ['Displacement', at > w.e], ['0.50 touched', w.touch !== null && at >= w.touch], ['Rejection closed', w.confirm !== null && at >= w.confirm]];
       const r = v => `${v > 0 ? '+' : ''}${v.toFixed(2)}R`;
       panel.replaceChildren(h('div', { class: `feedback ${g.ok ? 'good' : 'bad'}` }, h('strong', {}, g.title), h('p', {}, g.why),
         yours ? h('p', {}, `Your entry finished ${r(yours.r)}.${model && at !== w.confirm ? ` The confirmed entry finished ${r(model.r)}.` : ''}`) : model ? h('p', {}, `The confirmed entry finished ${r(model.r)}.`) : ''),

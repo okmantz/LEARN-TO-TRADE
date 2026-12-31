@@ -13,9 +13,9 @@ import { tradeHub, tradeRun } from './tradedrill.js';
 import { download } from './offline.js';
 import { backtestView } from './backtest.js';
 import { forwardView } from './forward.js';
-import { startView, stepView, guidedView } from './journey.js';
+import { startView, stepView, courseView, guidedView } from './journey.js';
 import { placementView } from './drills.js';
-import { pathKey, status, action, markRead } from './path.js';
+import { pathKey, status, stepHref, markRead } from './path.js';
 import { welcomeView, vocabView, mapView } from './onramp.js';
 import { reviewView, progressView } from './review.js';
 import { modeView, isMode } from './modes.js';
@@ -56,6 +56,7 @@ function parse() {
   if (name === 'prop') return { view: propView, tab: 'practice', bare: true, params: {} };
   if (name === 'selfcheck') return { view: selfCheckView, tab: 'you', params: {} };
   if (name === 'start') return { view: startView, tab: '', params: {}, bare: true };
+  if (name === 'course') return { view: courseView, tab: '', params: { key: a }, bare: true };
   if (name === 'step') return { view: stepView, tab: '', params: { key: a, id: b }, bare: true };
   if (name === 'guided') return { view: guidedView, tab: 'practice', params: { key: a }, bare: true };
   if (name === 'placement') return { view: m => placementView(m, a), tab: '', full: true, params: {} };
@@ -84,7 +85,7 @@ function render() {
   // never lost: every browsing screen says what comes next and links to it
   markRead(location.hash);
   const k = pathKey();
-  if (!r.full && !r.bare && r.tab && k) { const st = status(k), [, href] = action(k, st.current); main.prepend(h('a', { class: 'pathbar', href }, h('span', {}, 'Next on your path'), h('strong', {}, st.current.title), icon('next', 16))); }
+  if (!r.full && !r.bare && r.tab && k) { const st = status(k); main.prepend(h('a', { class: 'pathbar', href: stepHref(k, st.current) }, h('span', {}, `Your course, step ${st.current.i + 1}`), h('strong', {}, st.current.title), icon('next', 16))); }
   document.querySelectorAll('#nav a').forEach(x => { const on = x.dataset.tab === r.tab; x.classList.toggle('on', on); on ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }

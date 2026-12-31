@@ -3,7 +3,7 @@ export const COACH = {
   dtr: {
     macro: 'Say your macro thesis in one sentence. Does this trade agree with it?',
     h4: 'On H4, is price delivering your way, retracing, or showing a supporting candle? Read the last two closed candles.',
-    mid: 'On M30, scroll back days. Find a large candle that agrees with the macro, take (open + close) / 2. Is this the first return?',
+    mid: 'On M30, scroll back days. Find a large candle that agrees with the macro, take (open + close) / 2. Has price come back to it?',
     disp: 'On M3, look for large bodies with little overlap moving in the macro direction.',
     retrace: 'Price is at the 0.50. Has a candle CLOSED back your way off it? If not, you are only watching.',
     close: 'Judge the finished candle, not the forming one. Would you still take it if the next candle went against you?',
@@ -16,7 +16,7 @@ export const COACH = {
     poi: 'Turn on Levels. Was an Asia, Frankfurt or London level just run and reclaimed? In New York, is price back on a London order block?',
     trigger: 'On 1m, find a candle that CLOSED beyond a swing in the M15 direction.',
     tap: 'Mark the 1m order block or gap left by that move. Has price come back into it and turned?',
-    room: 'Measure your stop, then look for a swing or session level at least three times as far.',
+    room: 'Measure your stop, then look for a swing or session level ahead. Three times as far is the aim; at least as far is the minimum.',
   },
   orb: {
     range: 'Are the three 5m candles from 09:30 to 09:45 all complete?',
@@ -32,7 +32,7 @@ export const COACH = {
     choch: 'On 1m, has a candle closed beyond the last opposing swing, after that sweep?',
     tap: 'Box the 1m block that started the turn. Has price pulled back into it and reacted?',
     asia: 'Check the time. Asian session is 18:00 to midnight New York.',
-    room: 'Measure from entry to the previous 15m swing. Is it at least three times the stop?',
+    room: 'Measure from entry to the previous 15m swing. Three times the stop is the aim; less than the stop means pass.',
   },
 };
 export const HINTS = {
@@ -69,6 +69,8 @@ export const HINTS = {
   'label-swing': 'First: is it a high or a low? Then: is it above or below the previous one of the same kind?',
   'tap-bos': 'Find the trend first, then the first close beyond the last swing in that same direction.',
   'dtr-h4': 'Is the newest candle going with your macro? If it is, did it just swallow a candle that went against it?',
+  'dtr-macro': 'Two checks: is the body big next to its neighbours, and is it the colour of your macro?',
+  'dtr-entry': 'In order: is the leg start closed through? Has price reached the 0.50? Has a candle closed back your way off it?',
   'dtr-valid': 'Only a CLOSE beyond the start of the leg kills it. Wicks do not count.',
   'orb-side': 'Two votes: yesterday\u2019s close against the average, and the color of the first 15 minutes. Both must agree.',
   'orb-plan': 'Stop: one tick past the far side of the box. Target: half of the stop distance.',

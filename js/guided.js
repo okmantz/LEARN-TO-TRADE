@@ -202,7 +202,7 @@ export function decideView(key) {
       h('div', { class: `verdict4 ${right ? 'good' : 'break'}` }, h('strong', {}, `${right ? 'Right call' : 'Wrong call'}: ${w.valid ? `this was a valid ${long ? 'buy' : 'sell'}` : 'the answer was wait'}`),
         h('p', {}, `You got ${good} of ${log.length} questions on the first try.`), w.stop ? h('p', {}, w.stop) : '', line ? h('p', {}, line) : ''),
       missed.length ? h('details', { class: 'gw-notes', open: true }, h('summary', {}, 'Review what you missed'), h('ol', {}, missed.map(({ s }) => h('li', { class: 'no' }, h('b', {}, s.ask), ' ', s.why)))) : '',
-      h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Another chart'), h('a', { class: 'btn wide', href: '#/' }, 'Back to my path'));
+      h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Another chart'), h('a', { class: 'btn wide', href: `#/course/${key}` }, 'Back to my course'));
     notes.replaceChildren(); panel.scrollIntoView({ block: 'nearest' });
   }
 

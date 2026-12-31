@@ -9,7 +9,7 @@ import { CARDS } from './content.js';
 import { HINTS } from './coach.js';
 import { dtrScenes, cut, areaOverlays, legGlow, fibOverlays } from './dtrscene.js';
 import { noteDecision, tierOf, TIERS, shortRate } from './metrics.js';
-import { PATHS, pathKey, status, action } from './path.js';
+import { PATHS, pathKey, status, stepHref } from './path.js';
 import { NEW_DRILLS } from './drills2.js';
 import { sceneArt, tile, ring, tone, groupHead, bigIcon } from './art.js';
 import { glyph } from './cards.js';
@@ -216,7 +216,7 @@ export const DRILLS = [
   { id: 'dtr50', group: 'DTR', name: 'Draw the M3 fib', level: 'Intermediate', make: async () => {
     const { sc, meta } = await dtrScene('valid'), w = cut(meta.m1, sc, sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)));
     return { ...meta, bars: w.bars, kind: 'draw', tool: 'fib', fib: { o: sc.o, c: sc.c, level: sc.level },
-      prompt: `4H macro is ${macroWord(sc)}. Draw the fib on the glowing displacement: drag from the body where it starts to the body where it ends.`,
+      prompt: `Macro is ${macroWord(sc)}. Draw the fib on the glowing displacement: drag from the body where it starts to the body where it ends.`,
       overlays: [...areaOverlays(sc), legGlow(w)], reveal: fibOverlays(w, sc),
       explain: `Body extreme to body extreme: ${fx(sc.o, meta.decimals)} to ${fx(sc.c, meta.decimals)}, so the 0.50 is ${fx(sc.level, meta.decimals)}. Then wait for price to come back to it and for that candle to close.` };
   } },
@@ -251,7 +251,7 @@ export const DRILLS = [
     const { sc, meta } = await dtrScene('valid'), end = sc.e + 2 + rnd(Math.max(1, sc.touch - sc.e - 2)), w = cut(meta.m1, sc, end), targets = [];
     for (let i = w.s; i <= w.e; i++) { const b = w.bars[i]; if ((b.c - b.o) * (sc.side === 'long' ? 1 : -1) > 0) targets.push(i); }
     return { ...meta, bars: w.bars, kind: 'tapOne', targets,
-      prompt: `4H macro is ${macroWord(sc)}. Price tapped the half point of the M30 area. Tap a candle in the ${macroWord(sc)} displacement that launched from it.`,
+      prompt: `Macro is ${macroWord(sc)}. Price tapped the half point of the M30 area. Tap a candle in the ${macroWord(sc)} displacement that launched from it.`,
       overlays: areaOverlays(sc), reveal: [legGlow(w), ...fibOverlays(w, sc)],
       explain: `The displacement is the whole glowing leg, ${targets.length} candle${targets.length > 1 ? 's' : ''} moving with the macro, straight out of the M30 area. Any candle in it counts. It is ${fx(sc.size / sc.atr, 1)} times the average 3m candle range.` };
   } },
@@ -350,7 +350,7 @@ export function placementView(root, key) {
 }
 
 const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', pullback: 'choch', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
-  fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement',
+  fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement', 'dtr-macro': 'midpoint', 'dtr-entry': 'dtrbuy',
   dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', orb: 'orb', 'draw-or': 'orb', 'orb-side': 'orb', 'orb-plan': 'orb', candle: 'candles', session: 'sessions', 'draw-asia': 'sessions', 'draw-pdh': 'sessions', size: 'risk', rmath: 'risk', rr: 'risk', ticks: 'candles' };
 export function drillArt(d) {
   if (ART[d.id]) return sceneArt(ART[d.id]);
@@ -576,14 +576,15 @@ function runner(root, queue, title, place = null, settings = null) {
       state.path.placement = { ...state.path.placement, ...results }; save();
       const known = Object.values(results).filter(v => v === 2).length;
       return stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${known}/${Object.keys(results).length}`), h('p', {}, 'steps you already know'),
-        h('p', { class: 'sub' }, 'Those are marked done. Your path now starts at the first one that needs work.'), h('a', { class: 'btn primary wide', href: '#/' }, 'See my path')));
+        h('p', { class: 'sub' }, 'Those are marked done. Your path now starts at the first one that needs work.'), h('a', { class: 'btn primary wide', href: '#/' }, 'Open my course')));
     }
-    const k = pathKey(), st = k && status(k), go = st && action(k, st.current);
+    const k = pathKey(), st = k && status(k), same = st && st.current.drills?.includes(queue[0]?.drill.id);
+    const go = st && [same ? `Back to step ${st.current.i + 1}: ${st.current.title}` : `Next step: ${st.current.title}`, stepHref(k, st.current)];
     const [piece, rank] = pct === 100 ? ['king', 'King'] : pct >= 85 ? ['queen', 'Queen'] : pct >= 75 ? ['rook', 'Rook'] : pct >= 65 ? ['bishop', 'Bishop'] : pct >= 50 ? ['knight', 'Knight'] : ['pawn', 'Pawn'];
     const again = list => { queue = list; total = list.length; n = correct = streakNow = best = 0; missed = []; next(); };
     const wrong = missed.slice();
     stage.replaceChildren(h('div', { class: 'card result' }, h('img', { class: 'rank', src: pieceSrc(piece), alt: '' }), h('span', { class: 'eyebrow' }, `${rank} round`), h('div', { class: 'big' }, `${correct}/${total}`), h('p', {}, `${shortRate(correct, total)} correct, best run ${best}`), h('p', { class: 'sub' }, total < 30 ? 'One short set is a small sample. Watch the trend over weeks, not one round.' : ''),
-      h('p', { class: 'sub' }, st ? `Next on your path: ${st.current.title}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
+      h('p', { class: 'sub' }, st ? `Your course is on step ${st.current.i + 1} of ${st.total}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
       wrong.length ? h('button', { class: 'btn primary wide', onclick: () => again(wrong) }, `Retry the ${wrong.length} you missed`) : '',
       go ? h('a', { class: `btn wide ${wrong.length ? '' : 'primary'}`, href: go[1], onclick: () => { if (location.hash === go[1]) location.reload(); } }, go[0]) : '',
       h('button', { class: 'btn wide', onclick: () => dispatchEvent(new HashChangeEvent('hashchange')) }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));
