@@ -39,6 +39,12 @@ a step passes at 80% over 10 reps (5 for guided charts and rule-only steps, 70% 
 and three misses of the same kind in the last 12 chart reads send you back to the step that teaches it.
 `js/journey.js` draws the screens, `js/coach.js` holds the guided hints.
 
+## v24
+- Take or skip for every strategy (`js/takeskip.js`, live fills in `js/broker.js`): mark up, move or flip the order, take or skip, then manage the trade while it plays.
+- Every strategy in Learn and Practice offers its drills (`js/drillmenu.js`).
+- Home is reordered: drill now, your path, today, explore.
+- The earlier DTR labeling loop is kept as Blind labeling.
+
 ## v23
 - Take or skip: an endless labeling loop (`js/label.js`, queue in `js/labelq.js`, pool in `data/label/pool.json` made by `node tools/candidates.mjs`). Export your labels from its menu and run `node tools/train.mjs <file>`.
 - Trading desk (`js/desk.js`, math in `js/deskmath.js`): pre-market card, your zones, position size and payout, 20-second log.

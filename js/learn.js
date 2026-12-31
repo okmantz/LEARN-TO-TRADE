@@ -14,6 +14,7 @@ import { DRILLS } from './drills.js';
 import { CARDS, VIDEOS } from './content.js';
 import { sceneArt, tile, tone, groupHead } from './art.js';
 import { SETUPS } from './setups.js';
+import { drillButtons } from './drillmenu.js';
 
 const prog = id => state.studied[id] || (state.studied[id] = {});
 const done = id => !!state.studied[id]?.quiz;
@@ -89,7 +90,7 @@ function conceptPage(root, c, sub) {
       const v = identifyView(c.id, c.example?.tf); cleanup.push(v); body.append(v.el);
     } else if (tab === 'drill') {
       if (c.drills?.length) body.append(h('a', { class: 'btn primary wide', href: `#/drill/${c.drills[0]}/5` }, 'Finish with 5 reps'));
-      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded`); }), c.setup ? row(`#/guided/${c.setup}`, `Guided ${SETUPS[c.setup].short}`, 'Step by step on a real chart') : '', c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
+      body.append(h('div', { class: 'list' }, (c.drills || []).map(id => { const d = DRILLS.find(x => x.id === id); return d && row(`#/drill/${id}`, d.name, `${d.level}, graded`); }), c.setup ? row(`#/guided/${c.setup}`, `Guided ${SETUPS[c.setup].short}`, 'Step by step on a real chart') : '', c.setup ? row(`#/practice/takeskip/${c.setup}`, `${SETUPS[c.setup].short} take or skip`, 'Mark up, take or skip, manage the trade') : '', c.setup ? row(`#/practice/trade/${c.setup}`, `${SETUPS[c.setup].short} trade drill`, 'Buy, sell or wait with your stop and target') : ''));
     } else body.append(quiz(c.quiz, () => { prog(c.id).quiz = today(); save(); toast('Concept checked off'); }));
     // one obvious way on to the next stage of the lesson
     const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
@@ -144,7 +145,7 @@ function guidePage(root, key, sub) {
     body.append(h('a', { class: 'btn wide', href: `#/lost/${key}` }, 'See a correct read that lost'));
     body.append(h('h2', { class: 'section' }, 'More practice'), h('a', { class: 'btn wide', href: `#/replay/strategy/${key}` }, 'Replay a session'), h('a', { class: 'btn wide', href: `#/drill/rules-${key}` }, 'Rule flashcards'));
   };
-  root.append(head(g.name, g.tagline, '#/learn/strategies'), flowRail(key, tab === 'decide' ? 2 : 1), h('a', { class: 'btn wide bt-link', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest, 2019 to 2026'), seg(tabs, tab, v => { tab = v; show(); }), body);
+  root.append(head(g.name, g.tagline, '#/learn/strategies'), drillButtons(key), flowRail(key, tab === 'decide' ? 2 : 1), h('a', { class: 'btn wide bt-link', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest, 2019 to 2026'), seg(tabs, tab, v => { tab = v; show(); }), body);
   show();
   return () => cleanup.forEach(x => x.destroy());
 }

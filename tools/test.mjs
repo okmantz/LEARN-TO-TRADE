@@ -76,6 +76,26 @@ for (const [k, g] of Object.entries(GUIDES)) {
 }
 for (const [, , c] of VIDEOS) ok(c === null || ids.has(c), `video -> ${c}`);
 
+// live orders (take or skip): the same conservative fills, stepped one candle at a time
+{
+  const B = await imp('broker.js');
+  const c = (o, h, l, cl) => ({ o, h, l, c: cl });
+  let p = B.placeOrder({ side: 'long', entry: 100, sl: 98, tp: 104 }, 100, .25);
+  ok(p.status === 'open' && p.entry === 100.25, 'market order fills with a tick of slippage');
+  B.stepOrder(p, c(100, 105, 99, 104)); ok(p.result === 'target' && p.r > 1.6 && p.r < 1.8, `live target ${p.r}`);
+  p = B.placeOrder({ side: 'long', entry: 100, sl: 98, tp: 104 }, 100, .25);
+  B.stepOrder(p, c(100, 105, 97, 100)); ok(p.result === 'stop' && p.r <= -1, 'stop wins when both are inside one candle');
+  p = B.placeOrder({ side: 'short', entry: 102, sl: 104, tp: 96 }, 100, .25);
+  ok(p.type === 'limit' && p.status === 'working', 'short above the market is a limit');
+  B.stepOrder(p, c(100, 101, 99, 100)); ok(p.status === 'working', 'limit waits');
+  B.stepOrder(p, c(101, 102.5, 95, 96)); ok(p.status === 'open', 'no target credit on the fill candle');
+  ok(B.takeHalf(p, 99) && !B.takeHalf(p, 99), 'half comes off once');
+  ok(B.moveStop(p, 102, 99) && !B.moveStop(p, 98, 99), 'a stop cannot be moved through the price');
+  B.stepOrder(p, c(99, 103, 99, 102)); ok(p.result === 'trailed' && p.r > 0, `half banked then stopped at entry ${p.r}`);
+  p = B.placeOrder({ side: 'long', entry: 90, sl: 88, tp: 96 }, 100, .25); B.closeNow(p, 100);
+  ok(p.result === 'cancelled' && p.r === null, 'cancel before the fill costs nothing');
+}
+
 // order fills
 const m = (o, h, l, c, i) => ({ t: 1.7e9 + i * 60, o, h, l, c });
 const series = [m(100, 100, 100, 100, 0), m(100, 101, 99.5, 101, 1), m(101, 106, 100.5, 105, 2), m(105, 105, 90, 92, 3)];

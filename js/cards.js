@@ -39,7 +39,7 @@ export function glyph(key) {
 export const ladder = key => h('ol', { class: 'ladder', 'aria-label': 'Timeframes, highest first' }, ART[key].tfs.map(t => h('li', {}, t)));
 
 // One card per strategy. `status` (from path.js) adds a progress bar; `extra` goes underneath.
-export function strategyCard(key, { href, onclick, text, note, status, current, extra, level = 'h3' } = {}) {
+export function strategyCard(key, { href, onclick, text, note, status, current, extra, level = 'h3', backtest = true } = {}) {
   const g = GUIDES[key], a = ART[key];
   const inner = [
     h('div', { class: 'sc-art' }, glyph(key), current ? h('span', { class: 'sc-badge' }, 'Your path') : ''),
@@ -51,5 +51,5 @@ export function strategyCard(key, { href, onclick, text, note, status, current, 
   const cls = `sc sc-${key} ${current ? 'on' : ''}`;
   if (onclick) return h('button', { type: 'button', class: `${cls} sc-link`, onclick }, inner);
   return h('article', { class: cls }, h('a', { class: 'sc-link', href }, inner), extra || '',
-    h('a', { class: 'btn wide sc-backtest', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest'));
+    backtest ? h('a', { class: 'btn wide sc-backtest', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest') : '');
 }

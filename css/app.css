@@ -1086,3 +1086,56 @@ body.full #view{padding-top:calc(env(safe-area-inset-top) + 24px)}
 .warn{color:var(--amber)}
 body.full #view:has(>.label-run){padding-top:calc(env(safe-area-inset-top) + 4px);padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
 .lb-reasons button{flex:1 0 22%;min-height:44px;padding:4px 6px;font-size:12px}
+
+/* take or skip */
+.ts-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.ts-level{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:6px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--line);cursor:pointer;text-align:left}
+.ts-level span{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.ts-level b{font:600 14px "JetBrains Mono",monospace}
+.ts-level.sl b{color:var(--down)}.ts-level.tp b{color:var(--up)}
+.ts-level.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+.ts-note{margin:6px 0;font-size:12px}.ts-note.armed{color:var(--accent);font-weight:600}
+.ts-sub,.ts-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.ts-sub .btn,.ts-acts .btn{margin:0;padding:6px}
+.ts-skip{font-weight:650}
+.ts-pnl{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;margin:2px 0}
+.ts-pnl span{width:100%;font-size:12px;color:var(--muted)}
+.ts-pnl strong{font:600 28px/1.15 "JetBrains Mono",monospace}
+.ts-pnl strong.up{color:var(--up)}.ts-pnl strong.down{color:var(--down)}
+.ts-pnl small{font-size:12px;color:var(--muted)}
+.ts-close{border-color:color-mix(in srgb,var(--down) 55%,var(--line))}
+.ts-play{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.ts-play .btn{margin:0;padding:6px}.ts-play .seg{grid-column:1/-1;margin:0}
+.run.ts>.panel{max-height:44%}
+.run.ts>.chart{min-height:300px}
+.run.ts .tfs{padding:2px}.run.ts .tfs button{min-height:34px}
+.run.ts .context{margin-bottom:4px}
+.run.ts .order .btn{min-height:50px}
+.run.ts .chart-ctrl{opacity:.75}.run.ts .chart-ctrl button{width:34px;height:34px}
+.ts .panel>.checklist{margin:8px 0 0}.ts .cl-body{max-height:none}
+@media (max-height:700px){.run.ts>.chart{min-height:230px}}
+.run.ts.reviewing>.panel{max-height:52%;flex-basis:52%}
+
+/* choosing a drill */
+.drill-cta,.two-up{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.drill-cta{grid-template-columns:1.6fr 1fr;margin:0 0 14px}
+.drill-cta .btn,.two-up .btn{margin:0}
+.row-btn{width:100%;background:none;border:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
+
+/* home */
+.drill-now .seg{margin:0 0 4px;display:grid;grid-template-columns:repeat(4,1fr)}
+.drill-now .seg button{padding:8px 2px;white-space:nowrap}
+.btn.drill-big{min-height:60px;font-size:17px}
+.fold{margin-top:10px}
+.fold>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);cursor:pointer;font-weight:600;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary small{color:var(--muted);font-weight:500}
+.fold[open]>summary{margin-bottom:8px}
+.quicklinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.quicklink{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 4px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;font-weight:600;text-align:center}
+.quicklink .ic{color:var(--accent)}
+.quicklink:hover{border-color:var(--accent)}
+@media (min-width:900px){
+  .run.ts>.panel,.run.ts.reviewing>.panel{max-height:100%;grid-column:2;grid-row:4/span 2;flex-basis:auto}
+  .run.ts>.chart{min-height:260px}
+}

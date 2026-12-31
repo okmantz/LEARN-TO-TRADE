@@ -1,17 +1,15 @@
-# LEARN-TO-TRADE v23 paste-in
+# LEARN-TO-TRADE v24 paste-in
 
-Paste everything in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run.
+Copy everything in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run and nothing to delete.
 
 ## New
-- **Take or skip** (Practice): deals DTR candidates forever. Take, skip, edit entry/stop/target/zone/side, or pick another trade idea. No outcomes are shown.
-- **Trading desk** (Practice): pre-market card, your own zones, position size, payout and consistency, quick log.
-
-## Changed
-- DTR: a completed M3 candle holding the 0.50 is the trigger (no resting limit). Target is the nearest untaken M30 swing.
-- Drills: mostly Buy or Sell, some Wait. Winning and losing moments are both included.
-- Process score out of 100 with a cap of 39 for a fatal mistake. You state the chance the setup is valid and wins.
-- DTR drill moments and backtests rebuilt for the new rules.
+- Take or skip works for DTR, M15 Pro Trend, ORB and MS-LSD (and a mix of all four).
+- On the chart: all drawing tools, levels and structure toggles, timeframes, draggable or tap-to-set entry, stop and target, flip side.
+- After Take: the trade plays out and you manage it (stop to entry, close half, close now, step candle by candle).
+- Tap a strategy in Learn or Practice to pick a drill.
+- Home is reorganized.
 
 ## Know before you use it
-- The mechanical DTR rules still lose on average after costs. See Backtests.
-- Labels and desk entries live in the browser. Export labels and download a backup regularly.
+- "Winners only" is on by default: valid setups shown in Take or skip all paid on the playbook trade. Switch to "Real outcomes" from the menu on the drill screen.
+- Trade a chart still shows valid setups that lose, as before.
+- The old DTR labeling loop is now Practice, DTR, Blind labeling.

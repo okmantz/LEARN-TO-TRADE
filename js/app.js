@@ -27,12 +27,16 @@ import { watchTerms } from './define.js';
 import { shell } from './shell.js';
 import { labelView } from './label.js';
 import { deskView } from './desk.js';
+import { takeSkipView } from './takeskip.js';
+import { strategyDrillView } from './drillmenu.js';
 
 function parse() {
   const [, name = '', a, b, c] = location.hash.split('/');
   if (name === 'learn') return { view: learnView, tab: 'learn', params: { kind: a, id: b, sub: c } };
   if (name === 'practice') {
     if (a === 'trade') return b ? { view: (m) => tradeRun(m, b), tab: 'practice', full: true, params: {} } : { view: tradeHub, tab: 'practice', params: {} };
+    if (a === 'takeskip') return { view: takeSkipView, tab: 'practice', full: true, params: { key: b } };
+    if (a === 'strategy') return { view: strategyDrillView, tab: 'practice', bare: true, params: { key: b } };
     if (a === 'label') return { view: labelView, tab: 'practice', full: true, params: {} };
     if (a === 'sniper') return { view: sniperView, tab: 'practice', full: true, params: {} };
     if (a === 'skills') return { view: drillsView, tab: 'practice', params: {} };
