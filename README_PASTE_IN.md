@@ -1,16 +1,19 @@
-# LEARN-TO-TRADE v29 paste-in
+# LEARN-TO-TRADE v30 paste-in
 
 Copy everything in this zip over the repository root, keeping the folder structure, then commit and push.
 Nothing to run and nothing to delete. Under 100 files, so GitHub's "Upload files" page takes it in one go
-(drag the folders themselves, not their contents).
+(drag the folders themselves, not their contents). `.gitignore` is a hidden file: your computer may not show it.
 
 ## What changed
-- DTR Full Course screens: 8 modules, 36 lessons, video player, loopable clips, timestamped notes, quizzes.
-- Trading tools: six-gate take or pass checklist, morning bias routine, sizing and evaluation calculators.
-- DTR rules follow the course: stop past the confirmation candle, target at M30 liquidity or no trade.
-- DTR backtests, practice setups and drill bank rebuilt with those rules.
-- "How to use this app" page, DTR Full Course on Home, Learn and the menu, and the basics can be skipped.
+- Animated lessons are no longer cut off, so the Play and step buttons show.
+- Expandable rows and other text are aligned and fit on narrow phones. The floating install button is gone on phones
+  (use "Install app" in the profile menu).
+- Beginners course is on Home and in the profile menu.
+- "Real example" loads quickly and comes from moments checked to be valid and winning.
+- The app downloads itself for offline use without slowing the screen you are on.
+- Your own MP4s in `videos/` play inside the app. See `videos/README.md`.
 
-## The course file and videos are NOT in this repo
-The site is public and the course is paid material. Load DTR-course-pack.json and the videos inside the app
-on each device. Do not commit them.
+## Not in the app
+- The DTR-videos 7z files. They are Git LFS pointers, which GitHub Pages does not serve, and at about 4.2 GB
+  they are far over the 1 GB site limit. The course is paid material: do not publish it on this public site.
+- YouTube and Drive links need a connection.

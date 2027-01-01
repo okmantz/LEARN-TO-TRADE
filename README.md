@@ -57,7 +57,7 @@ and three misses of the same kind in the last 12 chart reads send you back to th
 ## v12
 - Every backtest trade has its own page: setup chart, entry chart, rule checklist and timeline.
 - Major structure (`engine.major`) splits the SMC Engine swings into the protected swing that sets direction and the internal swings inside it. MS-LSD needs 4H and 15m major structure on the trade's side; M15 Pro Trend follows 15m alone and takes only its named session setups.
-- DTR levels are the body midpoints of big M30 candles (body at least 1.6 times the usual M30 body and 45% of its range). A level stays live until it ages out or an M30 candle closes beyond the candle open. Entry is a completed M3 candle that holds the 0.50 of the leg (your discretion, not a resting limit). The stop is just past the start of the M3 leg and the target is the nearest untaken M30 swing (0.8R to 5R), otherwise 2R. The macro is taken as the candle's direction, because fundamentals cannot be read offline. Taken mechanically, these rules have lost on average after costs.
+- DTR levels are the body midpoints of big M30 candles (body at least 1.6 times the usual M30 body and 45% of its range). A level stays live until it ages out or an M30 candle closes beyond the candle open. Entry is a completed M3 candle that holds the 0.50 of the leg (your discretion, not a resting limit). The stop is just past the start of the M3 leg and the target is the nearest untaken M30 swing (at least 0.8R); with none there is no trade. The macro is taken as the candle's direction, because fundamentals cannot be read offline. Taken mechanically, these rules have lost on average after costs.
 - MS-LSD targets the nearest untaken 15m swing (3R or more) and trails real 5m swings. A stop moved to entry is filled on the same candle if that candle closes back through it.
 - M15 breakeven and MS-LSD exit tests: both failed on NQ 2024 to 2026 at twice the costs. See the Backtests screen.
 - Forward tests under Practice.
@@ -67,3 +67,10 @@ and three misses of the same kind in the last 12 chart reads send you back to th
 - One stylesheet (`css/app.css`); themes: Dark, Light, Black tie.
 - After changing the drill bank: `node tools/build.mjs`, `node tools/tag.mjs`, `node tools/test.mjs`, `node tools/build.mjs offline`.
 - See `docs/data-notes.md` for the price data. The source still needs to be filled in.
+
+## v30
+- Animated lessons are no longer cut off (the course video player had reused their class name).
+- Worked examples pick from `data/winners.json`, moments already checked to be valid and winning. Run `node tools/winners.mjs` after rebuilding the drill bank.
+- Saved files are served at once; app files refresh in the background.
+- Your own videos: put `videos/<YouTube id>.mp4` in the repository, then run `node tools/build.mjs offline` so they are saved for offline use. Without that step they still play online. GitHub limits: 25 MB per file in the web uploader, 100 MB with git, about 1 GB for the whole site. Do not use Git LFS: GitHub Pages does not serve it.
+- Private course on your own computer: put `DTR-course-pack.json` in `course/` and the videos in `course/videos/`, then run `python3 -m http.server`. `course/` is git-ignored; never upload it.
