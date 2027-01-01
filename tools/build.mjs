@@ -1,7 +1,7 @@
 // Rebuilds data/scenarios.json (trade drill bank) and offline.json (files to keep for offline use).
 // Run from the repository root:  node tools/build.mjs            (both)
 //                                node tools/build.mjs offline    (file list only)
-import { readFileSync, writeFileSync, renameSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { decodeMonth, SYMBOLS, etMin, tradingDay } from '../js/data.js';
@@ -80,7 +80,7 @@ function scenarios() {
 function offline() {
   const files = [];
   const walk = d => { for (const f of readdirSync(d)) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else if (!f.startsWith('.')) files.push(p); } };
-  ['css', 'js', 'img', 'fonts', 'docs', 'data'].forEach(walk);
+  ['css', 'js', 'img', 'fonts', 'docs', 'data', 'videos'].filter(d => existsSync(d)).forEach(walk);
   files.push('index.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png');
   const list = files.sort().map(p => { const b = readFileSync(p); return [p, b.length, createHash('sha1').update(b).digest('hex').slice(0, 10)]; });
   writeFileSync('offline.json', JSON.stringify({ files: list }));
