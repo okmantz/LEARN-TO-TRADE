@@ -10,7 +10,7 @@ import * as E from './engine.js';
 import { SETUPS, market, analyze, priorCloses, pt } from './setups.js';
 import { playModel, simulate } from './outcome.js';
 import { won } from './fresh.js';
-import { loadBank } from './tradedrill.js';
+import { loadBank, loadWinners } from './tradedrill.js';
 import { place } from './tools.js';
 import { noteDecision } from './metrics.js';
 import { spotSetup } from './spot.js';
@@ -32,7 +32,7 @@ async function loadMoment(key, [sym, day, t, macro]) {
 }
 // A valid setup whose playbook trade paid. `seen` avoids dealing the same chart again until they run out.
 export async function winnerMoment(key) {
-  const bank = (await loadBank())[key], seen = (state.handsSeen ||= {});
+  const bank = (await loadWinners())?.[key] || (await loadBank())[key], seen = (state.handsSeen ||= {});
   const all = shuffle(['long', 'short'].flatMap(c => bank[c]));
   const id = x => `${key}|${x[0]}|${x[2]}`;
   for (const list of [all.filter(x => !seen[id(x)]), all]) for (const x of list) {

@@ -59,7 +59,9 @@ function setup(root) {
 }
 
 async function hub(root, pack, body) {
-  const have = new Set(await S.videoNames()), files = [...new Set(pack.lessons.map(l => l.file))], missing = files.filter(f => !have.has(f));
+  const files = [...new Set(pack.lessons.map(l => l.file))], have = new Set(await S.videoNames());
+  await Promise.all(files.filter(f => !have.has(f)).map(async f => { if (await S.hasLocalVideo(f)) have.add(f); }));
+  const missing = files.filter(f => !have.has(f));
   const p = prog(), done = pack.lessons.filter(l => p.done[l.id]).length, next = nextLesson(pack);
   const status = h('p', { class: 'sub', 'aria-live': 'polite' }, `${files.length - missing.length} of ${files.length} videos on this device.`);
   body.append(head(pack.title, `${done} of ${pack.lessons.length} lessons done.`, '#/'),
@@ -91,6 +93,7 @@ async function lessonView(body, pack, id, cleanup) {
   const local = await S.getVideo(key).catch(() => null);
   let url = null;
   if (local) { url = URL.createObjectURL(local); video.src = url; }
+  else if (await S.hasLocalVideo(key)) video.src = S.localVideo(key);
   else if (/^https:\/\/cdn\.discordapp\.com\//.test(l.url || '')) { video.src = l.url; note.textContent = 'Playing from the Discord link, which expires. Add the video to keep it.'; }
   video.addEventListener('error', () => { note.textContent = 'This video is not on this device and its link no longer works. Add it from the course screen.'; });
   let loop = null, last = 0, mark = null;
@@ -140,7 +143,7 @@ async function lessonView(body, pack, id, cleanup) {
   const practice = PRACTICE[id] || [];
   body.append(head(`${l.id} ${l.title}`, `Lesson ${i + 1} of ${pack.lessons.length}, ${l.length}`, '#/dtrcourse'),
     l.gist ? h('p', { class: 'gist' }, l.gist) : '',
-    h('div', { class: 'player' }, video),
+    h('div', { class: 'vidplayer' }, video),
     h('div', { class: 'player-bar' }, btn('-10s', () => jump(-10), 'Back 10 seconds'), btn('+10s', () => jump(10), 'Forward 10 seconds'), speed, clipBtn, stopLoop), note,
     shared.length > 1 ? h('p', { class: 'sub' }, `This video covers lessons ${shared.map(x => x.id).join(', ')}.`) : '',
     l.note ? h('div', { class: 'card warn' }, h('strong', {}, 'Watch out'), h('p', {}, l.note)) : '',

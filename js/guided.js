@@ -5,7 +5,7 @@ import * as D from './data.js';
 import { Chart } from './chart.js';
 import { place } from './tools.js';
 import { SETUPS, market, pt } from './setups.js';
-import { loadBank } from './tradedrill.js';
+import { loadBank, loadWinners } from './tradedrill.js';
 import { playModel } from './outcome.js';
 import { noteDecision } from './metrics.js';
 import { buildWalk, PHASES } from './walk.js';
@@ -44,8 +44,8 @@ const chapterOf = (key, phase) => CHAPTERS[key].find(c => c.phase === phase);
 // A real moment from the bank. A setup used to teach is one that reached its target side of zero:
 // a correct read that lost is a lesson for later, not for the first attempts.
 async function moment(key, want, alive) {
-  const bank = await loadBank();
-  const list = bank[key][want]?.length ? bank[key][want] : bank[key].wait;
+  const [bank, winners] = await Promise.all([loadBank(), loadWinners()]);
+  const list = winners?.[key]?.[want]?.length ? winners[key][want] : bank[key][want]?.length ? bank[key][want] : bank[key].wait;
   let last = null;
   for (let n = 0; n < 8; n++) {
     const [sym, day, t, macro] = list[rnd(list.length)];

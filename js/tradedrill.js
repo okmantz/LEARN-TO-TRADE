@@ -17,6 +17,9 @@ import { pickClass, scoreTrade, scoreWait, brierOf } from './rubric.js';
 import { srsNote, noteDecision, noteTier, tierOf, TIERS, shortRate, rate } from './metrics.js';
 
 let bankPromise;
+// moments already checked to be valid AND winners (tools/winners.mjs), so no chart is built only to be thrown away
+let winnersPromise;
+export const loadWinners = () => (winnersPromise ||= fetch('data/winners.json').then(r => (r.ok ? r.json() : null)).catch(() => { winnersPromise = null; return null; }));
 export const loadBank = () => (bankPromise ||= fetch('data/scenarios.json').then(r => { if (!r.ok) throw new Error('Drill bank not found'); return r.json(); }).catch(e => { bankPromise = null; throw e; }));
 const rnd = n => Math.floor(Math.random() * n);
 const sym$ = s => D.SYMBOLS[s];

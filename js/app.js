@@ -110,6 +110,6 @@ addEventListener('savefailed', () => { if ($('#savefail')) return; document.body
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
-  navigator.serviceWorker.ready.then(() => download());
+  navigator.serviceWorker.ready.then(() => setTimeout(download, 4000)); // let the first screen settle
   addEventListener('online', () => download());
 }

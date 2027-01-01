@@ -24,7 +24,18 @@ export function checkPack(p) {
     && p.modules.every(m => str(m.title) && Array.isArray(m.quiz) && m.quiz.every(q => Array.isArray(q) && q.length === 5 && q.every(str)))
     && p.lessons.every(l => str(l.id) && str(l.title) && str(l.summary) && str(l.file) && Array.isArray(l.rules) && l.rules.every(str));
 }
-export async function getPack() { if (packCache === undefined) packCache = (await run('pack', 'readonly', s => s.get('pack'))) || null; return packCache; }
+// A copy of the app run from your own computer can keep the course beside it in course/ (never committed).
+// Then there is nothing to pick: course/DTR-course-pack.json and course/videos/<name> are used directly.
+export const localVideo = name => `course/videos/${encodeURIComponent(name)}`;
+export const hasLocalVideo = name => fetch(localVideo(name), { method: 'HEAD' }).then(r => r.ok, () => false);
+async function localPack() {
+  try { const r = await fetch('course/DTR-course-pack.json'); const p = r.ok ? await r.json() : null; return checkPack(p) ? p : null; }
+  catch { return null; }
+}
+export async function getPack() {
+  if (packCache === undefined) packCache = (await run('pack', 'readonly', s => s.get('pack'))) || (await localPack());
+  return packCache;
+}
 export async function putPack(p) { if (!checkPack(p)) throw new Error('not a course pack'); await run('pack', 'readwrite', s => s.put(p, 'pack')); packCache = p; }
 
 export const videoNames = () => run('videos', 'readonly', s => s.getAllKeys());

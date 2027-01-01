@@ -57,6 +57,7 @@ export function decodeMonth(buf, tick) {
   return out;
 }
 const monthCache = new Map(), dailyCache = {};
+export const traffic = { busy: 0 }; // chart files being loaded for the screen right now
 export async function gunzip(res) {
   let buf = await res.arrayBuffer();
   const b = new Uint8Array(buf, 0, 2);
@@ -78,10 +79,11 @@ export async function loadDaily(sym) {
 export async function loadMonth(sym, ym) {
   const key = sym + ym;
   if (!monthCache.has(key)) {
+    traffic.busy++;
     monthCache.set(key, fetch(`data/${sym}/${ym}.bin.gz`).then(async r => {
       if (!r.ok) throw new Error(`No data for ${sym} ${ym}`);
       return decodeMonth(await gunzip(r), SYMBOLS[sym].tick);
-    }).catch(e => { monthCache.delete(key); throw e; }));
+    }).catch(e => { monthCache.delete(key); throw e; }).finally(() => traffic.busy--));
     if (monthCache.size > 8) monthCache.delete(monthCache.keys().next().value);
   }
   return monthCache.get(key);

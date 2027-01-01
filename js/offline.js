@@ -1,4 +1,6 @@
 // Downloads every document, chart month and screen into the browser cache so the app works with no connection.
+import { traffic } from './data.js';
+
 const CACHE = 'ltt-content', listeners = new Set();
 export const status = { total: 0, done: 0, bytes: 0, doneBytes: 0, state: 'idle', error: '' };
 const emit = () => listeners.forEach(f => f(status));
@@ -14,7 +16,7 @@ export function firstWave(files, bank, key) {
     const [y, m] = day.split('-').map(Number), prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
     months.add(`data/${sym}/${day.slice(0, 7)}.bin.gz`); months.add(`data/${sym}/${prev}.bin.gz`);
   }
-  const heavy = p => /\.bin\.gz$/.test(p) || /^docs\/.+\.(webp|pdf|html)$/.test(p) || /^data\/backtest\/(?!summary)/.test(p);
+  const heavy = p => /\.mp4$/.test(p) || /\.bin\.gz$/.test(p) || /^docs\/.+\.(webp|pdf|html)$/.test(p) || /^data\/backtest\/(?!summary)/.test(p);
   return new Set(files.map(f => f[0]).filter(p => !heavy(p) || months.has(p)));
 }
 export const firstStrategy = () => { try { const s = JSON.parse(localStorage.getItem('ltt.v1')); return s?.path?.key || 'orb'; } catch { return 'orb'; } };
@@ -44,7 +46,9 @@ async function run() {
     const flush = () => cache.put(INDEX, new Response(JSON.stringify(stored)));
     const worker = async () => {
       while (next < todo.length && !full) {
+        while (traffic.busy) await new Promise(res => setTimeout(res, 150)); // a chart being opened goes first
         const [p, size, hash] = todo[next++];
+        if (!p) break;
         try {
           const r = await fetch(p, { cache: 'reload' }); if (!r.ok) throw new Error(r.status);
           await cache.put(url(p), r); stored[p] = hash; status.done++; status.doneBytes += size; if (first.has(p)) status.coreDone++;
@@ -53,7 +57,7 @@ async function run() {
         emit();
       }
     };
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(Array.from({ length: 3 }, worker));
     await flush();
     if (full) throw new Error('This device does not have enough free storage for the offline copy.');
     status.state = failed ? 'partial' : 'ready';

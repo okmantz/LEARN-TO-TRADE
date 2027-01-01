@@ -1,5 +1,6 @@
 // Home, practice hub and library.
 import { CORE } from './path.js';
+import { basicsCount, basicsDone } from './basics.js';
 import { strategyCard } from './cards.js';
 import { h, icon, state, save, today, streak, head, row } from './ui.js';
 import { DRILLS } from './drills.js';
@@ -21,7 +22,7 @@ export function home(root) {
   root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${days} day streak, ${d.drill} of ${goal} reps today`))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
 
-  root.append(h('div', { class: 'list' }, row('#/dtrcourse', 'DTR Full Course', 'Videos, clips, quizzes and trading tools'), row('#/help', 'New here?', 'How to use the app in four steps')));
+  root.append(h('div', { class: 'list' }, row('#/basics', 'Beginners course', basicsDone() ? 'Trading basics. Open any lesson again.' : `Trading basics, ${basicsCount()} of 9 checked off`), row('#/dtrcourse', 'DTR Full Course', 'Videos, clips, quizzes and trading tools'), row('#/help', 'New here?', 'How to use the app in four steps')));
 
   // 1. where you are, and one button
   if (st) {

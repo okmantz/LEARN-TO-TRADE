@@ -12,6 +12,12 @@ export function videoCard(id, title) {
     frame.replaceChildren(h('iframe', { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`, title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: 'true', referrerpolicy: 'strict-origin-when-cross-origin' }));
   };
   const note = h('small', {}, 'Video from YouTube. Needs a connection.');
+  // a copy saved in the repository wins over YouTube: it loads with the app and plays with no connection
+  fetch(`videos/${id}.mp4`, { method: 'HEAD' }).then(r => {
+    if (!r.ok) return;
+    frame.replaceChildren(h('video', { src: `videos/${id}.mp4`, controls: true, playsinline: true, preload: 'metadata', 'aria-label': title }));
+    note.textContent = 'Saved in the app.';
+  }, () => {});
   frame.append(h('button', { type: 'button', class: 'video-poster', 'aria-label': `Play video: ${title}`, onclick: play }, sceneArt(art[id]), h('span', { class: 'video-play' }, icon('play', 24))));
   return h('figure', { class: 'video' }, frame, h('figcaption', {}, h('strong', {}, title), note));
 }
