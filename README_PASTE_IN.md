@@ -1,33 +1,19 @@
-# LEARN-TO-TRADE v27 paste-in
+# LEARN-TO-TRADE v28 paste-in
 
 Copy everything in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run and nothing to delete.
 
-New: js/setupview.js, js/spot.js, data/setups/*.json, tools/aplus.mjs.
+## What changed
+- Beginner course on first open: 9 short visual lessons (market, candles, timeframes, swings, trend, BOS and CHoCH, liquidity, zones, risk). Play through each one or check it off.
+- Zero to hero for DTR, M15, ORB and MS-LSD: one chapter per rule (Learn, Watch, Do it). Each chapter repeats the earlier ones on a real chart, then the whole trade coached, then solo.
+- Spot-the-setup drills now have a checklist with a How under every line.
+- Simpler Home, Learn, strategy and Practice pages.
+- Videos play inside the app (they need a connection).
+- Handbook figures and pages re-rendered from the PDFs at higher resolution.
+- American English.
 
-## Spot the setup, then act
-- One real chart from start to finish. Step the candles, then Buy, Sell or No trade, for DTR, M15, MS-LSD and ORB, both directions.
-- After you answer, the setup is drawn on that same chart, with a higher timeframe chart and the rule list.
-- It is now a step on the roadmap for all four strategies. Steps you already passed stay passed.
+New files: js/chapters.js, js/coachview.js, js/draw.js, js/basics.js, js/video.js.
 
-## Take or skip
-- The full setup is drawn after your call (DTR: M30 candle, midpoint, leg, fib, liquidity. M15: swings, sweep, order block or gap, structure). Tap a rule to see it alone.
+Your earlier step-by-step progress does not carry into the new chapters. Use "I already know this. Check it off" to skip ahead. Drill history is kept.
 
-## Log to My trades
-- On take or skip and the spot drills. The app does not learn from these by itself: use "Export for Claude" in My trades and send me the file.
-
-## Backtests
-- DTR, M15 and MS-LSD now open on filtered "A+" or "Textbook" setups, with "Every setup" still one tap away.
-
-## What the numbers say (average per trade after costs)
-| Set | 2019-23 | 2024-26 |
-|---|---|---|
-| DTR A+ | +0.29R (285 trades) | +0.06R (208) |
-| M15 A+ | +0.12R (162) | -0.02R (71) |
-| ORB, every setup | +0.04R | +0.06R |
-| MS-LSD Textbook | +0.75R (43) | -0.43R (34) |
-
-The filters were searched on 2019-23, but the final choice also looked at 2024-26, so even the recent column is not a clean test. Do not treat any of these as a proven edge.
-
-Practice deals winning A+ setups by default so you learn the shape. Turn that setting off to see the losers too.
-
-To rebuild the setup libraries: node tools/aplus.mjs
+## Uploading through the GitHub website
+GitHub's web upload takes 100 files at a time, and this zip has more. Use GitHub Desktop or git, or drag one docs folder at a time.
