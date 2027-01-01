@@ -614,7 +614,7 @@ export class Chart {
         }
       }
     } else if (o.kind === 'session') {
-      // where a session opens: a labelled vertical rule
+      // where a session opens: a labeled vertical rule
       const i = o.t === undefined ? o.from : this.tToIdx(o.t), x = Math.round(X(i) - this.bw / 2) + .5;
       if (x > 0 && x < this.pw) { c.strokeStyle = C.text; c.globalAlpha = .35; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, this.ph); c.stroke(); c.setLineDash([]); c.globalAlpha = .8; c.fillStyle = C.text; c.textAlign = 'left'; c.fillText(o.label, x + 3, 9); }
     } else if (o.kind === 'pos') {

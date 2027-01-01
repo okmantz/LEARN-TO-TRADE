@@ -11,7 +11,7 @@ import { dtrScenes, cut, areaOverlays, legGlow, fibOverlays, gradeFib } from './
 import { HANDS } from './hands.js';
 export { gradeFib };
 import { noteDecision, tierOf, TIERS, shortRate } from './metrics.js';
-import { PATHS, pathKey, status, stepHref } from './path.js';
+import { pathKey, status, stepHref } from './path.js';
 import { NEW_DRILLS } from './drills2.js';
 import { sceneArt, tile, ring, tone, groupHead, bigIcon } from './art.js';
 import { glyph } from './cards.js';
@@ -346,13 +346,6 @@ export const MIXES = {
 const byId = id => DRILLS.find(d => d.id === id);
 const options = () => (state.settings.drill ||= { len: 10, sym: 'any', tf: 'auto', timer: 0, auto: false });
 
-export function placementView(root, key) {
-  const steps = (PATHS[key] || []).filter(s => s.kind === 'skill' && s.drills.length && s.place !== false);
-  if (!steps.length) { location.hash = '#/start'; return; }
-  const pool = steps.flatMap(s => [0, 1].map(n => ({ step: s.id, drill: byId(s.drills[n % s.drills.length]) })));
-  return runner(root, pool, 'Placement check', { steps: pool.map(x => x.step), key });
-}
-
 const ART = { highs: 'swings', lows: 'swings', 'label-swing': 'trend', trend: 'trend', pullback: 'choch', bos: 'bos', 'tap-bos': 'bos', 'tap-choch': 'choch', liquidity: 'liquidity', 'draw-liq': 'liquidity', 'tap-sweep': 'sweep',
   fvg: 'fvg', 'draw-fvg': 'fvg', ob: 'ob', 'draw-ob': 'ob', zonestate: 'breaker', sd: 'sd', 'draw-sd': 'sd', premium: 'premium', 'draw-half': 'premium', dtrmid: 'midpoint', dtr50: 'displacement', 'tap-displacement': 'displacement', 'dtr-macro': 'midpoint', 'dtr-entry': 'dtrbuy', 'spot-m15': 'choch', 'spot-orb': 'orb', 'spot-mslsd': 'ob',
   dtrbe: 'dtrbuy', 'dtr-h4': 'trend', 'dtr-valid': 'dtrsell', 'tap-protected': 'trend', 'orb-live': 'orb',
@@ -366,16 +359,16 @@ const drillTile = d => tile({ href: `#/drill/${d.id}`, toneName: d.group, art: d
 
 export function drillsView(root, params) {
   const o = options();
-  if (params.id === 'daily') { const total = Math.max(4, state.profile.goal || 20), pool = dailyPlan(), each = Math.ceil(total / pool.length); return runner(root, Array.from({ length: total }, (_, i) => ({ drill: pool[Math.floor(i / each)] })), 'Daily reps', null, o); }
+  if (params.id === 'daily') { const total = Math.max(4, state.profile.goal || 20), pool = dailyPlan(), each = Math.ceil(total / pool.length); return runner(root, Array.from({ length: total }, (_, i) => ({ drill: pool[Math.floor(i / each)] })), 'Daily reps', o); }
   if (params.id?.startsWith('mix-')) {
     const mix = MIXES[params.id.slice(4)];
     if (mix) {
       const pool = shuffle(mix.ids().map(byId).filter(Boolean)), total = +o.len;
-      return runner(root, Array.from({ length: total }, (_, i) => ({ drill: pool[i % pool.length] })), `${mix.name} mix`, null, o);
+      return runner(root, Array.from({ length: total }, (_, i) => ({ drill: pool[i % pool.length] })), `${mix.name} mix`, o);
     }
   }
   const one = params.id && byId(params.id);
-  if (one) return runner(root, Array.from({ length: +params.n || +o.len }, () => ({ drill: one })), one.name, null, o);
+  if (one) return runner(root, Array.from({ length: +params.n || +o.len }, () => ({ drill: one })), one.name, o);
 
   let level = 'All';
   const list = h('div');
@@ -405,9 +398,8 @@ export function drillsView(root, params) {
 }
 
 // `queue` is one entry per question: { drill, q? }. A stored q replays a missed question exactly.
-function runner(root, queue, title, place = null, settings = null) {
+function runner(root, queue, title, settings = null) {
   useOptions(settings);
-  const results = {};
   let n = 0, correct = 0, best = 0, streakNow = 0, chart = null, dead = false, run = 0, clock = null, advance = null, missed = [];
   let total = queue.length;
   const bar = h('div', { class: 'bar' }, h('i')), count = h('span', { class: 'sub' });
@@ -451,16 +443,15 @@ function runner(root, queue, title, place = null, settings = null) {
       return lo > 200 && lo < q.m1.length - 90 ? { sym: q.sym, m1: q.m1, cur: lo, tf: q.tf, key: 'free', drawings: chart?.drawings || [] } : null;
     };
     const base = q.overlays || [];
-    // guided help: a method hint before answering (never during the placement check)
+    // guided help: a method hint before answering
     // tiers: Guided shows the method up front, Standard offers it, Exam removes it and tightens price tolerance
-    const tier = place ? 1 : tierOf(state, drill.id);
+    const tier = tierOf(state, drill.id);
     if (tier === 2 && q.tol) q.tol *= .75;
-    if (!place) prompt.querySelector('.chip').after(h('span', { class: 'tier' }, TIERS[tier]));
-    const hint = !place && tier < 2 && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
+    prompt.querySelector('.chip').after(h('span', { class: 'tier' }, TIERS[tier]));
+    const hint = tier < 2 && HINTS[drill.id] ? h('button', { class: 'btn small hint-btn', onclick: e => e.currentTarget.replaceWith(h('div', { class: 'coach' }, h('strong', {}, 'How to find it'), h('p', {}, HINTS[drill.id]))) }, 'Guide me') : null;
     if (hint) { prompt.append(hint); if (tier === 0 && state.skills[drill.id]?.n) queueMicrotask(() => hint.click()); }
     const finish = (ok, extra = [], note = '', after = {}) => {
       stopClocks(); timerBar?.remove();
-      if (place) { const id = `${place.key}.${place.steps[n]}`; results[id] = (results[id] || 0) + (ok ? 1 : 0); }
       answered = true; n++; if (ok) { correct++; best = Math.max(best, ++streakNow); } else { streakNow = 0; missed.push({ drill, q }); }
       logRep(drill.id, ok); hint?.remove();
       if (chart) { chart.placing = false; chart.onTap = null; chart.setTool('cursor'); chart.lines = after.lines || []; chart.overlays = placeOverlays(chart, [...base, ...(q.reveal || []), ...extra]); chart.animate(); }
@@ -566,7 +557,7 @@ function runner(root, queue, title, place = null, settings = null) {
       chart.onLineDrag = l => { if (answered) return; price = l.price; l.label = fx(l.price); };
       actions.append(check);
     }
-    const secs = !place && q.kind !== 'custom' && +settings?.timer;
+    const secs = q.kind !== 'custom' && +settings?.timer;
     const timerBar = secs ? h('div', { class: 'timer', role: 'timer' }, h('i'), h('span', {}, `${secs}s`)) : null;
     if (timerBar) {
       prompt.append(timerBar);
@@ -582,19 +573,13 @@ function runner(root, queue, title, place = null, settings = null) {
   function done() {
     bar.firstChild.style.width = '100%'; count.textContent = `${total} / ${total}`;
     const pct = Math.round(correct / total * 100);
-    if (place) {
-      state.path.placement = { ...state.path.placement, ...results }; save();
-      const known = Object.values(results).filter(v => v === 2).length;
-      return stage.replaceChildren(h('div', { class: 'card result' }, h('div', { class: 'big' }, `${known}/${Object.keys(results).length}`), h('p', {}, 'steps you already know'),
-        h('p', { class: 'sub' }, 'Those are marked done. Your path now starts at the first one that needs work.'), h('a', { class: 'btn primary wide', href: '#/' }, 'Open my course')));
-    }
     const k = pathKey(), st = k && status(k), same = st && st.current.drills?.includes(queue[0]?.drill.id);
-    const go = st && [same ? `Back to step ${st.current.i + 1}: ${st.current.title}` : `Next step: ${st.current.title}`, stepHref(k, st.current)];
+    const go = st && [same ? `Back to chapter ${st.current.i + 1}: ${st.current.title}` : `Next chapter: ${st.current.title}`, stepHref(k, st.current)];
     const [piece, rank] = pct === 100 ? ['king', 'King'] : pct >= 85 ? ['queen', 'Queen'] : pct >= 75 ? ['rook', 'Rook'] : pct >= 65 ? ['bishop', 'Bishop'] : pct >= 50 ? ['knight', 'Knight'] : ['pawn', 'Pawn'];
     const again = list => { queue = list; total = list.length; n = correct = streakNow = best = 0; missed = []; next(); };
     const wrong = missed.slice();
     stage.replaceChildren(h('div', { class: 'card result' }, h('img', { class: 'rank', src: pieceSrc(piece), alt: '' }), h('span', { class: 'eyebrow' }, `${rank} round`), h('div', { class: 'big' }, `${correct}/${total}`), h('p', {}, `${shortRate(correct, total)} correct, best run ${best}`), h('p', { class: 'sub' }, total < 30 ? 'One short set is a small sample. Watch the trend over weeks, not one round.' : ''),
-      h('p', { class: 'sub' }, st ? `Your course is on step ${st.current.i + 1} of ${st.total}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
+      h('p', { class: 'sub' }, st ? `You are on chapter ${st.current.i + 1} of ${st.total}.` : pct >= 85 ? 'Solid. Move to a harder drill or a replay session.' : 'Run it again while the corrections are fresh.'),
       wrong.length ? h('button', { class: 'btn primary wide', onclick: () => again(wrong) }, `Retry the ${wrong.length} you missed`) : '',
       go ? h('a', { class: `btn wide ${wrong.length ? '' : 'primary'}`, href: go[1], onclick: () => { if (location.hash === go[1]) location.reload(); } }, go[0]) : '',
       h('button', { class: 'btn wide', onclick: () => dispatchEvent(new HashChangeEvent('hashchange')) }, 'Another set'), h('a', { class: 'btn wide', href: '#/practice/skills' }, 'All drills')));

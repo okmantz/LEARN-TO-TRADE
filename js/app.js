@@ -13,8 +13,9 @@ import { tradeHub, tradeRun } from './tradedrill.js';
 import { download } from './offline.js';
 import { backtestView } from './backtest.js';
 import { forwardView } from './forward.js';
-import { startView, stepView, courseView, guidedView } from './journey.js';
-import { placementView } from './drills.js';
+import { startView, courseView, guidedView } from './journey.js';
+import { chapterView } from './coachview.js';
+import { basicsView, basicsDone } from './basics.js';
 import { pathKey, status, stepHref, markRead } from './path.js';
 import { welcomeView, vocabView, mapView } from './onramp.js';
 import { reviewView, progressView } from './review.js';
@@ -46,6 +47,7 @@ function parse() {
     return { view: V.practice, tab: 'practice', params: {} };
   }
   if (name === 'desk') return { view: deskView, tab: 'practice', bare: true, params: { page: a } };
+  if (name === 'basics') return { view: basicsView, tab: 'learn', full: !basicsDone(), bare: true, params: { id: a } };
   if (name === 'welcome') return { view: welcomeView, tab: '', full: true, params: {} };
   if (name === 'vocab') return { view: vocabView, tab: 'learn', bare: true, params: {} };
   if (name === 'map') return { view: mapView, tab: 'learn', bare: true, params: {} };
@@ -57,9 +59,8 @@ function parse() {
   if (name === 'selfcheck') return { view: selfCheckView, tab: 'you', params: {} };
   if (name === 'start') return { view: startView, tab: '', params: {}, bare: true };
   if (name === 'course') return { view: courseView, tab: '', params: { key: a }, bare: true };
-  if (name === 'step') return { view: stepView, tab: '', params: { key: a, id: b }, bare: true };
+  if (name === 'coach' || name === 'step') return { view: chapterView, tab: 'learn', params: { key: a, id: b }, bare: true };
   if (name === 'guided') return { view: guidedView, tab: 'practice', params: { key: a }, bare: true };
-  if (name === 'placement') return { view: m => placementView(m, a), tab: '', full: true, params: {} };
   if (name === 'backtest') return { view: backtestView, tab: 'practice', bare: true, params: { key: a, sym: b, n: c } };
   if (name === 'mark') return { view: markView, tab: 'practice', bare: true, params: { key: a, sym: b, n: c } };
   if (name === 'mytrades') return { view: myTradesView, tab: 'practice', bare: true, params: {} };
@@ -75,6 +76,8 @@ function parse() {
 const TABS = [['', 'Home', 'home'], ['learn', 'Learn', 'learn'], ['practice', 'Practice', 'practice'], ['journal', 'Journal', 'journal'], ['you', 'You', 'user']];
 let cleanup = null;
 function render() {
+  // the basics come first: every lesson is done or checked off before the rest of the app opens
+  if (!basicsDone() && !location.hash.startsWith('#/basics')) history.replaceState(null, '', '#/basics');
   const r = parse();
   cleanup?.(); cleanup = null;
   document.querySelectorAll('.sheet-wrap').forEach(e => e.remove());
@@ -85,7 +88,7 @@ function render() {
   // never lost: every browsing screen says what comes next and links to it
   markRead(location.hash);
   const k = pathKey();
-  if (!r.full && !r.bare && r.tab && k) { const st = status(k); main.prepend(h('a', { class: 'pathbar', href: stepHref(k, st.current) }, h('span', {}, `Your course, step ${st.current.i + 1}`), h('strong', {}, st.current.title), icon('next', 16))); }
+  if (!r.full && !r.bare && r.tab && k) { const st = status(k); main.prepend(h('a', { class: 'pathbar', href: stepHref(k, st.current) }, h('span', {}, `Continue chapter ${st.current.i + 1}`), h('strong', {}, st.current.title), icon('next', 16))); }
   document.querySelectorAll('#nav a').forEach(x => { const on = x.dataset.tab === r.tab; x.classList.toggle('on', on); on ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
 }
@@ -95,8 +98,6 @@ function nav() {
     h('span', {}, 'Learn to ', h('em', {}, 'Trade'))), ...TABS.map(([p, label, ic]) => h('a', { href: `#/${p}`, 'data-tab': p }, p === 'you' && state.profile.avatar ? avatar(22) : icon(ic, 22), h('span', {}, label))));
 }
 applyTheme(); nav(); shell(); watchTerms($('#view'));
-// someone brand new starts at the front door; anyone with history is left where they are
-if (!location.hash.replace('#/', '') && !state.onboarded && !state.path?.key && !state.tradeDrills.length && !state.journal.length && !Object.keys(state.skills).length) history.replaceState(null, '', '#/welcome');
 addEventListener('hashchange', render);
 addEventListener('profile', () => { nav(); document.querySelector('#nav a[data-tab=you]')?.classList.add('on'); });
 render();

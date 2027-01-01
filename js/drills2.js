@@ -59,7 +59,7 @@ function macroMark() {
     const near = i => { const body = Math.abs(bars[i].c - bars[i].o); return body > 1.4 * usual(i) && body > .8 * a[i]; };
     const mine = i => (bars[i].c - bars[i].o) * sign > 0;
     const targets = ids.filter(i => mine(i) && big(i));
-    // nothing borderline of the right colour, so a tap is never argued with
+    // nothing borderline of the right color, so a tap is never argued with
     if (!targets.length || targets.length > 2 || ids.some(i => mine(i) && near(i) && !big(i))) return null;
     return { bars, kind: 'tapOne', targets, label: 'Macro and M30', prompt: `Your macro is ${bull ? 'bullish' : 'bearish'}. Tap an M30 candle whose midpoint you would mark.`,
       reveal: targets.map(i => seg_(i, undefined, E.midpoint(bars[i]), 'accent', 'Midpoint')),

@@ -113,12 +113,12 @@ function orb(x) {
     why: `The range low is ${f(or.l)}. The box is ${f(or.h - or.l)} points tall.`,
   });
   const rbox = box(m1[or.a].t, or.l, or.h, 'Opening range');
-  const open = m1[or.a].o, close = m1[or.z].c, colour = close > open ? 'green' : close < open ? 'red' : 'flat';
+  const open = m1[or.a].o, close = m1[or.z].c, color = close > open ? 'green' : close < open ? 'red' : 'flat';
   if (!add({
-    phase: 'Range', tf: 15, rule: 'colour', type: 'choice', ask: `You are looking to ${long ? 'buy' : 'sell'}. What colour is the 9:30 to 9:45 candle, and what does that mean?`,
+    phase: 'Range', tf: 15, rule: 'color', type: 'choice', ask: `You are looking to ${long ? 'buy' : 'sell'}. What color is the 9:30 to 9:45 candle, and what does that mean?`,
     how: ['Look at the single 15m candle that opened at 9:30.', 'Buys need it green. Sells need it red.'], overlays: [open930],
     options: opts(['green', long ? 'Green: it agrees, carry on' : 'Green: it disagrees, no trade today'], ['red', long ? 'Red: it disagrees, no trade today' : 'Red: it agrees, carry on']),
-    answer: colour === 'flat' ? (long ? 'red' : 'green') : colour, why: `It opened ${f(open)} and closed ${f(close)}.`, stop: stopIf(R.colour, `The range candle is ${colour}. It does not agree with your side, so the day is over.`),
+    answer: color === 'flat' ? (long ? 'red' : 'green') : color, why: `It opened ${f(open)} and closed ${f(close)}.`, stop: stopIf(R.color, `The range candle is ${color}. It does not agree with your side, so the day is over.`),
   })) return done(side, a);
   const after = mk.tf(5, 120).filter(b => b.t >= m1[or.a].t + 900);
   const k = after.findIndex(b => b.c > or.h || b.c < or.l), brk = k >= 0 ? after[k] : null;
@@ -331,7 +331,7 @@ function dtr(x) {
   const m30 = mk.tf(30, 300);
   add({
     phase: 'Location', tf: 30, rule: 'macro', type: 'candle', ask: z ? `Tap the big ${word} M30 candle whose midpoint price has come back to.` : `Is price at the midpoint of a big ${word} M30 candle? Tap it if so.`,
-    how: [`Scroll back up to five days. Look for a ${long ? 'green' : 'red'} candle with a body much bigger than its neighbours.`, 'Price must have left it and now be back at about the middle of its body.', `It is dead if an M30 candle later closed ${long ? 'below' : 'above'} its open.`],
+    how: [`Scroll back up to five days. Look for a ${long ? 'green' : 'red'} candle with a body much bigger than its neighbors.`, 'Price must have left it and now be back at about the middle of its body.', `It is dead if an M30 candle later closed ${long ? 'below' : 'above'} its open.`],
     none: 'No live M30 level is being revisited', targets: z ? [{ t: z.t }] : [], lines: [{ price: mk.price, label: 'Price now', color: '#6b7a99' }],
     reveal: z ? [focus(z.t, 'Zone candle')] : [], far: true,
     why: z ? `This candle ran ${f(z.o)} to ${f(z.c)}, about ${Math.max(1, Math.round((mk.now - z.t) / 3600))} hours ago.` : R.mid.detail,

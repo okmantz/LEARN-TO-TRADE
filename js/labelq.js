@@ -25,7 +25,7 @@ export function nextCard(pool, labels, { now = Date.now(), rand = Math.random, m
     const old = labels.filter(l => !l.dup && !l.parent && (l.decision === 'take' || l.decision === 'skip') && now - l.at >= COOL && !dupOf.has(l.id) && !skip.has(l.c.id));
     if (old.length) { const l = pickFrom(old, rand); return { c: l.c, dup: l.id }; }
   }
-  // the same market and day stays away for two weeks, so you do not recognise the move
+  // the same market and day stays away for two weeks, so you do not recognize the move
   const cooling = new Set(labels.filter(l => now - l.at < COOL && l.c.day).map(l => `${l.c.s}|${l.c.day}`));
   let open = pool.filter(c => !done.has(c.id) && !skip.has(c.id) && !cooling.has(`${c.s}|${c.day}`));
   if (!open.length) open = pool.filter(c => !done.has(c.id) && !skip.has(c.id));

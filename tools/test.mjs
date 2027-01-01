@@ -227,22 +227,26 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
   }
   useOptions(null);
 }
-// the personal path: weak skills come first and mistakes send you back
+// the coached path: one chapter per rule, in order, finished by clean runs on real charts
 {
-  const { state } = await imp('ui.js'), P = await imp('path.js');
-  for (const k of P.CORE) for (const s of P.PATHS[k]) {
-    for (const d of s.drills || []) ok(drills.has(d), `path ${k}.${s.id} -> missing drill ${d}`);
-    ok((s.drills || []).every(d => !['size', 'rmath', 'rr', 'ticks', 'dtrbe'].includes(d) && !d.startsWith('rules-')), `path ${k}.${s.id} is practised on a chart, not with a quiz`);
-    if (s.learn?.includes('/concept/')) ok(ids.has(s.learn.split('/').pop()), `path ${k}.${s.id} -> missing lesson`);
+  const { state } = await imp('ui.js'), P = await imp('path.js'), W = await imp('walk.js'), C = await imp('course.js'), G = await imp('guides.js'), A = await imp('scenes.js');
+  for (const k of P.CORE) {
+    const list = P.PATHS[k], phases = list.filter(c => c.kind === 'chapter').map(c => c.phase);
+    ok(new Set(list.map(c => c.id)).size === list.length && list.at(-2).kind === 'full' && list.at(-1).kind === 'solo', `path ${k}: unique chapters, ending full then solo`);
+    ok(phases.length >= 4 && G.GUIDES[k], `path ${k}: a chapter for every phase`);
+    for (const c of list.filter(c => c.kind === 'chapter')) {
+      const sc = A.SCENES[c.scene[0]];
+      ok(sc && c.scene[2] < sc.steps.length, `path ${k}.${c.id}: animation exists`);
+      ok(c.see.length === 3, `path ${k}.${c.id}: three things to look for`);
+    }
+    const [one, two] = list;
+    ok(P.status(k).current.id === one.id, `path ${k}: starts at chapter 1`);
+    P.recordRun(k, one.id, { good: 1, total: 4, right: true }); ok(!P.status(k).steps[0].done, `path ${k}: a messy run does not count`);
+    for (let i = 0; i < P.NEED.chapter; i++) P.recordRun(k, one.id, { good: 4, total: 4, right: true });
+    ok(P.status(k).current.id === two.id, `path ${k}: clean runs move on`);
+    P.checkOff(k, two.id); ok(P.status(k).steps[1].done, `path ${k}: a chapter can be checked off`);
   }
-  const log = (id, n, good, at = 1000) => (state.skills[id] = { n, ok: good, last: [], log: Array.from({ length: n }, (_, i) => [at + i, i < good ? 1 : 0]) });
-  ok(P.status('mslsd').current.id === 'swings', 'a new person starts at swings');
-  log('highs', 10, 9); ok(P.status('mslsd').current.id === 'trend', 'passing a step moves on');
-  state.path.placement['mslsd.trend'] = 2; ok(P.status('mslsd').current.id === 'breaks', 'placement skips a known step');
-  state.tradeDrills = [1, 2, 3].map(i => ({ key: 'mslsd', ok: false, mistakes: ['zone'], at: 5000 + i }));
-  ok(P.status('mslsd').current.id === 'ob', 'repeated order block misses jump the queue');
-  log('draw-ob', 10, 10, 9000); ok(P.status('mslsd').current.id === 'breaks', 'drilling it clears the flag');
-  state.tradeDrills = [];
+  state.coach = {};
 }
 // the published backtest: the files agree with the rules, the shortcut in the runner changes nothing, losers are kept
 {

@@ -23,7 +23,7 @@ export const CHECKLISTS = {
   ],
   orb: [
     ['Before 9:45', [['trend', 'Yesterday\u2019s close vs its 20-day average gives my side', 'Above: longs only. Below: shorts only.'], [null, 'Full session, not a roll day or holiday', 'Short days were left out of the test.']]],
-    ['At 9:45', [['range', '9:30 to 9:45 ET range is marked', 'High, low and width.'], ['colour', 'The range candle color matches my side', 'Green to buy, red to sell.']]],
+    ['At 9:45', [['range', '9:30 to 9:45 ET range is marked', 'High, low and width.'], ['color', 'The range candle color matches my side', 'Green to buy, red to sell.']]],
     ['Trigger', [['break', 'First 5m close outside is on my side, by 11:00', 'Wicks do not count.'], ['chase', 'Closed no more than half a range past the edge', '']]],
     ['Risk', [[null, 'Stop 1 tick beyond the far side of the range', ''], [null, 'Target 0.5R, then hands off until 16:00', 'One trade a day.']]],
   ],

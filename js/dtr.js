@@ -177,7 +177,7 @@ export function createDTR(tick, opts = {}) {
       if (high > a.top) { a.top = high; a.stall = 0; } else a.stall++;
     }
     const size = a.end - a.base;
-    // a leg that has travelled far past the zone before finishing is a move that left, not a launch
+    // a leg that has traveled far past the zone before finishing is a move that left, not a launch
     if (!a.frozen && !a.pending && (a.end - z.mid * s) > R.stretch * z.size) { disarm(z); return; }
     const first = m3.bars[a.baseI], from = a.baseI + ((first.c - first.o) * s > 0 ? 0 : 1);
     const travel = m3.bars.slice(from, a.endI + 1).reduce((t, x) => t + body(x), 0);

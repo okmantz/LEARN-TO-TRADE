@@ -10,6 +10,7 @@ import { playModel } from './outcome.js';
 import { noteDecision } from './metrics.js';
 import { buildWalk, PHASES } from './walk.js';
 import { gradeFib } from './dtrscene.js';
+import { CHAPTERS } from './chapters.js';
 
 const rnd = n => Math.floor(Math.random() * n);
 const tfName = v => D.TFS.find(x => x[0] === v)[1];
@@ -29,7 +30,39 @@ function frame(chart, bars, s) {
   chart.minBw = Math.min(chart.minBw, .8); chart.bw = clamp(chart.pw / want, .8, 14);
 }
 
-export function decideView(key) {
+// how far into the analysis a chapter goes: the index of its last phase
+const limitOf = (key, upto) => (upto ? PHASES[key].indexOf(upto) : PHASES[key].length - 1);
+// a walk cut short at a chapter's last phase
+function cut(key, walk, upto) {
+  if (!upto) return walk;
+  const to = limitOf(key, upto);
+  return { ...walk, steps: walk.steps.filter(s => PHASES[key].indexOf(s.phase) <= to) };
+}
+// the chapter that first teaches a phase, for "you learned this in ..." labels
+const chapterOf = (key, phase) => CHAPTERS[key].find(c => c.phase === phase);
+
+// A real moment from the bank. A setup used to teach is one that reached its target side of zero:
+// a correct read that lost is a lesson for later, not for the first attempts.
+async function moment(key, want, alive) {
+  const bank = await loadBank();
+  const list = bank[key][want]?.length ? bank[key][want] : bank[key].wait;
+  let last = null;
+  for (let n = 0; n < 8; n++) {
+    const [sym, day, t, macro] = list[rnd(list.length)];
+    const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
+    if (!alive()) return null;
+    if (cur < 0) continue;
+    const tick = D.SYMBOLS[sym].tick, mk = market(m1, cur, tick), walk = buildWalk(key, m1, cur, tick, macro || null);
+    last = { sym, day, m1, cur, tick, macro, mk, walk, dec: sym === 'GC' ? 1 : 2 };
+    if (!walk.valid || !walk.plan || playModel(key, m1, cur, walk.side, walk.plan, tick, pt).r > 0) return last;
+  }
+  return last;
+}
+
+// opts.upto   run the analysis only as far as this phase (a chapter). Without it, the whole trade.
+// opts.onRun  called with { good, total, right } when a run is finished
+// opts.next   buttons to show under the result
+export function decideView(key, opts = {}) {
   const top = h('div', { class: 'gw-top' }), chartEl = h('div', { class: 'chart gw-chart' }), bar = h('div', { class: 'gw-bar' }),
     panel = h('div', { class: 'gw-panel', 'aria-live': 'polite' }), notes = h('div'), box = h('div', { class: 'lesson-chart' }, chartEl, bar);
   const node = h('div', { class: 'guided gw' }, top, box, panel, notes);
@@ -38,17 +71,14 @@ export function decideView(key) {
   const step = () => q.walk.steps[i];
 
   async function load() {
-    const mine = ++run; chart?.destroy(); chart = null; chartEl.replaceChildren(h('div', { class: 'loading' }, 'Loading a real moment'));
+    const mine = ++run; chart?.destroy(); chart = null; chartEl.replaceChildren(h('div', { class: 'loading' }, 'Loading a real chart'));
     top.replaceChildren(); panel.replaceChildren(); notes.replaceChildren(); bar.replaceChildren();
-    const bank = await loadBank(), walked = (state.walked ||= {})[key] || 0;
-    // a first walkthrough always goes all the way through; after that, about a third are "wait"
-    const r = Math.random(), want = !walked ? (r < .5 ? 'long' : 'short') : r < .35 ? 'long' : r < .7 ? 'short' : 'wait';
-    const list = bank[key][want].length ? bank[key][want] : bank[key].wait;
-    const [sym, day, t, macro] = list[rnd(list.length)];
-    const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
-    if (mine !== run || !box.isConnected) return;
-    const tick = D.SYMBOLS[sym].tick;
-    q = { sym, day, m1, cur, tick, macro, mk: market(m1, cur, tick), walk: buildWalk(key, m1, cur, tick, macro || null), dec: sym === 'GC' ? 1 : 2 };
+    const walked = (state.walked ||= {})[key] || 0, r = Math.random();
+    // chapters and a first full walkthrough always have a real setup to find; after that about a third are "wait"
+    const want = opts.upto || !walked ? (r < .5 ? 'long' : 'short') : r < .35 ? 'long' : r < .7 ? 'short' : 'wait';
+    const m = await moment(key, want, () => mine === run && box.isConnected);
+    if (!m) return;
+    q = { ...m, walk: cut(key, m.walk, opts.upto), full: m.walk };
     chartEl.replaceChildren();
     chart = new Chart(chartEl, { tz: state.settings.tz, decimals: q.dec, hideDate: true, scrollPage: true });
     i = 0; log = []; show();
@@ -79,11 +109,16 @@ export function decideView(key) {
       b('minus', 'Zoom out', () => chart.zoomStep(1 / 1.35)), b('plus', 'Zoom in', () => chart.zoomStep(1.35))));
   }
 
+  // the chain of steps in this run, the current one lit
+  const chain = at => h('ol', { class: 'gw-phases', 'aria-label': 'Where you are' }, PHASES[key].slice(0, limitOf(key, opts.upto) + 1).map((p, n) => h('li', { class: n < at ? 'done' : n === at ? 'on' : '', 'aria-current': n === at ? 'step' : false }, p)));
+  const isNew = s => !!opts.upto && s.phase === opts.upto;
+
   function header() {
-    const s = step(), phases = PHASES[key], at = phases.indexOf(s.phase);
-    top.replaceChildren(
-      h('ol', { class: 'gw-phases', 'aria-label': 'Where you are' }, phases.map((p, n) => h('li', { class: n < at ? 'done' : n === at ? 'on' : '', 'aria-current': n === at ? 'step' : false }, p))),
-      h('p', { class: 'sub' }, `${q.sym}. The newest candle has just closed.${key === 'dtr' ? ` Your macro is ${q.walk.side === 'long' ? 'bullish' : 'bearish'}.` : ''} Question ${i + 1}.`),
+    const s = step(), at = PHASES[key].indexOf(s.phase);
+    const tag = !opts.upto ? `Step ${at + 1} of ${PHASES[key].length}` : isNew(s) ? 'New in this chapter' : `Review: ${chapterOf(key, s.phase)?.title || s.phase}`;
+    top.replaceChildren(chain(at),
+      h('p', { class: 'gw-context' }, h('span', { class: `gw-tag ${isNew(s) ? 'new' : ''}` }, tag),
+        h('span', {}, `${q.sym}${key === 'dtr' ? `, macro ${q.walk.side === 'long' ? 'bullish: buys' : 'bearish: sells'}` : ''}. Question ${i + 1} of ${q.walk.steps.length}`)),
       h('p', { class: 'ask' }, s.ask));
   }
 
@@ -103,7 +138,8 @@ export function decideView(key) {
     if (i) top.scrollIntoView({ block: 'start' });
   }
 
-  const help = s => h('details', { class: 'gw-how', open: true }, h('summary', {}, 'How to find it'), h('ul', {}, s.how.map(x => h('li', {}, x))));
+  // help is open for the step being learned and folded away for the ones already learned
+  const help = s => h('details', { class: 'gw-how', open: opts.upto ? isNew(s) : !(state.walked?.[key] > 0) }, h('summary', {}, 'Coach: how to find it'), h('ul', {}, s.how.map(x => h('li', {}, x))));
 
   function nudge(n) {
     const s = step(); if (!pick) return;
@@ -178,12 +214,31 @@ export function decideView(key) {
     panel.replaceChildren(
       h('div', { class: `feedback ${first ? 'good' : 'bad'}`, role: 'status' }, h('strong', {}, first ? 'Correct' : 'Here is the answer'), answer && !first ? h('p', {}, h('b', {}, answer)) : '', h('p', {}, s.why),
         s.stop ? h('p', { class: 'gw-stop' }, h('b', {}, 'The analysis stops here. '), s.stop === s.why ? '' : s.stop) : ''),
-      h('button', { class: 'btn primary wide', onclick: () => { if (lastStep) return call(); i++; show(); } }, lastStep ? 'Make the call' : 'Next question'));
+      h('button', { class: 'btn primary wide', onclick: () => { if (lastStep) return opts.upto ? wrap() : call(); i++; show(); } }, lastStep ? (opts.upto ? 'See how you did' : 'Make the call') : 'Next question'));
     renderNotes();
   }
 
   function renderNotes() {
     notes.replaceChildren(log.length ? h('details', { class: 'gw-notes' }, h('summary', {}, `Your analysis so far (${log.length})`), h('ol', {}, log.map(({ s, first }) => h('li', { class: first ? 'ok' : 'no' }, h('b', {}, `${s.phase}: `), s.why)))) : '');
+  }
+
+  const missedList = missed => (missed.length ? h('details', { class: 'gw-notes', open: true }, h('summary', {}, 'Review what you missed'), h('ol', {}, missed.map(({ s }) => h('li', { class: 'no' }, h('b', {}, s.ask), ' ', s.why)))) : '');
+
+  // end of a chapter run: what you built on the chart, and what is next
+  function wrap() {
+    const good = log.filter(x => x.first).length, total = log.length;
+    const res = opts.onRun?.({ good, total, right: true }) || {};
+    chart.drawings.length = 0; done = true; pick = null;
+    const marks = new Map(log.flatMap(x => x.s.reveal).filter(o => o.kind === 'box' || o.kind === 'seg').map(o => [JSON.stringify([o.kind, o.price, o.bot, o.top]), o]));
+    chart.bars = barsFor(tf); chart.overlays = place(chart, [...marks.values()]); chart.lines = []; chart.draw();
+    top.replaceChildren(chain(limitOf(key, opts.upto) + 1));
+    panel.replaceChildren(
+      h('div', { class: `verdict4 ${res.clean ? 'good' : 'break'}` }, h('strong', {}, res.clean ? 'Clean run' : good * 2 >= total ? 'Good work, keep going' : 'Keep at it. Here is what to look for.'),
+        h('p', {}, `${good} of ${total} right on the first try.`), h('p', {}, res.done ? 'Chapter complete.' : res.clean ? `${res.left} more clean run to finish this chapter.` : 'A clean run is 3 out of 4 right first time.')),
+      missedList(log.filter(x => !x.first)),
+      res.done && opts.next ? opts.next() : h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Next chart'),
+      res.done ? h('button', { class: 'btn wide', onclick: () => load().catch(fail) }, 'One more chart') : '');
+    notes.replaceChildren(); panel.scrollIntoView({ block: 'nearest' });
   }
 
   function call() {
@@ -195,32 +250,33 @@ export function decideView(key) {
       const right = w.valid ? take === w.side : take === 'wait';
       noteDecision(state, !w.valid, take === 'wait'); logRep('walk-' + key, right);
       (state.walked ||= {})[key] = (state.walked[key] || 0) + 1; save();
-      result(right);
+      result(right, opts.onRun?.({ good: log.filter(x => x.first).length, total: log.length, right }) || {});
     };
     panel.replaceChildren(h('div', { class: 'order' }, h('button', { class: 'btn sell', onclick: () => choose('short') }, '\u25bc Sell'), h('button', { class: 'btn', onclick: () => choose('wait') }, 'Wait'), h('button', { class: 'btn buy', onclick: () => choose('long') }, '\u25b2 Buy')));
   }
 
-  function result(right) {
+  function result(right, res = {}) {
     const w = q.walk, long = w.side === 'long', good = log.filter(x => x.first).length, missed = log.filter(x => !x.first);
     let line = '';
     done = true; pick = null;
     if (w.plan) {
-      const res = playModel(key, q.m1, q.cur, w.side, w.plan, q.tick, pt), base = SETUPS[key].tf;
-      tf = base; chart.bars = D.aggregate(q.m1, tf, 0, Math.min(q.m1.length - 1, Math.max(res.end, q.cur + tf * 10) + tf * 3) + 1); chart.tfSec = tf * 60;
+      const sim = playModel(key, q.m1, q.cur, w.side, w.plan, q.tick, pt), base = SETUPS[key].tf;
+      tf = base; chart.bars = D.aggregate(q.m1, tf, 0, Math.min(q.m1.length - 1, Math.max(sim.end, q.cur + tf * 10) + tf * 3) + 1); chart.tfSec = tf * 60;
       chart.resetView(64);
       // just the zones: the entry, stop and target lines say the rest
       const zones = new Map(w.steps.flatMap(s => s.reveal).filter(o => o.kind === 'box').map(o => [`${o.bot}|${o.top}`, o]));
       chart.overlays = place(chart, [...zones.values()]);
       chart.lines = [{ price: w.plan.entry, color: GREY, label: 'Entry', fit: true }, { price: w.plan.sl, color: '#d4586a', label: 'Stop', fit: true }, { price: w.plan.tp, color: '#23a07c', label: 'Target', fit: true }];
       chart.draw(); renderBar();
-      line = `${w.valid ? 'The trade' : `Had you ${long ? 'bought' : 'sold'} anyway, it would have`} finished at ${res.r > 0 ? '+' : ''}${res.r.toFixed(2)}R.${!w.valid && res.r > 0 ? ' Making money does not make it a setup.' : ''}`;
+      line = `${w.valid ? 'The trade' : `Had you ${long ? 'bought' : 'sold'} anyway, it would have`} finished at ${sim.r > 0 ? '+' : ''}${sim.r.toFixed(2)}R.${!w.valid && sim.r > 0 ? ' Making money does not make it a setup.' : ''}`;
     }
     top.replaceChildren();
     panel.replaceChildren(
       h('div', { class: `verdict4 ${right ? 'good' : 'break'}` }, h('strong', {}, `${right ? 'Right call' : 'Wrong call'}: ${w.valid ? `this was a valid ${long ? 'buy' : 'sell'}` : 'the answer was wait'}`),
         h('p', {}, `You got ${good} of ${log.length} questions on the first try.`), w.stop ? h('p', {}, w.stop) : '', line ? h('p', {}, line) : ''),
-      missed.length ? h('details', { class: 'gw-notes', open: true }, h('summary', {}, 'Review what you missed'), h('ol', {}, missed.map(({ s }) => h('li', { class: 'no' }, h('b', {}, s.ask), ' ', s.why)))) : '',
-      h('button', { class: 'btn primary wide', onclick: () => load().catch(fail) }, 'Another chart'), h('a', { class: 'btn wide', href: `#/course/${key}` }, 'Back to my course'));
+      missedList(missed),
+      res.done && opts.next ? opts.next() : '',
+      h('button', { class: `btn wide ${res.done ? '' : 'primary'}`, onclick: () => load().catch(fail) }, 'Another chart'), h('a', { class: 'btn wide', href: `#/course/${key}` }, 'Back to my chapters'));
     notes.replaceChildren(); panel.scrollIntoView({ block: 'nearest' });
   }
 
@@ -230,29 +286,29 @@ export function decideView(key) {
 }
 
 // ---- watch one: the same questions on a setup that was complete, answered for you ----
-export function watchView(key) {
+export function watchView(key, opts = {}) {
   const top = h('div', { class: 'gw-top' }), chartEl = h('div', { class: 'chart gw-chart' }), text = h('div', { 'aria-live': 'polite' }), box = h('div', { class: 'lesson-chart' }, chartEl);
   const prev = h('button', { class: 'btn', onclick: () => { i--; paint(); } }, 'Back'), next = h('button', { class: 'btn primary grow', onclick: () => { i++; paint(); } }, 'Next');
   const node = h('div', { class: 'gw' }, top, box, h('div', { class: 'actions' }, prev, next), text, h('button', { class: 'btn quiet wide', onclick: () => load().catch(fail) }, 'Another real example'));
   let chart = null, q = null, i = 0, run = 0;
   async function load() {
     const mine = ++run; chart?.destroy(); chart = null; chartEl.replaceChildren(h('div', { class: 'loading' }, 'Loading a real example'));
-    const bank = await loadBank(), side = Math.random() < .5 && bank[key].long.length ? 'long' : 'short', list = bank[key][side];
-    const [sym, day, t, macro] = list[rnd(list.length)];
-    const m1 = await D.loadWindow(sym, day, 1), cur = m1.findIndex(b => b.t === t);
-    if (mine !== run || !box.isConnected) return;
-    const tick = D.SYMBOLS[sym].tick;
-    q = { sym, m1, cur, mk: market(m1, cur, tick), walk: buildWalk(key, m1, cur, tick, macro || null), dec: sym === 'GC' ? 1 : 2 };
+    const side = Math.random() < .5 ? 'long' : 'short';
+    const m = await moment(key, side, () => mine === run && box.isConnected);
+    if (!m) return;
+    q = { ...m, walk: cut(key, m.walk, opts.upto), full: m.walk };
     chartEl.replaceChildren();
     chart = new Chart(chartEl, { tz: state.settings.tz, decimals: q.dec, hideDate: true, scrollPage: true });
     i = 0; paint();
   }
   function paint() {
     const w = q.walk, n = w.steps.length; i = clamp(i, 0, n);
-    const s = w.steps[i], phases = PHASES[key], at = s ? phases.indexOf(s.phase) : phases.length;
+    const s = w.steps[i], phases = PHASES[key].slice(0, limitOf(key, opts.upto) + 1), at = s ? phases.indexOf(s.phase) : phases.length;
+    if (i === n) opts.onDone?.();
     top.replaceChildren(h('ol', { class: 'gw-phases' }, phases.map((p, k) => h('li', { class: k < at ? 'done' : k === at ? 'on' : '' }, p))),
-      h('p', { class: 'sub' }, `${q.sym}, a ${w.side === 'long' ? 'buy' : 'sell'} that met every rule. ${s ? `Step ${i + 1} of ${n}.` : 'The finished plan.'}`),
-      h('p', { class: 'ask' }, s ? s.ask : `Every check passed: ${w.side === 'long' ? 'buy' : 'sell'} with this plan.`));
+      h('p', { class: 'gw-context' }, h('span', { class: `gw-tag ${s && s.phase === opts.upto ? 'new' : ''}` }, s && s.phase === opts.upto ? 'New in this chapter' : 'Worked example'),
+        h('span', {}, `${q.sym}, a ${w.side === 'long' ? 'buy' : 'sell'} that met every rule. ${s ? `Step ${i + 1} of ${n}.` : opts.upto ? 'What you have so far.' : 'The finished plan.'}`)),
+      h('p', { class: 'ask' }, s ? s.ask : opts.upto ? 'That is as far as this chapter goes.' : `Every check passed: ${w.side === 'long' ? 'buy' : 'sell'} with this plan.`));
     const lines = [], tf = s ? s.tf : SETUPS[key].tf;
     let marks;
     if (s) {
@@ -265,13 +321,13 @@ export function watchView(key) {
       frame(chart, closedBars(q, tf), { tf, overlays: [] });
       const zones = new Map(w.steps.flatMap(x => x.reveal).filter(o => o.kind === 'box').map(o => [`${o.bot}|${o.top}`, o]));
       marks = [...zones.values()];
-      lines.push({ price: w.plan.entry, color: GREY, label: 'Entry' }, { price: w.plan.sl, color: '#d4586a', label: 'Stop' }, { price: w.plan.tp, color: '#23a07c', label: 'Target' });
+      if (!opts.upto) lines.push({ price: w.plan.entry, color: GREY, label: 'Entry' }, { price: w.plan.sl, color: '#d4586a', label: 'Stop' }, { price: w.plan.tp, color: '#23a07c', label: 'Target' });
     }
     chart.overlays = place(chart, marks); chart.lines = lines.map(l => ({ ...l, fit: true })); chart.draw();
     const answer = !s ? null : s.type === 'fib' ? 'The fib on the leg' : s.type === 'choice' ? s.options.find(o => o[0] === s.answer)[1] : s.type === 'price' ? s.price.toFixed(q.dec) : s.targets.length ? 'The marked candle' : s.none;
-    text.replaceChildren(s ? h('div', { class: 'feedback good' }, h('strong', {}, answer), h('p', {}, s.why)) : h('div', { class: 'feedback good' }, h('p', {}, w.plan.why)),
+    text.replaceChildren(s ? h('div', { class: 'feedback good' }, h('strong', {}, answer), h('p', {}, s.why)) : h('div', { class: 'feedback good' }, h('p', {}, opts.upto ? 'Now do the same on a fresh chart.' : w.plan.why)),
       s?.how.length ? h('details', { class: 'gw-how', open: true }, h('summary', {}, 'How to find it'), h('ul', {}, s.how.map(x => h('li', {}, x)))) : '',
-      s ? '' : h('a', { class: 'btn primary wide', href: `#/guided/${key}` }, 'Now try one yourself'));
+      s ? '' : opts.cta ? opts.cta() : h('a', { class: 'btn primary wide', href: `#/guided/${key}` }, 'Now try one yourself'));
     prev.disabled = i === 0; next.disabled = i === n;
   }
   const fail = e => { console.error(e); text.replaceChildren(h('p', {}, e.message)); };

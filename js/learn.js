@@ -1,20 +1,21 @@
 // Learn: concept lessons and whole-strategy guides.
 import { h, icon, state, save, seg, toast, head, row, today } from './ui.js';
-import { casesView, identifyView, decideView, IDENTIFY } from './practice.js';
+import { casesView, identifyView, IDENTIFY } from './practice.js';
 import { watchView } from './guided.js';
 import { CASES } from './cases.js';
 import { CONCEPTS, GROUPS, concept } from './concepts.js';
 import { GUIDES } from './guides.js';
 import { player } from './anim.js';
 import { figures } from './figures.js';
-import { flowRail } from './flow.js';
+import { videoCard, videosFor } from './video.js';
+import { chapterChain } from './coachview.js';
+import { basicsCount, basicsDone } from './basics.js';
 import { strategyCard } from './cards.js';
-import { CORE, pathKey, status } from './path.js';
+import { CORE, pathKey, status, stepHref } from './path.js';
 import { DRILLS } from './drills.js';
 import { CARDS, VIDEOS } from './content.js';
 import { sceneArt, tile, tone, groupHead } from './art.js';
 import { SETUPS } from './setups.js';
-import { drillButtons } from './drillmenu.js';
 
 const prog = id => state.studied[id] || (state.studied[id] = {});
 const done = id => !!state.studied[id]?.quiz;
@@ -23,12 +24,13 @@ export function learnView(root, params) {
   if (params.kind === 'concept' && concept(params.id)) return conceptPage(root, concept(params.id), params.sub);
   if (params.kind === 'strategy' && GUIDES[params.id]) return guidePage(root, params.id, params.sub);
   const tab = params.kind === 'concepts' || params.kind === 'videos' ? params.kind : 'strategies';
-  root.append(head('Learn', 'Read it, watch it, find it on a chart, then trade it.'),
+  root.append(head('Learn', 'See it, watch it, then do it with a coach.'),
     h('a', { class: 'searchlink', href: '#/search' }, icon('search', 17), 'Search lessons, drills, terms and documents'),
     seg([['strategies', 'Strategies'], ['concepts', 'Concepts'], ['videos', 'Videos']], tab, v => (location.hash = `#/learn/${v}`)));
   if (tab === 'strategies') {
-    root.append(h('p', { class: 'lead' }, 'Each guide shows how the parts fit together, then walks a real chart one rule at a time.'),
-      h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, current: pathKey() === k, status: status(k) }))),
+    root.append(h('div', { class: 'list' }, row('#/basics', 'Start here: trading basics', basicsDone() ? 'Done. Open any lesson again.' : `${basicsCount()} of 9 checked off`)),
+      h('h2', { class: 'section' }, 'Pick a strategy'),
+      h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, current: pathKey() === k, status: status(k), backtest: false }))),
       h('h2', { class: 'section' }, 'Reference'), h('div', { class: 'list' }, row('#/library', 'Course library', 'Playbooks, guides and research, readable offline')));
   } else if (tab === 'concepts') {
     const q = h('input', { type: 'search', placeholder: 'Search concepts, for example FVG', 'aria-label': 'Search concepts', oninput: () => render() }), list = h('div');
@@ -42,13 +44,11 @@ export function learnView(root, params) {
     };
     root.append(h('p', { class: 'sub' }, `${CONCEPTS.filter(c => done(c.id)).length} of ${CONCEPTS.length} checked off. A concept is checked off when you pass its quiz.`), h('div', { class: 'list' }, row('#/vocab', 'The words first', 'Contracts, ticks, sessions, R, stops, evaluations'), row('#/map', 'Concept map', 'What builds on what')), q, list); render();
   } else {
+    root.append(h('h2', { class: 'section' }, 'Videos'), h('div', { class: 'videos' }, VIDEOS.map(([id, title]) => videoCard(id, title))));
     for (const g of GROUPS) {
       const items = CONCEPTS.filter(c => c.group === g && c.scene); if (!items.length) continue;
       root.append(groupHead(g, `${items.length} animated`), h('div', { class: 'tile-grid' }, items.map(c => tile({ href: `#/learn/concept/${c.id}/watch`, toneName: g, art: sceneArt(c.scene), play: true, title: c.title, sub: 'Animated, works offline' }))));
     }
-    const art = ['candles', 'trend', 'liquidity', 'ob', 'mslsd', 'risk'], tones = ['Foundations', 'Market structure', 'Liquidity', 'Zones', 'Strategy tools', 'Risk'];
-    root.append(groupHead('Zones', 'Needs a connection'), h('div', { class: 'tile-grid' }, VIDEOS.map(([id, title], i) => tile({ href: `https://youtu.be/${id}`, ext: true, toneName: tones[i % 6], art: sceneArt(art[i % 6]), play: true, badge: 'YouTube', title, sub: 'Opens YouTube' }))));
-    root.lastElementChild.previousElementSibling.querySelector('h2').textContent = 'On YouTube';
   }
 }
 
@@ -83,7 +83,7 @@ function conceptPage(root, c, sub) {
         card('Zones', 'help', 'Questions people ask', c.faq.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a))))));
     } else if (tab === 'watch') {
       const p = player(c.scene); cleanup.push(p); body.append(p.el);
-      if (c.yt) body.append(h('a', { class: 'btn wide', href: `https://youtu.be/${c.yt}`, target: '_blank', rel: 'noopener' }, icon('link', 16), 'Longer video on YouTube (needs a connection)'));
+      if (c.yt) body.append(videoCard(c.yt, VIDEOS.find(v => v[0] === c.yt)?.[1] || c.title));
     } else if (tab === 'cases') {
       const v = casesView(c.id); cleanup.push(v); body.append(h('p', { class: 'sub' }, 'Including the near-misses that look right and are not.'), v.el);
     } else if (tab === 'find') {
@@ -109,43 +109,43 @@ function conceptPage(root, c, sub) {
 }
 
 function guidePage(root, key, sub) {
-  const g = GUIDES[key];
+  const g = GUIDES[key], st = status(key), s = st.current;
   let cleanup = [];
   const body = h('div');
-  const tabs = [['map', 'Overview'], ['charts', 'Charts'], ['walk', 'Watch one'], ['decide', 'Finish one'], ['rules', 'Rules']];
-  let tab = tabs.some(t => t[0] === sub) ? sub : 'map';
+  const tabs = [['map', 'See it'], ['walk', 'Real example'], ['videos', 'Videos'], ['rules', 'Rules']];
+  let tab = tabs.some(t => t[0] === sub) ? sub : sub === 'decide' ? 'walk' : 'map';
+  const fold = (title, note, ...kids) => h('details', { class: 'fold' }, h('summary', {}, h('span', {}, title), h('small', {}, note)), ...kids);
   const show = () => {
     cleanup.forEach(x => x.destroy()); cleanup = []; body.replaceChildren();
-    if (tab === 'charts') {
-      const p = player(g.scene); cleanup.push(p); body.append(h('h2', { class: 'section' }, 'Watch the whole trade'), p.el);
-      if (g.scene2) { const p2 = player(g.scene2); cleanup.push(p2); body.append(p2.el); }
-      if (key !== 'orb') body.append(h('h2', { class: 'section' }, 'From your handbooks'), h('p', { class: 'sub' }, 'Tap any page to enlarge it.'), figures('guide-' + key));
-    } else if (tab === 'map') {
-      body.append(h('article', { class: 'prose', html: g.idea }), h('h2', { class: 'section' }, 'How the parts connect'),
-        h('ol', { class: 'pipeline' }, g.steps.map(s => h('li', {}, h('div', { class: 'pipe-head' }, h('strong', {}, s.t), s.tf ? h('span', {}, s.tf) : ''),
-          h('p', { class: 'ask' }, s.ask), h('p', {}, s.do), h('p', { class: 'stopif' }, h('b', {}, 'Stop here if: '), s.no), s.link ? h('p', { class: 'link' }, s.link) : '', h('a', { href: `#/learn/concept/${s.c}` }, `Lesson: ${concept(s.c).title}`)))),
-        h('h2', { class: 'section' }, 'Once you are in'), h('ul', { class: 'plain' }, g.manage.map(x => h('li', {}, x))),
-        h('article', { class: 'prose', html: g.models }));
-    } else if (tab === 'decide') {
-      const v = decideView(g.setup, { coach: true }); cleanup.push(v);
-      body.append(h('p', { class: 'sub' }, 'Analyse a real moment yourself, one question at a time: find the levels by tapping the chart, then make the call.'), v.el);
+    if (tab === 'map') {
+      const p = player(g.scene); cleanup.push(p);
+      body.append(h('p', { class: 'sub' }, 'The whole trade, start to finish. Press play.'), p.el,
+        h('h2', { class: 'section' }, `The trade in ${g.steps.length} moves`), h('p', { class: 'sub' }, 'Tap a move to open it.'),
+        h('ol', { class: 'moves' }, g.steps.map((m, i) => h('li', {}, h('details', {}, h('summary', {}, h('b', {}, String(i + 1)), h('span', {}, h('strong', {}, m.t), h('small', {}, m.ask))),
+          h('p', {}, m.do), h('p', { class: 'stopif' }, h('b', {}, 'Stop here if: '), m.no), h('a', { href: `#/learn/concept/${m.c}` }, `Picture it: ${concept(m.c).title}`))))));
     } else if (tab === 'walk') {
       const w = watchView(g.setup); cleanup.push(w);
-      body.append(h('p', { class: 'sub' }, 'A real setup, worked through one question at a time with the answer marked on the chart. Then try one yourself in the next tab.'), w.el);
+      body.append(h('p', { class: 'sub' }, 'A real setup, one question at a time, with each answer drawn on the chart.'), w.el);
+      if (g.scene2) { const p = player(g.scene2); cleanup.push(p); body.append(h('h2', { class: 'section' }, 'Another way it looks'), p.el); }
+      if (key !== 'orb') body.append(fold('Pages from your handbooks', 'Tap a page to enlarge', figures('guide-' + key)));
+    } else if (tab === 'videos') {
+      body.append(h('div', { class: 'videos' }, videosFor(key)));
     } else {
-      body.append(h('h2', { class: 'section' }, 'Do not trade'), h('ul', { class: 'plain' }, g.avoid.map(x => h('li', {}, x))),
-        h('h2', { class: 'section' }, 'What the written rules leave open'), h('p', { class: 'sub' }, 'Where the course does not set a number, this is what the app does. Your judgment may differ.'),
-        g.open.map(([q, a]) => h('details', { class: 'card' }, h('summary', {}, q), h('p', {}, a))),
-        h('h2', { class: 'section' }, 'Check yourself'), quiz(CARDS[key].q.slice(0, 5).map(q => q.slice(0, 4)), () => { prog('guide-' + key).quiz = today(); save(); }),
-        g.docs.length ? h('h2', { class: 'section' }, 'Source documents') : '', g.docs.length ? h('div', { class: 'list' }, g.docs.map(id => row(`#/library/${id}`, id.replace(/-/g, ' ').replace(/^\w/, x => x.toUpperCase()).replace(/dtr|mslsd|m15/i, x => x.toUpperCase()), 'In the library'))) : '');
+      body.append(fold('The idea behind it', 'Why this works', h('article', { class: 'prose', html: g.idea })),
+        fold('Once you are in', 'Managing the trade', h('ul', { class: 'plain' }, g.manage.map(x => h('li', {}, x)))),
+        fold('Do not trade when', `${g.avoid.length} rules`, h('ul', { class: 'plain' }, g.avoid.map(x => h('li', {}, x)))),
+        fold('Entry models', 'Variations', h('article', { class: 'prose', html: g.models })),
+        fold('What the written rules leave open', 'What the app does', g.open.map(([q, a]) => h('details', { class: 'card' }, h('summary', {}, q), h('p', {}, a)))),
+        fold('Quick quiz', '5 questions', quiz(CARDS[key].q.slice(0, 5).map(q => q.slice(0, 4)), () => { prog('guide-' + key).quiz = today(); save(); })),
+        g.docs.length ? fold('Source documents', `${g.docs.length}`, h('div', { class: 'list' }, g.docs.map(id => row(`#/library/${id}`, id.replace(/-/g, ' ').replace(/^\w/, x => x.toUpperCase()).replace(/dtr|mslsd|m15/i, x => x.toUpperCase()), 'In the library')))) : '');
     }
-    const at = tabs.findIndex(t => t[0] === tab), after = tabs[at + 1];
-    if (after) body.append(h('button', { class: 'btn primary wide', onclick: () => { tab = after[0]; location.hash = `#/learn/strategy/${key}/${tab}`; } }, `Next: ${after[1]}`, icon('next', 16)));
-    else body.append(h('a', { class: 'btn primary wide', href: `#/practice/trade/${g.setup}` }, 'Next: do one on your own', icon('next', 16)));
-    body.append(h('a', { class: 'btn wide', href: `#/lost/${key}` }, 'See a correct read that lost'));
-    body.append(h('h2', { class: 'section' }, 'More practice'), h('a', { class: 'btn wide', href: `#/replay/strategy/${key}` }, 'Replay a session'), h('a', { class: 'btn wide', href: `#/drill/audit-${key}` }, 'Checklist on real charts'));
   };
-  root.append(head(g.name, g.tagline, '#/learn/strategies'), drillButtons(key), h('a', { class: 'btn primary wide', href: `#/course/${key}` }, 'Learn it step by step'), flowRail(key, tab === 'decide' ? 2 : 1), h('a', { class: 'btn wide bt-link', href: `#/backtest/${key}` }, icon('chart', 16), 'See backtest, 2019 to 2026'), seg(tabs, tab, v => { tab = v; show(); }), body);
+  root.append(h('div', { class: `themed sc-${key}` }, head(g.name, g.tagline, '#/learn/strategies'),
+    chapterChain(st, s.i),
+    h('a', { class: 'btn primary wide', href: stepHref(key, s) }, st.started ? `Continue: ${s.title}` : 'Learn it from zero', icon('next', 16)),
+    h('a', { class: 'btn quiet wide', href: `#/course/${key}` }, `See all ${st.total} chapters`),
+    seg(tabs, tab, v => { tab = v; show(); }), body,
+    h('div', { class: 'list nextup' }, row(`#/practice/strategy/${key}`, 'Practice it', 'Coach me, spot it solo, replay'), row(`#/backtest/${key}`, 'Backtest', 'Every setup, 2019 to 2026'), row(`#/lost/${key}`, 'A correct read that lost', 'Why good trades still fail'))));
   show();
   return () => cleanup.forEach(x => x.destroy());
 }

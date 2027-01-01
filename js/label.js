@@ -260,7 +260,7 @@ export function labelView(root) {
       s.rushed ? h('p', { class: 'sub' }, 'Your last ten went very fast. Rushed labels teach the wrong thing.') : '',
       h('div', { class: 'actions stack' },
         btn('Export labels (.jsonl)', () => saveFile(`dtr-labels-${today()}.jsonl`, toJSONL(labels()), 'application/x-ndjson'), 'primary'),
-        btn(q.knew ? 'Marked as recognised' : 'I recognise this chart', () => { q.knew = true; close(); toast('Noted on this card'); })),
+        btn(q.knew ? 'Marked as recognized' : 'I recognize this chart', () => { q.knew = true; close(); toast('Noted on this card'); })),
       h('p', { class: 'sub' }, 'Judge it as if it were live. You will not see what happened next: that keeps your labels honest. 2022 and the last six months are held back for testing.'),
       h('p', { class: 'sub' }, 'Shortcuts: swipe the price strip right to take, left to skip. Keys: T, S, E, I, U, then 1 2 3 for A B C.')));
   }

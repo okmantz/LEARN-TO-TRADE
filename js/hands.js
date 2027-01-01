@@ -233,13 +233,13 @@ export async function orbLive() {
     const hi = Math.max(...or.map(b => b.h)), lo = Math.min(...or.map(b => b.l));
     const at945 = m1.findIndex(b => b.t >= or[2].t), closes = priorCloses(m1, at945);
     if (closes.length !== 20) continue;
-    const avg = closes.reduce((a, b) => a + b, 0) / 20, trend = Math.sign(closes[19] - avg), colour = Math.sign(or[2].c - or[0].o);
-    if (!trend || !colour || Math.abs(closes[19] - avg) < .001 * closes[19] || Math.abs(or[2].c - or[0].o) < (hi - lo) * .12) continue;
+    const avg = closes.reduce((a, b) => a + b, 0) / 20, trend = Math.sign(closes[19] - avg), color = Math.sign(or[2].c - or[0].o);
+    if (!trend || !color || Math.abs(closes[19] - avg) < .001 * closes[19] || Math.abs(or[2].c - or[0].o) < (hi - lo) * .12) continue;
     const long = trend > 0, last = bars.findIndex(b => D.etMin(b.t) === 655); // the candle that closes at 11:00
     if (last < 0) continue;
     const k = bars.findIndex((b, i) => i > 20 && (b.c > hi || b.c < lo));
     let why = null, from = 20;
-    if (colour !== trend) why = `The trend filter allows ${long ? 'buys' : 'sells'} but the opening range candle was ${colour > 0 ? 'green' : 'red'}. They disagree: no trade, and you could know that at 09:45.`;
+    if (color !== trend) why = `The trend filter allows ${long ? 'buys' : 'sells'} but the opening range candle was ${color > 0 ? 'green' : 'red'}. They disagree: no trade, and you could know that at 09:45.`;
     else if (k < 0 || k > last) { why = 'No 5m candle closed outside the range by 11:00, so there is no trade.'; from = last; }
     else if ((bars[k].c > hi) !== long) { why = 'The first close outside the range went against your side. The day is over at that candle.'; from = k; }
     else if ((long ? bars[k].c - hi : lo - bars[k].c) > (hi - lo) / 2) { why = 'The breakout closed more than half a range past the edge. That is chasing: skip it.'; from = k; }
@@ -263,7 +263,7 @@ function liveOrbQuestion({ sym, bars, hi, lo, long, valid, k, from, why, res, pl
     kind: 'custom', type: 'live', tf: 5, label: `${sym} 5m`, sym, decimals: d, noTrade: true,
     bars: bars.slice(0, 21), scene: valid ? 'valid' : 'invalid',
     prompt: `It is 09:45. Yesterday closed ${long ? 'ABOVE' : 'BELOW'} its 20-day average. The opening range is boxed. Step the candles and either take the trade on its signal candle, or call no trade.`,
-    explain: 'Trend filter picks the side, the range colour must agree, then only the first 5m close outside counts, by 11:00 and no more than half a range past the edge.',
+    explain: 'Trend filter picks the side, the range color must agree, then only the first 5m close outside counts, by 11:00 and no more than half a range past the edge.',
     mount({ chart, actions, tools, finish }) {
       let i = 20, done = false;
       chart.overlays = [orBox]; chart.setBars(bars.slice(0, i + 1), 300);

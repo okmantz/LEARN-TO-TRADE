@@ -168,7 +168,7 @@ function orb(mk, side) {
   const tov = enough ? [line(m1[0].t, sma, '20-day average', 'accent'), line(m1[0].t, y, 'Yesterday close', 'ink')] : [];
   rules.push(rule('trend', `Yesterday closed ${long ? 'above' : 'below'} its 20-day average`, enough && (y - sma) * s > 0, !enough ? 'Not enough history loaded for a 20-day average.' : `Yesterday ${fx(y)}, average ${fx(sma)}: ${y > sma ? 'longs only' : y < sma ? 'shorts only' : 'no trade'} today.`, tov, 'trend'));
   const open = m1[or.a].o, close = m1[or.z].c;
-  rules.push(rule('colour', `The 15-minute range candle is ${long ? 'green' : 'red'}`, (close - open) * s > 0, close === open ? 'It opened and closed at the same price: no trade.' : `It is ${close > open ? 'green' : 'red'}: opened ${fx(open)}, closed ${fx(close)}.`, [box], 'orb'));
+  rules.push(rule('color', `The 15-minute range candle is ${long ? 'green' : 'red'}`, (close - open) * s > 0, close === open ? 'It opened and closed at the same price: no trade.' : `It is ${close > open ? 'green' : 'red'}: opened ${fx(open)}, closed ${fx(close)}.`, [box], 'orb'));
   const edge = long ? or.h : or.l;
   const after = mk.tf(5, 120).filter(b => b.t >= t0 + 900);
   const firstAny = after.findIndex(b => b.c > or.h || b.c < or.l);
@@ -343,7 +343,7 @@ export const bigCandles = once(bars => {
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i], n = Math.min(i, 200);
     const usual = n ? sum / n : 0;
-    // A zone candle must be a BIG displacement candle, judged against its neighbours (thresholds
+    // A zone candle must be a BIG displacement candle, judged against its neighbors (thresholds
     // live in dtr.js, measured from marked-up charts). A pair of
     // moderate candles does not qualify either candle: tiny moves do not create DTR zones.
     const big = bigCandle(DTR, b, i, usual);

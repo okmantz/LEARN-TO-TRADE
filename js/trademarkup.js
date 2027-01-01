@@ -46,7 +46,7 @@ const WHERE = {
   dtr: { macro: [], h4: [240], mid: [30, 'entry'], disp: ['entry'], retrace: ['entry'], valid: ['entry'], close: ['entry'], room: [30, 'entry'] },
   m15: { trend: [15], window: [], poi: [5, 15, 'entry'], trigger: ['entry', 5], tap: ['entry'], room: [5, 15, 'entry'] },
   mslsd: { trend: [240, 15], zone: [15, 'entry'], sweep: ['entry', 15], choch: ['entry'], tap: ['entry'], asia: [], room: [15, 240, 'entry'] },
-  orb: { range: ['entry'], trend: [1440], colour: ['entry'], break: ['entry'], chase: ['entry'] },
+  orb: { range: ['entry'], trend: [1440], color: ['entry'], break: ['entry'], chase: ['entry'] },
 };
 
 export function decisionIndex(m1, t) {

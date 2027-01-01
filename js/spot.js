@@ -9,6 +9,8 @@ import { place } from './tools.js';
 import { itemsFor, tfForRule, VIEWS } from './trademarkup.js';
 import { dealSetup, fullOverlays, frameSetup, contextChart, ruleList, logSheet, fallbackPlan } from './setupview.js';
 import { noteDecision } from './metrics.js';
+import { CHAPTERS } from './chapters.js';
+import { status } from './path.js';
 
 const ENTRY_TF = { dtr: 3, m15: 1, mslsd: 1, orb: 5 };
 const TFS = { dtr: [3, 30, 240], m15: [1, 5, 15], mslsd: [1, 5, 15, 240], orb: [5, 15, 1440] };
@@ -35,6 +37,22 @@ export async function spotSetup(key) {
   const m = valid ? await dealSetup(key, (state.spotSeen ||= {}), state.settings.tsWinners !== false) : await waitCard(key);
   if (valid) save();
   return question(m, valid);
+}
+
+// the chapters of the coach, as a checklist to work through on the live chart
+function checklist(key) {
+  const list = CHAPTERS[key].filter(c => c.kind === 'chapter'), count = h('small', {});
+  const boxes = [];
+  const sync = () => (count.textContent = `${boxes.filter(b => b.checked).length} of ${list.length} seen`);
+  const items = list.map(c => {
+    const box = h('input', { type: 'checkbox', onchange: sync, 'aria-label': `Seen: ${c.title}` }); boxes.push(box);
+    return h('li', {}, h('label', {}, box, h('span', {}, h('b', {}, c.title), h('small', {}, c.goal))),
+      h('details', {}, h('summary', {}, 'How'), h('ul', {}, c.see.map(([w, line]) => h('li', {}, h('b', {}, w), ` ${line}`)))));
+  });
+  sync();
+  return h('details', { class: 'spot-check', open: !status(key).complete },
+    h('summary', {}, h('span', {}, 'Checklist: work top to bottom'), count),
+    h('ol', {}, items), h('a', { class: 'btn quiet wide', href: `#/coach/${key}/${list[0].id}` }, 'Not sure? Learn it chapter by chapter'));
 }
 
 function question(m, valid) {
@@ -67,7 +85,7 @@ function question(m, valid) {
         if (done) reveal();
       };
       row.append(...TFS[key].map(v => h('button', { type: 'button', 'data-tf': v, class: v === tf ? 'on' : '', onclick: () => pick(v) }, tfName(v))));
-      tools.replaceChildren(row);
+      tools.replaceChildren(row, checklist(key));
       paint(true);
       requestAnimationFrame(() => { if (!chart.dead && !done) paint(true); });
 

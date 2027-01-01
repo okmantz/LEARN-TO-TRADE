@@ -318,7 +318,7 @@ export function takeSkipView(root, params) {
       : !took ? `There was a valid ${word(good.side)} here. All rules were met.`
       : good && good.side !== side ? `The valid trade was the other side: a ${word(good.side)}.`
       : failed[0] ? `Missing: "${failed[0].label}". ${failed[0].detail || ''}` : 'The rules did not support this trade.';
-    const how = { target: 'Target hit', stop: 'Stopped out', trailed: 'Stopped at your moved stop', closed: 'You closed it', time: 'Closed at the end of the session', unfilled: 'Never filled', cancelled: 'You cancelled the order' };
+    const how = { target: 'Target hit', stop: 'Stopped out', trailed: 'Stopped at your moved stop', closed: 'You closed it', time: 'Closed at the end of the session', unfilled: 'Never filled', cancelled: 'You canceled the order' };
     const model = q.model && q.model.result !== 'unfilled' ? r2(q.model.r) : null;
     const outcome = took
       ? h('div', { class: `banner ${o.r > 0 ? 'up' : o.r < 0 ? 'down' : ''}` }, h('span', {}, how[o.result]), h('strong', {}, o.r === null ? '0R' : r2(o.r)), h('small', {}, model ? `The playbook ${word(q.a.best.side)} with its own management: ${model}.` : ''))

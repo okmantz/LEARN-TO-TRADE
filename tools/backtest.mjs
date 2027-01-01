@@ -6,7 +6,7 @@
 //
 // Writes data/backtest/<strategy>-<market>.json and data/backtest/summary.json.
 // The drill bank (tools/build.mjs) keeps only winning moments on purpose. This file never filters by
-// result. Each decision is made on closed candles only; the outcome is read afterwards.
+// result. Each decision is made on closed candles only; the outcome is read afterward.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';

@@ -7,7 +7,7 @@ import { GUIDES } from './guides.js';
 import { stats } from './tradedrill.js';
 import * as off from './offline.js';
 import { pathKey, status } from './path.js';
-import { nextCard, stepList } from './journey.js';
+import { nextCard } from './journey.js';
 import { sceneArt, tile, bigIcon, groupHead } from './art.js';
 import { dueItems } from './metrics.js';
 import { routineStreak } from './routine.js';
@@ -21,57 +21,52 @@ export function home(root) {
   root.append(h('header', { class: 'home-head' }, h('div', { class: 'grow' }, h('h1', {}, hello), h('p', {}, `${days} day streak, ${d.drill} of ${goal} reps today`))),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': d.drill, 'aria-valuemax': goal, 'aria-label': 'Daily goal' }, h('i', { style: `width:${Math.min(100, d.drill / goal * 100)}%` })), net);
 
-  // 1. your course: where you are and one button
+  // 1. where you are, and one button
   if (st) {
-    root.append(h('h2', { class: 'section' }, `Your ${GUIDES[key].name} course`), h('div', { class: `themed sc-${key}` }, nextCard(st)),
-      h('details', { class: 'fold' }, h('summary', {}, h('span', {}, 'All steps'), h('small', {}, `${st.done} of ${st.total} done`)), stepList(st), h('a', { class: 'btn wide', href: '#/start' }, 'Switch strategy')));
+    root.append(h('h2', { class: 'section' }, 'Keep learning'), h('div', { class: `themed sc-${key}` }, nextCard(st)),
+      h('div', { class: 'list' }, row('#/start', 'Switch strategy', `You are learning ${GUIDES[key].name}. Progress is kept for each.`)));
   } else {
-    root.append(h('h2', { class: 'section' }, 'Pick your course'), h('div', { class: 'list' },
-      row('#/welcome', 'Find my starting point', 'A one minute check'), row('#/start', 'Choose a strategy', 'ORB has the shortest rule list')));
+    root.append(h('h2', { class: 'section' }, 'Pick a strategy to learn'), h('div', { class: 'list' },
+      row('#/start', 'Choose a strategy', 'ORB has the shortest rule list')));
   }
 
-  // 2. drill now
-  let pick = CORE.includes(state.settings.drillKey) ? state.settings.drillKey : key || 'orb';
-  const drill = h('div', { class: 'card drill-now' });
-  const paintDrill = () => drill.replaceChildren(
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Strategy' }, CORE.map(k => h('button', { type: 'button', class: k === pick ? 'on' : '', onclick: () => { pick = k; state.settings.drillKey = k; save(); paintDrill(); } }, k === 'm15' ? 'M15' : GUIDES[k].name))),
-    h('a', { class: 'btn primary wide drill-big', href: `#/practice/takeskip/${pick}` }, icon('target', 20), 'Take or skip'),
-    h('div', { class: 'two-up' }, h('a', { class: 'btn', href: `#/practice/trade/${pick}` }, 'Trade a chart'), h('a', { class: 'btn', href: `#/practice/strategy/${pick}` }, 'All drills')));
-  paintDrill();
-  root.append(h('h2', { class: 'section' }, 'Drill now'), drill);
+  // 2. practice
+  const pick = key || (CORE.includes(state.settings.drillKey) ? state.settings.drillKey : 'orb');
+  root.append(h('h2', { class: 'section' }, `Practice ${GUIDES[pick].name}`), h('div', { class: 'modes' },
+    mode(`#/guided/${pick}`, 'learn', 'Coach me', 'Step by step'),
+    mode(spotHref(pick), 'target', 'Spot it', 'On your own'),
+    mode(`#/replay/strategy/${pick}`, 'replay', 'Replay', 'Full session')));
 
   // 3. today
   const due = dueItems(state).length, routineDone = !!state.routine?.[today()], rs = routineStreak();
   root.append(h('h2', { class: 'section' }, 'Today'), h('div', { class: 'list' },
     row('#/review', due ? `${due} skill${due === 1 ? '' : 's'} due for review` : 'No review due', due ? 'Clear these before anything new' : 'Misses come back here when it is time'),
     row('#/routine', routineDone ? 'Plan saved for today' : 'Pre-session routine', rs ? `Streak: ${rs} day${rs === 1 ? '' : 's'}` : 'Three minutes before you trade'),
-    row('#/progress', 'Progress', state.waits?.streak ? `Stand-aside streak: ${state.waits.streak}` : 'Calibration, mistakes, rank')));
-
-  // 4. everything else, one tap each
-  const link = (href, label, ic) => h('a', { class: 'quicklink', href }, icon(ic, 20), h('span', {}, label));
-  root.append(h('h2', { class: 'section' }, 'Explore'), h('div', { class: 'quicklinks' },
-    link('#/learn', 'Lessons', 'learn'), link('#/drill/daily', 'Daily reps', 'fire'), link('#/drill/mix-weak', 'Weak spots', 'target'),
-    link('#/replay', 'Replay', 'replay'), link('#/backtest', 'Backtests', 'chart'), link('#/desk', 'Trading desk', 'journal')),
+    row('#/progress', 'Progress', state.waits?.streak ? `Stand-aside streak: ${state.waits.streak}` : 'Calibration, mistakes, rank')),
     h('a', { class: 'searchlink', href: '#/search' }, icon('search', 17), 'Search lessons, drills and terms'));
   return () => stop();
 }
 
+const mode = (href, ic, title, note) => h('a', { class: 'mode', href }, icon(ic, 22), h('strong', {}, title), h('small', {}, note));
+export const spotHref = k => `#/drill/${k === 'dtr' ? 'dtr-entry' : `spot-${k}`}`;
+
 export function practice(root) {
   const s = stats();
   const choice = (href, title, sub) => row(href, title, sub);
-  root.append(head('Practice', 'Pick a strategy, then pick a drill.'),
+  root.append(head('Practice', 'Pick a strategy.'),
     h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/practice/strategy/${k}`, current: pathKey() === k, status: status(k), backtest: false }))),
-    h('h2', { class: 'section' }, 'Mixed reps'),
-    h('div', { class: 'list' },
+    h('details', { class: 'fold' }, h('summary', {}, h('span', {}, 'Mixed practice'), h('small', {}, 'All four, and skill drills')), h('div', { class: 'list' },
       choice('#/practice/takeskip/mix', 'Take or skip, all four', 'Strategies shuffled, one setup after another'),
+      choice('#/drill/daily', 'Daily reps', 'A short mixed set'),
+      choice('#/drill/mix-weak', 'Weak spots', 'More of what you miss'),
       choice('#/practice/trade', 'Trade charts', s.graded ? `${s.read}% correct reads (n=${s.graded}). Free reps and graded setups.` : 'Free reps and graded setups'),
       choice('#/practice/skills', 'Skill drills', `${DRILLS.length} drills: swings, order blocks, sizing and more`),
-      choice('#/replay', 'Market replay', 'A full session with orders and prop rules')),
-    h('h2', { class: 'section' }, 'Live trading tools'),
-    h('div', { class: 'list' },
+      choice('#/replay', 'Market replay', 'A full session with orders and prop rules'))),
+    h('details', { class: 'fold' }, h('summary', {}, h('span', {}, 'Live trading tools'), h('small', {}, 'For when you trade')), h('div', { class: 'list' },
       choice('#/desk', 'Trading desk', 'Zones, pre-market card, size math, trade log'),
       choice('#/forward', 'Forward tests', 'Log live setups against pass and fail lines set in advance'),
-      choice('#/mytrades', 'My marked trades', 'Trades you marked up, ready to export')));
+      choice('#/mytrades', 'My marked trades', 'Trades you marked up, ready to export'),
+      choice('#/backtest', 'Backtests', 'Every strategy, 2019 to 2026'))));
 }
 
 let manifest;
