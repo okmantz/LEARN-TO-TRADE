@@ -8,7 +8,7 @@ export const COACH = {
     retrace: 'Price is at the 0.50. Has a candle CLOSED back your way off it? If not, you are only watching.',
     close: 'Judge the finished candle, not the forming one. Would you still take it if the next candle went against you?',
     valid: 'Has any candle closed beyond the start of the leg? If so the setup is dead.',
-    room: 'Stop two ticks past the wick the leg started from. Is it at least 0.8 M3 ATR away? The target is the nearest untaken M30 swing.',
+    room: 'Stop past the confirmation candle\u2019s body (the wick if the body is skinny). The target is the nearest untaken M30 swing.',
   },
   m15: {
     trend: 'On M15, find the protected swing: the low that launched the last break up, or the high that launched the last break down. A close through it flips the trend.',
@@ -72,7 +72,7 @@ export const HINTS = {
   'dtr-macro': 'Two checks: is the body big next to its neighbors, and is it the color of your macro?',
   'tap-protected': 'Find the latest break of structure, then the swing that launched it.',
   'orb-live': 'Check the range color first. Then watch only closes, not wicks.',
-  'plan-dtr': 'Stop past the wick where the leg began. Target the nearest untaken M30 swing. Watch for halfway.',
+  'plan-dtr': 'Stop past the body of the confirmation candle. Target the nearest untaken M30 swing. Watch for halfway.',
   'plan-m15': 'Stop past the swing you entered from. Look left for the nearest untaken M15 level. Watch for halfway.',
   'plan-orb': 'Stop past the far side of the box. Target half that distance. Then leave it.',
   'plan-mslsd': 'Stop past the 1m zone. Target the previous 15m swing.',

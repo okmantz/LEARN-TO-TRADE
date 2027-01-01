@@ -30,7 +30,7 @@ function menu(button) {
   const theme = (v, label) => h('button', { class: state.settings.theme === v ? 'on' : '', 'aria-pressed': String(state.settings.theme === v), onclick: e => { state.settings.theme = v; save(); applyTheme(); [...e.currentTarget.parentNode.children].forEach(b => b.classList.toggle('on', b === e.currentTarget)); dispatchEvent(new Event('hashchange')); } }, label);
   const el = h('div', { id: 'menu', role: 'menu' },
     h('div', { class: 'menu-who' }, avatar(44), h('div', {}, h('strong', {}, state.profile.name || 'Trader'), h('span', {}, `${streak()} day streak`))),
-    link('#/you', 'user', 'Profile and settings'), link('#/progress', 'chart', 'Progress and rank'), link('#/journal', 'journal', 'Journal'), link('#/prop', 'target', 'Prop-firm mode'), link('#/library', 'book', 'Course library'),
+    link('#/you', 'user', 'Profile and settings'), link('#/progress', 'chart', 'Progress and rank'), link('#/journal', 'journal', 'Journal'), link('#/prop', 'target', 'Prop-firm mode'), link('#/dtrcourse', 'play', 'DTR Full Course'), link('#/library', 'book', 'Course library'), link('#/help', 'help', 'How to use the app'),
     h('div', { class: 'menu-theme' }, theme('dark', 'Dark'), theme('light', 'Light'), theme('blacktie', 'Black tie')),
     installed() ? '' : h('button', { class: 'menu-row', role: 'menuitem', onclick: () => { close(); install(); } }, icon('download', 18), 'Install app'));
   document.body.append(el);

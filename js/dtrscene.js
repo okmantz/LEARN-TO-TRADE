@@ -104,11 +104,14 @@ export function gradeFib(p0, p1, q, chart) {
 export function dtrOutcome(m1, w, sc, at, tick) {
   const long = sc.side === 'long', k = long ? 1 : -1, bar = w.bars[at], cur = m1.findIndex(b => b.t >= bar.t + 180) - 1;
   if (cur < 0) return null;
-  const sl = sc.ext + (long ? -2 : 2) * tick; // past the wick the leg started from, as everywhere else in DTR
+  // the course stop: past the body of the candle acted on, or its wick when the body is skinny
+  const skinny = Math.abs(bar.c - bar.o) <= .35 * (bar.h - bar.l) && (long ? Math.min(bar.o, bar.c) - bar.l : bar.h - Math.max(bar.o, bar.c)) >= (bar.h - bar.l) / 2;
+  const edge = long ? (skinny ? bar.l : Math.min(bar.o, bar.c)) : (skinny ? bar.h : Math.max(bar.o, bar.c));
+  const sl = edge + (long ? -2 : 2) * tick;
   const entry = m1[cur].c, risk = (entry - sl) * k; if (risk <= 3 * tick) return null;
   const m30 = aggregate(m1, 30, Math.max(0, cur - 6000), cur + 1).slice(0, -1);
   const liq = E.swings(m30).filter(p => p.type === (long ? 'H' : 'L')).map(p => p.price).filter(p => (p - entry) * k >= .8 * risk).sort((a, b) => Math.abs(a - entry) - Math.abs(b - entry))[0];
-  const tp = liq !== undefined && Math.abs(liq - entry) <= 5 * risk ? liq : entry + k * 2 * risk;
+  const tp = liq !== undefined ? liq : entry + k * 2 * risk; // 2R only so a sniper rep with no swing can still be played out
   const res = simulate(m1, cur, { side: sc.side, entry, sl, tp }, { tick, minute: pt, maxBars: 480, breakeven: true, manage: 'dtr' });
   return { ...res, entryPrice: entry, sl, tp };
 }

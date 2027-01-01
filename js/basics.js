@@ -152,6 +152,7 @@ export function basicsView(root, { id }) {
           h('button', { type: 'button', class: 'tickbox', role: 'checkbox', 'aria-checked': String(done), 'aria-label': `I know ${l.title}`, title: done ? 'Checked off' : 'I already know this', onclick: () => { tick(l.id, !done); paint(); } }, done ? icon('check', 16) : ''),
           h('a', { href: `#/basics/${l.id}` }, h('span', {}, h('b', {}, `${i + 1}. ${l.title}`), h('small', {}, l.sub)), icon('next', 16)));
       })),
+      all || basicsDone() || state.skipBasics ? '' : h('button', { type: 'button', class: 'btn quiet wide', onclick: () => { state.skipBasics = true; save(); location.hash = '#/'; } }, 'Skip for now and look around'),
       all ? '' : h('p', { class: 'sub center' }, 'Already know one? Tick its box. New to trading? Go through them: every strategy uses these words.'));
   };
   root.append(head('Start here: the basics', 'Nine short lessons, mostly pictures. About ten minutes.', basicsDone() ? '#/learn' : null), box);

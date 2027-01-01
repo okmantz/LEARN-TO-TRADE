@@ -428,8 +428,8 @@ function dtr(mk, side) {
   rules.push(rule('valid', 'The start of the leg has not been closed through', !!leg, leg ? 'A close beyond the leg start cancels it.' : 'No displacement to protect yet.', dov, 'dtr'));
   rules.push(rule('close', 'The leg and the trigger are read on closed M3 candles', !!leg, leg ? 'A wick is not a decision. Wait for the candle to finish, then judge it.' : 'Wait for a displacement to close.', dov, 'dtr'));
   const rr = o ? Math.round(Math.abs(o.tp - o.entry) / Math.abs(o.entry - o.sl) * 100) / 100 : null;
-  rules.push(rule('room', `The stop has room: at least ${DTR.minStopAtr} M3 ATR from the entry`, z?.room, o ? `Stop ${fx(o.sl)}, just past the wick the leg started from. Target ${fx(o.tp)}: ${o.tpWhat} (${rr}R).` : z?.room ? 'The wick the leg started from leaves a usable stop. The target is the nearest untaken M30 swing.' : 'The stop would sit inside ordinary noise, or there is no leg yet.', o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'risk'));
-  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr, why: 'Enter on the close that held the 0.50, stop just past the start of the leg, target the nearest untaken M30 swing, stop to entry halfway there.' }
+  rules.push(rule('room', 'There is room for a stop and a visible target', z?.room, o ? `Stop ${fx(o.sl)}, just past the confirmation candle. Target ${fx(o.tp)}: ${o.tpWhat} (${rr}R).` : z?.room ? 'The leg is big enough for a stop. The target is the nearest untaken M30 swing.' : 'The stop would sit inside ordinary noise, or there is no leg yet.', o ? [line(o.tpT, o.tp, 'Target', 'accent')] : [], 'risk'));
+  const plan = o ? { entry: o.entry, sl: o.sl, tp: o.tp, rr, why: 'Enter on the close that held the 0.50, stop past the confirmation candle, target the nearest untaken M30 swing, stop to entry halfway there.' }
     : { sl: mk.price - (long ? 1 : -1) * 40 * mk.tick, rr: 2, why: 'No entry is confirmed.' };
   return { rules, plan };
 }

@@ -1,19 +1,16 @@
-# LEARN-TO-TRADE v28 paste-in
+# LEARN-TO-TRADE v29 paste-in
 
-Copy everything in this zip over the repository root, keeping the folder structure, then commit and push. Nothing to run and nothing to delete.
+Copy everything in this zip over the repository root, keeping the folder structure, then commit and push.
+Nothing to run and nothing to delete. Under 100 files, so GitHub's "Upload files" page takes it in one go
+(drag the folders themselves, not their contents).
 
 ## What changed
-- Beginner course on first open: 9 short visual lessons (market, candles, timeframes, swings, trend, BOS and CHoCH, liquidity, zones, risk). Play through each one or check it off.
-- Zero to hero for DTR, M15, ORB and MS-LSD: one chapter per rule (Learn, Watch, Do it). Each chapter repeats the earlier ones on a real chart, then the whole trade coached, then solo.
-- Spot-the-setup drills now have a checklist with a How under every line.
-- Simpler Home, Learn, strategy and Practice pages.
-- Videos play inside the app (they need a connection).
-- Handbook figures and pages re-rendered from the PDFs at higher resolution.
-- American English.
+- DTR Full Course screens: 8 modules, 36 lessons, video player, loopable clips, timestamped notes, quizzes.
+- Trading tools: six-gate take or pass checklist, morning bias routine, sizing and evaluation calculators.
+- DTR rules follow the course: stop past the confirmation candle, target at M30 liquidity or no trade.
+- DTR backtests, practice setups and drill bank rebuilt with those rules.
+- "How to use this app" page, DTR Full Course on Home, Learn and the menu, and the basics can be skipped.
 
-New files: js/chapters.js, js/coachview.js, js/draw.js, js/basics.js, js/video.js.
-
-Your earlier step-by-step progress does not carry into the new chapters. Use "I already know this. Check it off" to skip ahead. Drill history is kept.
-
-## Uploading through the GitHub website
-GitHub's web upload takes 100 files at a time, and this zip has more. Use GitHub Desktop or git, or drag one docs folder at a time.
+## The course file and videos are NOT in this repo
+The site is public and the course is paid material. Load DTR-course-pack.json and the videos inside the app
+on each device. Do not commit them.

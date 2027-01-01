@@ -141,7 +141,7 @@ const objects = rows => rows.map(row => Object.fromEntries(COLS.map((k, i) => [k
 export const ARMS = {
   m15: [['shipped', 'Playbook: BE on close through entry swing'], ['wick', 'Old rule: BE on wick touch of prior 30m extreme'], ['none', 'No breakeven']],
   mslsd: [['shipped', 'Playbook exits']],
-  dtr: [['shipped', 'v6: closed candle holds 0.50, liquidity target'], ['macro', 'Daily macro proxy agrees'], ['h4', 'H4 delivering or resuming'], ['candlestop', 'Stop past the trigger candle'], ['fixed2r', 'Fixed 2R target'], ['limit', 'Old v5: resting limit, 2R']],
+  dtr: [['shipped', 'v7 course: closed candle at 0.50, confirmation-body stop, liquidity target'], ['macro', 'Daily macro proxy agrees'], ['h4', 'H4 delivering or resuming'], ['legstop', 'Old v6: stop past the leg start'], ['fixed2r', 'Fixed 2R target'], ['limit', 'Old v5: resting limit, 2R']],
 };
 
 // Test 6: the v6 entries, filtered, or with one choice changed.
@@ -149,7 +149,7 @@ function dtrArm(arm, sym, m1, sigs, skip) {
   if (arm === 'shipped') return sigs;
   if (arm === 'macro') return sigs.filter(x => x[3].macro === 1);
   if (arm === 'h4') return sigs.filter(x => x[3].h4 === 1);
-  const rules = { candlestop: { stopAt: 'candle' }, fixed2r: { target: 'r' }, limit: { confirm: false, target: 'r' } }[arm];
+  const rules = { legstop: { stopAt: 'leg' }, fixed2r: { target: 'r' }, limit: { confirm: false, target: 'r' } }[arm];
   return dtrSignals(sym, m1, { from: 0, to: m1.length, skip, ...rules });
 }
 export function sliceStats(trades, sym, costMult) {

@@ -72,3 +72,10 @@ Written before any label exists. Candidates from calendar 2022 and the last six 
 shown. After at least 600 take or skip labels, tools/train.mjs reports the average R of taken against
 skipped candidates, out of sample by time. Selection counts as useful only if taken beats skipped by at
 least 0.2R and the taken average is at least 0 at twice costs.
+
+## v7 rule change (2027-01-01): DTR Full Course
+
+Stop moved to two ticks past the confirmation candle's body (wick for a skinny long-wick rejection). The
+2R fallback and 5R cap are gone: no M30 swing at 0.8R or better means no trade. A wick longer than the body
+disqualifies the zone candle. Noise floor lowered from 0.8 to 0.5 M3 ATR. Made to match the course, not
+because a test supported it. It tested worse than v6 on all three markets (see the Backtests screen).

@@ -1,7 +1,7 @@
 // DTR as Owen trades it: a big M30 candle leaves its body midpoint behind, price returns to it, M3
 // displaces away, a fib is drawn body to body over that leg and price is WATCHED at the 0.50. Entry is a
 // decision made on a completed M3 candle that shows the level holding, never a blind resting limit. Stop
-// beyond the start of the leg, target the nearest untaken M30 swing (opposing liquidity), stop to entry
+// beyond that confirmation candle's body (DTR Full Course 6.3 and 7.1), target the nearest untaken M30 swing (opposing liquidity), stop to entry
 // halfway. The machine can still rest a limit (confirm: false) for the old test arm. The zone candle's own
 // direction is the side; the macro read is the trader's and is recorded, never used to drop a trade.
 // The leg is only ever read from closed candles. No sweep, CHoCH, order block or gap is used as a gate.
@@ -29,15 +29,16 @@ export const RULES = {
   stretch: 2.5,      // a leg that ends more than 2.5 zone bodies from the midpoint has left the zone
   // 4. orders
   stopTicks: 2,      // buffer past the wick the leg started from
-  minStopAtr: 0.8,   // a stop closer than 0.8 x M3 ATR is inside the noise: no trade
+  minStopAtr: 0.5,   // a stop closer than 0.5 x M3 ATR is inside the noise: no trade (app number)
   orderLife: 60,     // an unfilled limit is pulled after 60 M3 candles (3 hours)
-  target: 'liquidity', // nearest untaken M30 swing ('r' = a fixed multiple, the old rule)
-  targetR: 2,        // used when no swing is in range (or with target: 'r')
-  minTargetR: 0.8,   // a swing closer than this is not a target (app number)
-  maxTargetR: 5,     // one farther than this is not realistic (app number)
+  target: 'liquidity', // nearest untaken M30 swing, or no trade ('r' = a fixed multiple, the old test arm)
+  targetR: 2,        // used only with target: 'r'
+  minTargetR: 0.8,   // opposing liquidity closer than this is right in front of price: pass (app number)
   // Execution. The app teaches discretion: a completed M3 candle must show the 0.50 holding.
   confirm: true,     // false: rest a limit at the 0.50 (the old rule, kept as a test arm)
-  stopAt: 'leg',     // 'leg': past the wick the leg started from. 'candle': past the rejection candle
+  stopAt: 'course',  // 'course': past the confirmation candle's body (its wick if skinny-bodied with a long wick)
+                     // 'leg': past the wick the leg started from (the handbook-era marked trades)
+  skinny: 0.35,      // body at most this share of the range, with a wick at least half of it: use the wick (app numbers)
   chase: 0.3,        // a rejection closing more than this share of the leg past the 0.50 is chasing
 };
 
@@ -99,7 +100,8 @@ export function h4Phase(bars, s) {
 // Is this M30 candle big enough to carry a zone? One definition for the machine and the chart.
 export function bigCandle(R, b, i, usual) {
   const size = body(b);
-  return i >= 50 && size >= R.bodyUsual * usual && size >= R.bodyShare * (b.h - b.l);
+  const wick = Math.max(b.h - Math.max(b.o, b.c), Math.min(b.o, b.c) - b.l);
+  return i >= 50 && size >= R.bodyUsual * usual && size >= R.bodyShare * (b.h - b.l) && wick <= size;
 }
 
 // Every M30 zone on a 1m series with when it stopped being valid, for drawing. { t, end, o, c, mid, s }
@@ -208,9 +210,17 @@ export function createDTR(tick, opts = {}) {
     if (low <= a.level) a.touched = true;
     if (!a.touched || (b.c - b.o) * s <= 0 || b.c * s < a.level) return;
     if (b.c * s - a.level > R.chase * (a.end - a.base)) { a.spent = a.origin; return; }
-    const e = b.c * s, sl = (R.stopAt === 'candle' ? low : a.origin) - R.stopTicks * tick;
+    const e = b.c * s;
+    let from = a.origin;
+    if (R.stopAt === 'course') {
+      const foot = Math.min(b.o * s, b.c * s), range = b.h - b.l;
+      from = body(b) <= R.skinny * range && foot - low >= range / 2 ? low : foot;
+    }
+    const sl = from - R.stopTicks * tick;
     if (e - sl < R.minStopAtr * a.atr) return;
-    done.push({ z, o: describe(z, b, i, e, sl, 'confirmed') });
+    const o = describe(z, b, i, e, sl, 'confirmed');
+    if (!o) { a.spent = a.origin; return; }
+    done.push({ z, o });
   }
 
   // Forget the current return. The next one needs price well away from the midpoint first.
@@ -229,14 +239,16 @@ export function createDTR(tick, opts = {}) {
   function describe(z, b, i, up, stop, style) {
     const a = z.arm, s = z.s, phase = h4Phase(h4s.bars, s);
     const e = round(s * up) * s, sl = round(s * stop) * s, risk = e - sl;
-    const swing = nextSwing(s, e, R.target === 'liquidity' ? R.minTargetR * risk : 0);
-    const useSwing = R.target === 'liquidity' && swing !== null && swing - e <= R.maxTargetR * risk;
+    const swing = nextSwing(s, e);
+    // the course rule: the next opposing liquidity is the target. None visible, or right in front: no trade.
+    const useSwing = R.target === 'liquidity' && style === 'confirmed';
+    if (useSwing && (swing === null || swing - tick - e < R.minTargetR * risk)) return null;
     // one tick in front of the pool, so the order is filled before the level is run
     const tp = round(s * (useSwing ? swing - tick : e + R.targetR * risk)) * s;
     const near = zones.filter(x => x !== z).sort((x, y) => Math.abs(x.mid - z.mid) - Math.abs(y.mid - z.mid)).slice(0, 4);
     const macro = macroBias === s ? 1 : macroBias === -s ? -1 : 0;
     const first = nextSwing(s, e);
-    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: useSwing ? 'nearest untaken M30 swing' : `${R.targetR}R (no usable swing)`, style, phase, macro, i, placed: b.t,
+    return { side: s, entry: round(s * e), sl: round(s * sl), tp: round(s * tp), tpT: a.endT, tpWhat: useSwing ? 'nearest untaken M30 swing' : `${R.targetR}R`, style, phase, macro, i, placed: b.t,
       h4: phase === 'delivering' || phase === 'resuming' ? 1 : -1,
       // what was true when the order was placed, used to grade it
       facts: { use: z.uses, ageH: Math.round((b.t - z.t) / 3600), roomR: first === null ? 99 : Math.round((first - e) / risk * 100) / 100, bodyUsual: Math.round(z.size / z.usual * 100) / 100, legAtr: Math.round((a.end - a.base) / a.atr * 100) / 100,

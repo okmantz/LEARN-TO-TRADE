@@ -21,7 +21,7 @@ export const CHAPTERS = {
     c('entry', 'Entry', 'Wait for the close', 'Price comes back to 0.50. A finished candle closing your way is the trigger.', ['dtrbuy', 2, 3],
       [['Touch', 'A touch of 0.50 is not an entry.'], ['Close', 'Wait for the candle to finish and close your way.'], ['Cancel', 'A close past the start of the leg kills the idea.']], ['half']),
     c('plan', 'Plan', 'Stop, target, halfway', 'Know where you are wrong and where you get paid before you click.', ['dtrbuy', 4, 6],
-      [['Stop', 'Two ticks past the wick where the push began.'], ['Target', 'The nearest M30 swing nobody has taken yet.'], ['Halfway', 'At half way to target, move the stop to your entry.']], ['risk']),
+      [['Stop', 'Just past the body of the confirmation candle.'], ['Target', 'The nearest M30 swing nobody has taken yet. None: no trade.'], ['Halfway', 'At half way to target, move the stop to your entry.']], ['risk']),
     full('dtr'), solo('dtr')],
   m15: [
     c('trend', 'Trend', 'Read the M15 trend', 'The trend gives you your only side.', ['trend', 0, 2],

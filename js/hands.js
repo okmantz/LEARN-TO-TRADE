@@ -73,7 +73,7 @@ const MANAGE = {
   orb: { button: 'Move stop to entry', right: false, rule: 'The ORB plan is left alone: stop and target stay where they were placed until 16:00.', done: 'Stop moved' },
 };
 const STOP_ASK = {
-  dtr: 'Tap where the STOP goes: where is the displacement proven wrong?',
+  dtr: 'Tap where the STOP goes: just past the candle that confirmed your entry.',
   m15: 'Tap where the STOP goes: beyond the swing you are entering from.',
   orb: 'Tap where the STOP goes: the other side of the opening range.',
   mslsd: 'Tap where the STOP goes: beyond the 1m zone you are entering from.',
@@ -85,7 +85,7 @@ const TARGET_ASK = {
   mslsd: 'Tap the TARGET: the previous 15m swing.',
 };
 const PLAN_WHY = {
-  dtr: 'Stop two ticks past the wick where the leg started. Target the untaken M30 liquidity (twice the risk when none is in range). Halfway there, stop to entry.',
+  dtr: 'Stop two ticks past the confirmation candle\u2019s body (its wick if the body is skinny). Target the untaken M30 liquidity; none means no trade. Halfway there, stop to entry.',
   m15: 'Stop beyond the entry swing. Target real liquidity, at least 1:1. Half off halfway.',
   orb: 'Stop one tick beyond the far side of the range. Target half the risk (0.5R). Then hands off.',
   mslsd: 'Stop beyond the 1m zone. Target the previous 15m swing, at least 1:1.',

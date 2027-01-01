@@ -372,17 +372,17 @@ function dtr(x) {
     why: 'Only a completed close beyond the start of the leg cancels it. Closing past the 0.50 and reclaiming it is still alive.',
   });
   if (!R.room.pass || !a.plan || !o) {
-    add({ phase: 'Plan', tf: 3, rule: 'room', type: 'choice', ask: 'Is there room for a sensible stop beyond the start of the leg?', how: ['The stop must be at least 0.8 of a typical M3 candle range (ATR) away.'], overlays: [...fib, half],
+    add({ phase: 'Plan', tf: 3, rule: 'room', type: 'choice', ask: 'Is there room for a sensible stop and a target?', how: ['The stop goes past the confirmation candle. The target is the next M30 swing. Neither may be right on top of the entry.'], overlays: [...fib, half],
       options: opts(['yes', 'Yes'], ['no', 'No: it would sit inside ordinary noise']), answer: R.room.pass ? 'yes' : 'no', why: R.room.detail, stop: stopIf(R.room) || (!a.plan || !o ? 'No entry here yet.' : undefined) });
     if (steps.some(q => q.stop)) return done(side, a);
   }
   if (!a.plan || !o) return done(side, a);
-  stopStep(x, a, [`Just past the WICK where the leg started, two ticks ${long ? 'below' : 'above'} it.`], 'Two ticks past the wick the leg started from.');
+  stopStep(x, a, [`Two ticks ${long ? 'below' : 'above'} the BODY of the candle that just confirmed.`, 'Skinny body with a long wick: go past the wick instead.'], 'Just past the confirmation candle.');
   steps[steps.length - 1].rule = R.room.pass ? 'room' : null;
   const lines = [{ price: a.plan.entry, label: 'Entry', color: '#6b7a99' }, { price: a.plan.sl, label: 'Stop', color: '#d4586a' }];
   add({
     phase: 'Plan', tf: 3, type: 'price', ask: `Entry ${f(a.plan.entry)}, stop ${f(a.plan.sl)}. Tap your target.`,
-    how: ['The nearest M30 swing that has not been traded through: that is where the orders are. Switch to the 30m to find it.', 'With no usable swing in range, twice the risk.'], lines, far: true,
+    how: ['The nearest M30 swing that has not been traded through: that is where the orders are. Switch to the 30m to find it.', 'There is no fixed reward ratio. The swing is the target.'], lines, far: true,
     price: a.plan.tp, tol: Math.max(tick * 8, Math.abs(a.plan.tp - a.plan.entry) * .15), reveal: [seg(mk.now, a.plan.tp, 'Target', long ? 'up' : 'down')], why: `${f(a.plan.tp)}: ${o.tpWhat}, ${a.plan.rr}R.`,
   });
   add({

@@ -29,10 +29,14 @@ import { shell } from './shell.js';
 import { labelView } from './label.js';
 import { deskView } from './desk.js';
 import { takeSkipView } from './takeskip.js';
+import { courseHub } from './dtrcourse.js';
+import { helpView } from './helpview.js';
 import { strategyDrillView } from './drillmenu.js';
 
 function parse() {
   const [, name = '', a, b, c] = location.hash.split('/');
+  if (name === 'dtrcourse') return { view: courseHub, tab: 'learn', bare: true, params: { page: a, id: b } };
+  if (name === 'help') return { view: helpView, tab: '', bare: true, params: {} };
   if (name === 'learn') return { view: learnView, tab: 'learn', params: { kind: a, id: b, sub: c } };
   if (name === 'practice') {
     if (a === 'trade') return b ? { view: (m) => tradeRun(m, b), tab: 'practice', full: true, params: {} } : { view: tradeHub, tab: 'practice', params: {} };
@@ -47,7 +51,7 @@ function parse() {
     return { view: V.practice, tab: 'practice', params: {} };
   }
   if (name === 'desk') return { view: deskView, tab: 'practice', bare: true, params: { page: a } };
-  if (name === 'basics') return { view: basicsView, tab: 'learn', full: !basicsDone(), bare: true, params: { id: a } };
+  if (name === 'basics') return { view: basicsView, tab: 'learn', full: !basicsDone() && !state.skipBasics, bare: true, params: { id: a } };
   if (name === 'welcome') return { view: welcomeView, tab: '', full: true, params: {} };
   if (name === 'vocab') return { view: vocabView, tab: 'learn', bare: true, params: {} };
   if (name === 'map') return { view: mapView, tab: 'learn', bare: true, params: {} };
@@ -77,7 +81,7 @@ const TABS = [['', 'Home', 'home'], ['learn', 'Learn', 'learn'], ['practice', 'P
 let cleanup = null;
 function render() {
   // the basics come first: every lesson is done or checked off before the rest of the app opens
-  if (!basicsDone() && !location.hash.startsWith('#/basics')) history.replaceState(null, '', '#/basics');
+  if (!basicsDone() && !state.skipBasics && !/^#\/(basics|dtrcourse|help)/.test(location.hash)) history.replaceState(null, '', '#/basics');
   const r = parse();
   cleanup?.(); cleanup = null;
   document.querySelectorAll('.sheet-wrap').forEach(e => e.remove());

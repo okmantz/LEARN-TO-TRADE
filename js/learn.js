@@ -28,7 +28,7 @@ export function learnView(root, params) {
     h('a', { class: 'searchlink', href: '#/search' }, icon('search', 17), 'Search lessons, drills, terms and documents'),
     seg([['strategies', 'Strategies'], ['concepts', 'Concepts'], ['videos', 'Videos']], tab, v => (location.hash = `#/learn/${v}`)));
   if (tab === 'strategies') {
-    root.append(h('div', { class: 'list' }, row('#/basics', 'Start here: trading basics', basicsDone() ? 'Done. Open any lesson again.' : `${basicsCount()} of 9 checked off`)),
+    root.append(h('div', { class: 'list' }, row('#/dtrcourse', 'DTR Full Course', '8 modules, 36 lessons, videos and quizzes'), row('#/basics', 'Start here: trading basics', basicsDone() ? 'Done. Open any lesson again.' : `${basicsCount()} of 9 checked off`)),
       h('h2', { class: 'section' }, 'Pick a strategy'),
       h('div', { class: 'sc-grid' }, CORE.map(k => strategyCard(k, { href: `#/learn/strategy/${k}`, current: pathKey() === k, status: status(k), backtest: false }))),
       h('h2', { class: 'section' }, 'Reference'), h('div', { class: 'list' }, row('#/library', 'Course library', 'Playbooks, guides and research, readable offline')));

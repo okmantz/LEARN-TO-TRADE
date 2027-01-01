@@ -170,15 +170,23 @@ for (const key of Object.keys(SETUPS)) for (const cls of ['long', 'short', 'wait
     for (const f of fills) {
       const s = f.side, risk = (f.entry - f.sl) * s, half = (f.leg.o + f.leg.c) / 2, rr = (f.tp - f.entry) * s / risk;
       ok(risk > 0 && (f.zone.c - f.zone.o) * s > 0, `dtr ${name} trades only the side of the zone candle with a real stop`);
-      ok(Math.abs((f.leg.origin - f.sl) * s - RULES.stopTicks * .25) < .01, `dtr ${name} stop sits past the leg start: ${f.sl} vs ${f.leg.origin}`);
+      if (name === 'limit') ok(Math.abs((f.leg.origin - f.sl) * s - RULES.stopTicks * .25) < .01, `dtr limit stop sits past the leg start: ${f.sl} vs ${f.leg.origin}`);
       if (name === 'limit') { ok(Math.abs(rr - RULES.targetR) * risk <= .5, `dtr limit target is ${RULES.targetR}R: ${rr}`); ok(Math.abs(f.entry - half) <= .25, `dtr limit entry is the 0.50: ${f.entry} vs ${half}`); }
       else {
         ok((f.entry - half) * s >= -.25, `dtr confirmed entry closes back on the trade side of the 0.50: ${f.entry} vs ${half}`);
         ok((f.entry - half) * s <= RULES.chase * Math.abs(f.leg.c - f.leg.o) + .25, `dtr confirmed entry does not chase: ${f.entry} vs ${half}`);
-        ok(rr >= RULES.minTargetR - .05 && rr <= RULES.maxTargetR + .05, `dtr target stays in range: ${rr}`);
+        ok(rr >= RULES.minTargetR - .05, `dtr target is never right in front of price: ${rr}`);
       }
     }
   }
+}
+
+// the course arithmetic
+{
+  const M = await imp('dtrmath.js');
+  ok(M.size('MNQ', 14, 100).contracts === 3 && M.size('MNQ', 30, 100).contracts === 1 && M.size('MNQ', 60, 100).contracts === 0, 'course sizing examples');
+  ok(M.size('MNQ', 20, 120).contracts === 3 && M.halfway(3628, 3614) === 3621, 'course quiz numbers');
+  ok(M.lossesSurvived(2000, 200) === 10 && M.requiredTotal(3000, 1800, 50) === 3600 && M.trailingFloor(50000, 50900, 2000) === 48900, 'course evaluation numbers');
 }
 
 // DTR sequences: the leg launches from the M30 area, and grading follows the candle order
