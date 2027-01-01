@@ -1287,7 +1287,7 @@ body:has(.chapter) #dock,body:has(.basics-list) #dock,body:has(.lesson-panel) #d
 .videos{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .video{margin:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface)}
 .video-frame{aspect-ratio:16/9;position:relative;background:#05070d}
-.video-frame iframe,.video-poster{position:absolute;inset:0;width:100%;height:100%;border:0}
+.video-frame video,.video-frame iframe,.video-poster{position:absolute;inset:0;width:100%;height:100%;border:0}
 .video-poster{padding:0;background:none;cursor:pointer;color:inherit;overflow:hidden}
 .video-poster>svg{width:100%;height:100%;opacity:.55}
 .video-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--bg)}
@@ -1316,10 +1316,28 @@ label.btn{cursor:pointer}label.btn:focus-within{outline:2px solid var(--accent);
 .gate-result{display:grid;gap:10px;justify-items:start;margin:14px 0;padding:14px;border-radius:var(--r-s);border:1px solid}.gate-result.yes{border-color:var(--up)}.gate-result.no{border-color:var(--down)}
 .netline+.list{margin-top:14px}
 .gist{font-size:17px;margin:0 0 14px}
-.player{border-radius:var(--r-s);overflow:hidden;background:#000;aspect-ratio:16/9}.player video{width:100%;height:100%;display:block;object-fit:contain}
+.vidplayer{border-radius:var(--r-s);overflow:hidden;background:#000;aspect-ratio:16/9}.vidplayer video{width:100%;height:100%;display:block;object-fit:contain}
 .player-bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.player-bar .btn{min-height:44px}.player-bar select{width:auto}
 .card.warn{margin:12px 0;padding:14px;border:1px solid var(--amber)}
 .note-add{display:flex;gap:8px;margin-bottom:8px}
 button.link{background:none;border:0;text-align:left;cursor:pointer;min-width:0}
 .row.static{cursor:default}.tick{color:var(--up)}
 .pager{display:flex;justify-content:space-between;gap:10px;margin-top:12px}
+
+/* expandable rows: title over its note on the left, the + centred on the right */
+.fold>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:stretch;column-gap:14px;row-gap:2px;padding:12px 18px;text-align:left;line-height:1.35}
+.fold>summary>span{grid-column:1}
+.fold>summary>small{grid-column:1;font-size:13px}
+.fold>summary>span:last-child{margin-left:0}
+.fold>summary::after{grid-column:2;grid-row:1/span 2}
+/* long labels wrap inside their boxes instead of being cut */
+.btn,.row .title,.row .sub,.player figcaption strong{overflow-wrap:anywhere}
+.player{overflow:visible}
+/* nothing is cut short: long titles wrap, and wide tables scroll inside their own card */
+.pathbar strong{white-space:normal;overflow:visible;line-height:1.3}
+.tile-body small{display:block;-webkit-line-clamp:unset;overflow:visible}
+.card:has(>.bt-table){overflow-x:auto;min-width:0}
+.sc-grid>*{min-width:0}
+@media (max-width:360px){.bt-table{font-size:11.5px}.bt-table th,.bt-table td{padding:6px 3px}}
+/* on phones the floating install button sat on top of text; Install app stays in the profile menu */
+@media (max-width:899px){#dock{display:none}}
